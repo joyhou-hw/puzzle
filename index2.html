@@ -523,11 +523,13 @@
   @media (max-width: 380px) {
     .gallery-grid { grid-template-columns: repeat(2, 1fr); }
   }
+  .version-switch { display: none; }
+  body.view-levels .version-switch { display: inline-block; }
 </style>
 </head>
 <body class="view-levels">
   <canvas id="pixiCanvas" style="position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:0;pointer-events:none;touch-action:none;"></canvas>
-  <a href="index.html" style="position:fixed;top:10px;right:12px;z-index:99999;font-size:12px;color:#48dbfb;background:rgba(15,18,22,0.85);padding:5px 12px;border-radius:20px;text-decoration:none;border:1px solid rgba(72,219,251,0.4);box-shadow:0 0 12px rgba(72,219,251,0.15);backdrop-filter:blur(6px);transition:all .2s;" onmouseover="this.style.boxShadow='0 0 20px rgba(72,219,251,0.4)';this.style.borderColor='rgba(72,219,251,0.7)'" onmouseout="this.style.boxShadow='0 0 12px rgba(72,219,251,0.15)';this.style.borderColor='rgba(72,219,251,0.4)'">JS版</a>
+  <a href="index.html" class="version-switch" style="position:fixed;top:10px;right:12px;z-index:99999;font-size:12px;color:#48dbfb;background:rgba(15,18,22,0.85);padding:5px 12px;border-radius:20px;text-decoration:none;border:1px solid rgba(72,219,251,0.4);box-shadow:0 0 12px rgba(72,219,251,0.15);backdrop-filter:blur(6px);transition:all .2s;" onmouseover="this.style.boxShadow='0 0 20px rgba(72,219,251,0.4)';this.style.borderColor='rgba(72,219,251,0.7)'" onmouseout="this.style.boxShadow='0 0 12px rgba(72,219,251,0.15)';this.style.borderColor='rgba(72,219,251,0.4)'">JS版</a>
   <header class="topbar">
     <nav class="tabs" id="tabs">
       <a href="#/levels" data-tab="levels"><span class="tab-icon">🎮</span><span class="tab-text">关卡</span></a>
