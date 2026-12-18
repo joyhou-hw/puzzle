@@ -33,6 +33,7 @@
     box-shadow: 0 2px 12px rgba(0,0,0,0.3);
     padding-top: max(10px, env(safe-area-inset-top));
     flex-wrap: wrap;
+    position: relative; z-index: 10;
   }
   .tabs {
     flex: 0 0 auto; display: flex; gap: 2px;
@@ -99,7 +100,8 @@
   .view {
     flex: 1 1 auto; display: none; flex-direction: column;
     overflow: hidden; min-height: 0;
-    background: #12141a;
+    background: transparent;
+    position: relative; z-index: 5;
   }
   .view.active { display: flex; }
   .board-area {
@@ -524,6 +526,8 @@
 </style>
 </head>
 <body class="view-levels">
+  <canvas id="pixiCanvas" style="position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:0;pointer-events:none;touch-action:none;"></canvas>
+  <a href="index.html" style="position:fixed;top:10px;right:12px;z-index:99999;font-size:12px;color:#48dbfb;background:rgba(15,18,22,0.85);padding:5px 12px;border-radius:20px;text-decoration:none;border:1px solid rgba(72,219,251,0.4);box-shadow:0 0 12px rgba(72,219,251,0.15);backdrop-filter:blur(6px);transition:all .2s;" onmouseover="this.style.boxShadow='0 0 20px rgba(72,219,251,0.4)';this.style.borderColor='rgba(72,219,251,0.7)'" onmouseout="this.style.boxShadow='0 0 12px rgba(72,219,251,0.15)';this.style.borderColor='rgba(72,219,251,0.4)'">JS版</a>
   <header class="topbar">
     <nav class="tabs" id="tabs">
       <a href="#/levels" data-tab="levels"><span class="tab-icon">🎮</span><span class="tab-text">关卡</span></a>
@@ -570,7 +574,6 @@
   </main>
   <main class="view view-game" id="viewGame">
     <div class="board-area" id="boardArea">
-      <canvas id="pixiCanvas" style="position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none;"></canvas>
       <div class="board" id="board">
         <div class="board-inner" id="boardInner">
           <img class="board-bg-img" id="boardBgImg" alt="">
@@ -3227,6 +3230,19 @@ const Game = {
       $("reveal").classList.add("show");
       setTimeout(() => $("winModal").classList.add("show"), 400);
     }, 500);
+    // 通关弹窗持续庆祝粒子（每 800ms 一波小烟花，持续 5 波）
+    for (let i = 1; i <= 5; i++) {
+      setTimeout(() => {
+        const w = FX.app ? FX.app.screen.width : window.innerWidth;
+        const h = FX.app ? FX.app.screen.height : window.innerHeight;
+        const bx = w * 0.2 + Math.random() * w * 0.6;
+        const by = h * 0.2 + Math.random() * h * 0.4;
+        const colors = [0x0fdc78, 0xff6b5e, 0xefaa17, 0x48dbfb, 0xa55eea, 0xffd700];
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        FX.burst(bx, by, color, 15);
+        FX.ringWave(bx, by, color);
+      }, 600 + i * 800);
+    }
   },
   nextLevel() {
     $("winModal").classList.remove("show");
