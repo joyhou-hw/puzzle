@@ -2698,6 +2698,7 @@ const Game = {
     const idx = this.poolOrder.indexOf(piece.id);
     if (idx >= 0) this.poolOrder.splice(idx, 1);
     if (originEl) originEl.remove();
+    if (piece.el && piece.el === originEl) piece.el = null;
     const dropCenterX = lx, dropCenterY = ly;
     const pushThreshold = this.hexW * 0.5;
     for (const p of this.pieceList) {
@@ -3158,7 +3159,7 @@ const Game = {
   placeWrong(piece, lx, ly, originEl) {
     this.freeSlot(piece);
     if (originEl && originEl.parentNode) originEl.remove();
-    if (piece.el && piece.el !== originEl) piece.el.remove();
+    if (piece.el && piece.el !== originEl) { piece.el.remove(); piece.el = null; }
     const dropCenterX = lx, dropCenterY = ly;
     const pushThreshold = this.hexW * 0.5;
     for (const p of this.pieceList) {
