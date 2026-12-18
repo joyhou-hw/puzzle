@@ -1,0 +1,3859 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<title>六边形拼图 · WebGL (PixiJS)</title>
+<script src="pixi.min.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #12141a; --surface: #1a1d24; --surface-muted: #23272d;
+    --text: #e5e5e5; --text-muted: #9ca3af; --border: rgba(229,229,229,0.10);
+    --brand: #0fdc78; --brand-soft: rgba(15,220,120,0.08); --brand-text: #e5fff2;
+    --danger: #ff6b5e; --warning: #efaa17;
+    --shadow: 0 2px 12px rgba(0,0,0,0.4);
+    --radius: 8px; --radius-card: 12px;
+    --font-sans: -apple-system, "SF Pro Text", "PingFang SC", system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.5 var(--font-sans);
+    overflow: hidden; overscroll-behavior: none;
+  }
+  body { display: flex; flex-direction: column; }
+  .topbar {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px;
+    background: linear-gradient(180deg, #1e2228 0%, #171a1f 100%);
+    border-bottom: 1px solid rgba(15,220,120,0.15);
+    box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+    padding-top: max(10px, env(safe-area-inset-top));
+    flex-wrap: wrap;
+  }
+  .tabs {
+    flex: 0 0 auto; display: flex; gap: 2px;
+    background: rgba(0,0,0,0.25); border-radius: var(--radius);
+    padding: 2px;
+  }
+  .tabs a {
+    padding: 6px 12px; border-radius: 6px;
+    text-decoration: none; color: rgba(255,255,255,0.45);
+    font-size: 12px; font-weight: 500;
+    transition: background 0.15s, color 0.15s;
+    white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .tabs a:hover { color: rgba(255,255,255,0.8); }
+  .tabs a.active {
+    background: rgba(15,220,120,0.15); color: rgba(15,220,120,0.95);
+    font-weight: 600; box-shadow: 0 0 8px rgba(15,220,120,0.15);
+  }
+  .tabs a .tab-icon { font-size: 13px; line-height: 1; }
+  .topbar-game-controls {
+    flex: 1 1 auto; display: flex; align-items: center; gap: 8px;
+    min-width: 0; justify-content: flex-end;
+  }
+  body.view-gallery .topbar-game-controls,
+  body.view-progress .topbar-game-controls,
+  body.view-levels .topbar-game-controls,
+  body.view-mode .topbar-game-controls { display: none; }
+  .progress-wrap { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 260px; }
+  .progress-bar { flex: 1 1 auto; height: 8px; border-radius: 999px; background: rgba(0,0,0,0.3); overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0fdc78, #32f08c); border-radius: 999px; transition: width 0.3s ease; box-shadow: 0 0 6px rgba(15,220,120,0.4); }
+  .progress-text { font-size: 12px; color: rgba(255,255,255,0.5); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  .btn {
+    flex: 0 0 auto; padding: 7px 11px; border-radius: var(--radius);
+    border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
+    color: rgba(255,255,255,0.8); font: inherit; font-size: 12px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: background 0.15s, border-color 0.15s; white-space: nowrap;
+  }
+  .btn:active { background: rgba(15,220,120,0.12); border-color: rgba(15,220,120,0.3); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: rgba(15,220,120,0.2); color: rgba(15,220,120,0.95); border-color: rgba(15,220,120,0.4); font-weight: 600; }
+  .btn-primary:active { filter: brightness(0.95); }
+  .btn-icon { padding: 7px 9px; }
+  .btn-danger { color: #ff6b5e; border-color: rgba(232,70,58,0.4); }
+  .difficulty-switch {
+    flex: 0 0 auto; display: inline-flex;
+    border: 1px solid rgba(255,255,255,0.1); border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .difficulty-switch button {
+    padding: 6px 10px; border: 0; background: rgba(255,255,255,0.04);
+    color: rgba(255,255,255,0.5); font: inherit; font-size: 11px;
+    cursor: pointer; border-right: 1px solid rgba(255,255,255,0.08);
+    transition: background 0.15s, color 0.15s;
+  }
+  .difficulty-switch button:last-child { border-right: 0; }
+  .difficulty-switch button.active {
+    background: rgba(15,220,120,0.2); color: rgba(15,220,120,0.95); font-weight: 600;
+  }
+  .difficulty-switch button.active[data-diff="nightmare"] {
+    background: rgba(232,70,58,0.25); color: #ff8a80;
+  }
+  .view {
+    flex: 1 1 auto; display: none; flex-direction: column;
+    overflow: hidden; min-height: 0;
+    background: #12141a;
+  }
+  .view.active { display: flex; }
+  .board-area {
+    flex: 1 1 auto; position: relative; overflow: hidden;
+    background: #1a1d24;
+    background-image: radial-gradient(circle at 50% 50%, #232830 0%, #1a1d24 60%, #12141a 100%);
+    touch-action: none;
+  }
+  .board { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+  .board-inner { position: relative; }
+  .board-bg-img {
+    position: absolute; top: 0; left: 0;
+    opacity: 0.30; pointer-events: none;
+    filter: saturate(0.6);
+  }
+  .board-area.show-preview .board-bg-img { opacity: 0.85; filter: none; }
+  /* Edge-preview mode (hard/nightmare): hide full img, show edge SVG */
+  .board-area.edge-preview .board-bg-img { display: none; }
+  .board-area.edge-preview .board-bg-svg { display: block; opacity: 1; filter: none; }
+  .board-area.edge-preview.show-preview .board-bg-svg { display: none; }
+  .board-area.edge-preview.show-preview .board-bg-img { display: block; opacity: 0.85; filter: none; }
+  .board-bg-svg { display: none; }
+  .board-svg { position: absolute; top: 0; left: 0; pointer-events: none; }
+  .piece {
+    position: absolute;
+    background-repeat: no-repeat;
+    cursor: grab; touch-action: none; user-select: none;
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    transition: left 0.25s ease, top 0.25s ease;
+  }
+  .piece:active { cursor: grabbing; }
+  .piece.dragging { cursor: grabbing; z-index: 1000; transition: none; }
+  .piece.locked { cursor: default; transition: left 0.2s ease, top 0.2s ease; }
+  .piece.wrong {
+    outline: 2px solid rgba(255,50,50,0.7); outline-offset: -1px;
+    animation: shake 0.3s;
+  }
+  @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-3px);} 75%{transform:translateX(3px);} }
+  .piece.snap-in { animation: snap 0.25s ease; }
+  @keyframes snap { 0%{transform:scale(1.08);} 100%{transform:scale(1);} }
+  .piece.scattered {
+    filter: drop-shadow(0 1px 3px rgba(0,0,0,0.3));
+  }
+  .piece.fly-back {
+    transition: left 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94), top 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+  .piece.lock-in {
+    animation: lockIn 0.4s ease;
+  }
+  @keyframes lockIn {
+    0% { transform: scale(1.1); }
+    100% { transform: scale(1); }
+  }
+  .slot-mark {
+    position: absolute; pointer-events: none;
+    border: 1px dashed rgba(127,127,127,0.15);
+    border-radius: 4px;
+  }
+  /* Slot highlight for drag target hint (red - shows where piece will land) */
+  .slot-highlight {
+    fill: rgba(255,80,80,0.15) !important;
+    stroke: rgba(255,80,80,0.6) !important;
+    stroke-width: 2 !important;
+    stroke-dasharray: none !important;
+    transition: opacity 0.3s ease;
+  }
+  .slot-highlight.fading {
+    opacity: 0;
+  }
+  /* Puzzle border glow */
+  .puzzle-border-glow {
+    position: absolute; pointer-events: none;
+    box-shadow: 0 0 20px rgba(15,220,120,0.15), inset 0 0 20px rgba(15,220,120,0.05);
+    border-radius: 8px;
+  }
+
+  /* ===== Phone mode: bottom piece pool ===== */
+  .pool-footer {
+    flex: 0 0 auto; display: none; flex-direction: column;
+    background: linear-gradient(180deg, #1e2228 0%, #171a1f 100%);
+    border-top: 1px solid rgba(15,220,120,0.15);
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.3);
+    height: 160px;
+    min-height: 80px;
+    max-height: 50vh;
+    transition: height 0.05s linear;
+  }
+  .pool-footer.show { display: flex; }
+  .pool-footer.dragging { transition: none; }
+  /* Drag handle with left/right scroll buttons */
+  .pool-handle {
+    flex: 0 0 auto; height: 28px; display: flex; align-items: center; justify-content: center;
+    cursor: ns-resize; touch-action: none; user-select: none;
+    background: rgba(255,255,255,0.03);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    position: relative;
+  }
+  .pool-handle::before {
+    content: ''; width: 40px; height: 4px; border-radius: 2px;
+    background: rgba(255,255,255,0.2); transition: background 0.15s;
+  }
+  .pool-handle:active::before { background: rgba(15,220,120,0.6); }
+  .pool-nav-btn {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 32px; height: 24px; display: flex; align-items: center; justify-content: center;
+    border: none; background: rgba(15,220,120,0.1); color: rgba(15,220,120,0.6);
+    cursor: pointer; font-size: 14px; border-radius: 4px;
+    transition: background 0.15s, color 0.15s, transform 0.15s;
+    touch-action: manipulation;
+  }
+  .pool-nav-btn:hover { background: rgba(15,220,120,0.2); color: rgba(15,220,120,0.9); }
+  .pool-nav-btn:active { background: rgba(15,220,120,0.3); transform: translateY(-50%) scale(0.9); }
+  .pool-nav-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+  .pool-nav-btn.left { left: 6px; }
+  .pool-nav-btn.right { right: 6px; }
+  /* Pool content area - horizontal scroll */
+  .pool-content {
+    flex: 1 1 auto; overflow: hidden; min-height: 0; position: relative;
+  }
+  .pool-body {
+    width: 100%; height: 100%; overflow-y: hidden; overflow-x: auto;
+    padding: 6px 8px;
+    scrollbar-width: none;
+  }
+  .pool-body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  .pool-body.slide-anim { scroll-behavior: smooth; }
+  .pool-piece {
+    background-repeat: no-repeat; cursor: grab; touch-action: none; user-select: none;
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    transition: transform 0.12s;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4));
+  }
+  .pool-piece:active { cursor: grabbing; transform: scale(1.08); }
+  /* Phone mode: board takes more space, pool at bottom */
+  body.layout-phone .board-area { flex: 1 1 auto; }
+  /* Tablet mode: no pool, pieces scattered on canvas */
+  body.layout-tablet .pool-footer { display: none !important; }
+  /* Layout mode selector on difficulty page */
+  .layout-mode-selector {
+    flex: 0 0 auto; display: flex; gap: 8px; padding: 12px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .layout-mode-card {
+    flex: 1 1 0; padding: 12px; border: 2px solid rgba(255,255,255,0.08); border-radius: var(--radius-card);
+    cursor: pointer; text-align: center; transition: border-color 0.15s, background 0.15s;
+    background: #1a1d24;
+  }
+  .layout-mode-card.active { border-color: rgba(15,220,120,0.5); background: rgba(15,220,120,0.08); }
+  .layout-mode-card .lm-icon { font-size: 24px; margin-bottom: 4px; }
+  .layout-mode-card .lm-label { font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.85); }
+  .layout-mode-card .lm-desc { font-size: 11px; color: rgba(255,255,255,0.35); margin-top: 2px; }
+
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 2000; padding: 20px; opacity: 0; pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .modal-mask.show { opacity: 1; pointer-events: auto; }
+  .modal { background: #1a1d24; border: 1px solid rgba(15,220,120,0.15); border-radius: var(--radius-card); padding: 24px; max-width: 360px; width: 100%; box-shadow: 0 8px 40px rgba(0,0,0,0.6); text-align: center; }
+  .modal h2 { margin: 0 0 8px; font-size: 20px; color: rgba(255,255,255,0.95); }
+  .modal p { color: rgba(255,255,255,0.5); margin: 0 0 20px; font-size: 13px; }
+  .modal .stats { display: flex; justify-content: center; gap: 20px; margin-bottom: 20px; font-size: 12px; }
+  .modal .stat-num { font-size: 22px; font-weight: 600; color: rgba(15,220,120,0.95); }
+  .modal .stat-label { color: rgba(255,255,255,0.4); }
+  .modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .toast {
+    position: fixed; bottom: 120px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(0,0,0,0.8); color: #fff;
+    padding: 8px 16px; border-radius: 999px;
+    font-size: 12px; opacity: 0; pointer-events: none; z-index: 1500;
+    transition: opacity 0.25s, transform 0.25s;
+    max-width: 80vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .reveal {
+    position: fixed; inset: 0; z-index: 1800;
+    background: rgba(0,0,0,0.92);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.4s;
+  }
+  .reveal.show { opacity: 1; pointer-events: auto; }
+  .reveal img { max-width: 90vw; max-height: 70vh; border-radius: 8px; box-shadow: 0 8px 40px rgba(0,0,0,0.5); }
+  .reveal h2 { color: #fff; margin: 16px 0 4px; font-size: 20px; }
+  .reveal p { color: rgba(255,255,255,0.6); margin: 0 0 20px; font-size: 13px; }
+  .loading {
+    position: fixed; inset: 0; z-index: 3000;
+    background: rgba(0,0,0,0.5);
+    display: none; align-items: center; justify-content: center;
+    color: #fff; font-size: 14px;
+  }
+  .loading.show { display: flex; }
+  input[type=file] {
+    position: absolute;
+    left: -9999px; top: -9999px;
+    width: 1px; height: 1px;
+    opacity: 0; pointer-events: none;
+  }
+  .gallery-header {
+    flex: 0 0 auto; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px;
+    padding: 16px 16px 8px;
+  }
+  .gallery-header h2 { margin: 0; font-size: 18px; font-weight: 600; color: rgba(255,255,255,0.9); }
+  .gallery-progress { font-size: 13px; color: rgba(255,255,255,0.4); font-variant-numeric: tabular-nums; }
+  .gallery-progress span { color: rgba(15,220,120,0.95); font-weight: 600; }
+  .gallery-grid {
+    flex: 1 1 auto; overflow-y: auto; overflow-x: hidden;
+    padding: 8px 16px 16px;
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 12px; align-content: start;
+  }
+  .gallery-card {
+    background: #1a1d24; border-radius: var(--radius-card);
+    border: 1px solid rgba(255,255,255,0.06); overflow: hidden;
+    cursor: pointer; transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    display: flex; flex-direction: column; height: 200px;
+  }
+  .gallery-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.4); border-color: rgba(15,220,120,0.2); }
+  .gallery-card:active { transform: scale(0.98); }
+  .gallery-thumb {
+    width: 100%; flex: 1 1 auto; min-height: 0;
+    background: #0f1116;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; position: relative;
+  }
+  .gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .gallery-thumb .lock-icon {
+    width: 36px; height: 36px; color: rgba(255,255,255,0.15); opacity: 0.5;
+  }
+  .gallery-thumb .lock-icon svg { width: 100%; height: 100%; fill: currentColor; }
+  .gallery-card .info { padding: 6px 10px; flex-shrink: 0; }
+  .gallery-card .name { font-size: 13px; font-weight: 600; margin: 0 0 2px; line-height: 1.3; color: rgba(255,255,255,0.9); }
+  .gallery-card .meta {
+    font-size: 11px; color: rgba(255,255,255,0.4);
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .levels-header {
+    flex: 0 0 auto; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px;
+    padding: 16px 16px 8px;
+  }
+  .levels-header h2 { margin: 0; font-size: 18px; font-weight: 600; color: rgba(255,255,255,0.9); }
+  .levels-progress { font-size: 13px; color: rgba(255,255,255,0.4); font-variant-numeric: tabular-nums; }
+  .levels-progress span { color: rgba(15,220,120,0.95); font-weight: 600; }
+  .pager {
+    flex: 0 0 auto; display: flex; align-items: center;
+    justify-content: center; gap: 6px;
+    padding: 4px 16px 8px; flex-wrap: wrap;
+  }
+  .pager-btn {
+    min-width: 32px; height: 32px; border-radius: var(--radius);
+    border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
+    color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 600;
+    cursor: pointer; padding: 0 8px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .pager-btn:hover { background: rgba(15,220,120,0.1); border-color: rgba(15,220,120,0.2); }
+  .pager-btn:active { transform: scale(0.95); }
+  .pager-btn.active { background: rgba(15,220,120,0.2); border-color: rgba(15,220,120,0.5); color: rgba(15,220,120,0.95); }
+  .pager-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+  .pager-ellipsis { color: rgba(255,255,255,0.3); padding: 0 4px; font-size: 13px; }
+  .welcome-banner {
+    flex: 0 0 auto; margin: 0 16px 8px; padding: 10px 14px;
+    background: linear-gradient(90deg, rgba(15,220,120,0.12), rgba(15,220,120,0.06));
+    border: 1px solid rgba(15,220,120,0.2); border-radius: var(--radius);
+    font-size: 13px; font-weight: 600;
+    color: rgba(15,220,120,0.95); text-align: center;
+    animation: welcomePulse 2s ease-in-out infinite;
+    transition: opacity 0.6s ease, max-height 0.6s ease, margin 0.6s ease, padding 0.6s ease;
+    max-height: 60px; overflow: hidden;
+  }
+  .welcome-banner.hide { opacity: 0; max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+
+  @keyframes welcomePulse { 0%,100% { opacity: 1; } 50% { opacity: 0.75; } }
+  .modal-mask input[type="text"] {
+    width: 100%; box-sizing: border-box; margin: 8px 0;
+    padding: 10px 12px; border-radius: var(--radius);
+    border: 1px solid rgba(255,255,255,0.1); background: #0f1116;
+    color: rgba(255,255,255,0.9); font: inherit; font-size: 14px;
+  }
+  .modal-mask input[type="text"]:focus { outline: none; border-color: rgba(15,220,120,0.5); }
+  .levels-grid {
+    flex: 1 1 auto; overflow-y: auto; overflow-x: hidden;
+    padding: 8px 16px 16px;
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 12px; align-content: start;
+  }
+  .level-card {
+    background: #1a1d24; border-radius: var(--radius-card);
+    border: 1px solid rgba(255,255,255,0.06); overflow: hidden;
+    cursor: pointer; transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    display: flex; flex-direction: column;
+    position: relative; height: 200px;
+  }
+  .level-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.4); border-color: rgba(15,220,120,0.2); }
+  .level-card:active { transform: scale(0.98); }
+  .level-card.locked { opacity: 0.5; cursor: not-allowed; }
+  .level-thumb {
+    width: 100%; flex: 1 1 auto; min-height: 0;
+    background: #0f1116;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; position: relative;
+  }
+  .level-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .level-thumb .lock-icon {
+    width: 40px; height: 40px; color: rgba(255,255,255,0.2); opacity: 0.5;
+  }
+  .level-thumb .lock-icon svg { width: 100%; height: 100%; fill: currentColor; }
+  .level-badge-num {
+    position: absolute; top: 6px; left: 6px;
+    background: rgba(0,0,0,0.6); color: #fff;
+    border-radius: 50%; width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700;
+  }
+  .level-card .info { padding: 6px 10px; flex-shrink: 0; }
+  .level-card .name { font-size: 13px; font-weight: 600; margin: 0 0 2px; line-height: 1.3; color: rgba(255,255,255,0.9); }
+  .level-card .meta {
+    font-size: 11px; color: rgba(255,255,255,0.4);
+    display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+  }
+  .level-clear-dots { display: flex; gap: 3px; }
+  .level-clear-dots .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(255,255,255,0.1);
+  }
+  .level-clear-dots .dot.cleared { background: rgba(15,220,120,0.8); }
+  .mode-header {
+    flex: 0 0 auto; padding: 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .mode-header h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; color: rgba(255,255,255,0.9); }
+  .mode-header .sub { margin: 0; font-size: 12px; color: rgba(255,255,255,0.4); }
+  .mode-grid {
+    flex: 1 1 auto; overflow-y: auto;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .mode-card {
+    background: #1a1d24; border: 1px solid rgba(255,255,255,0.06);
+    border-radius: var(--radius-card); padding: 16px;
+    cursor: pointer; transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+  }
+  .mode-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.4); border-color: rgba(15,220,120,0.2); }
+  .mode-card:active { transform: scale(0.98); }
+  .mode-card.cleared { border-color: rgba(15,220,120,0.4); }
+  .mode-card-info { flex: 1 1 auto; }
+  .mode-card-name {
+    font-size: 16px; font-weight: 600; margin: 0 0 4px; color: rgba(255,255,255,0.9);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .mode-card-desc { font-size: 12px; color: rgba(255,255,255,0.4); margin: 0; }
+  .mode-card-check { font-size: 20px; color: rgba(15,220,120,0.9); flex: 0 0 auto; }
+  .mode-card-stats { font-size: 11px; color: rgba(255,255,255,0.35); flex: 0 0 auto; text-align: right; }
+  .diff-badge {
+    padding: 2px 6px; border-radius: 4px; font-size: 10px;
+    font-weight: 600; flex: 0 0 auto;
+  }
+  .diff-badge.easy { background: rgba(15,220,120,0.15); color: rgba(15,220,120,0.95); }
+  .diff-badge.hard { background: rgba(239,170,23,0.15); color: rgba(239,170,23,0.9); }
+  .diff-badge.nightmare { background: rgba(232,70,58,0.15); color: rgba(255,138,128,0.9); }
+  .diff-badge.hell { background: rgba(255,51,51,0.1); color: #ff5555; border: 1px solid rgba(255,51,51,0.3); }
+  .progress-header {
+    flex: 0 0 auto; padding: 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .progress-header h2 { margin: 0; font-size: 18px; font-weight: 600; color: rgba(255,255,255,0.9); }
+  .progress-header .sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: 0; }
+  .progress-actions {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .save-list {
+    flex: 1 1 auto; overflow-y: auto;
+    padding: 12px 16px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .save-item {
+    background: #1a1d24; border: 1px solid rgba(255,255,255,0.06);
+    border-radius: var(--radius); padding: 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .save-item:hover { background: #1e2228; border-color: rgba(15,220,120,0.15); }
+  .save-item-info { flex: 1 1 auto; min-width: 0; }
+  .save-item-name {
+    font-weight: 600; font-size: 13px; margin: 0 0 4px;
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .save-item-meta { font-size: 11px; color: var(--text-muted); }
+  .save-item-action {
+    flex: 0 0 auto; padding: 6px 12px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); font: inherit; font-size: 11px; cursor: pointer;
+  }
+  .save-empty {
+    color: var(--text-muted); text-align: center; padding: 40px 20px;
+    font-size: 13px;
+  }
+  @media (max-width: 600px) {
+    .tabs a { padding: 6px 8px; font-size: 11px; }
+    .tabs a .tab-text { display: none; }
+    .tabs a .tab-icon { font-size: 14px; }
+    .progress-wrap { max-width: 140px; }
+    .btn { padding: 6px 9px; font-size: 11px; }
+    .gallery-header { padding: 12px 12px 6px; }
+    .gallery-grid { padding: 6px 12px 12px; gap: 8px; }
+    .gallery-card .info { padding: 6px 8px; }
+    .gallery-card .name { font-size: 12px; }
+    .gallery-card .meta { font-size: 10px; }
+    .progress-header { padding: 12px; }
+    .save-list { padding: 10px 12px; }
+  }
+  @media (max-width: 380px) {
+    .gallery-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body class="view-levels">
+  <header class="topbar">
+    <nav class="tabs" id="tabs">
+      <a href="#/levels" data-tab="levels"><span class="tab-icon">🎮</span><span class="tab-text">关卡</span></a>
+      <a href="#/gallery" data-tab="gallery"><span class="tab-icon">🏆</span><span class="tab-text">图库</span></a>
+      <a href="#/progress" data-tab="progress"><span class="tab-icon">💾</span><span class="tab-text">存档</span></a>
+    </nav>
+    <div class="topbar-game-controls">
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <span class="progress-text" id="progressText">0 / 0</span>
+      </div>
+      <button class="btn btn-icon" id="hintBtn" title="按住查看原图">原图</button>
+      <button class="btn btn-icon" id="refreshBtn" title="重置当前关">重置</button>
+      <button class="btn btn-icon" id="backToLevelsBtn" title="返回关卡列表">关卡</button>
+    </div>
+  </header>
+  <main class="view view-levels" id="viewLevels">
+    <div class="levels-header">
+      <h2>选择关卡</h2>
+      <div class="levels-progress">已通关 <span id="levelsClearedCount">0</span> / <span id="levelsTotalCount">0</span> 关</div>
+    </div>
+    <div class="welcome-banner" id="welcomeBanner">欢迎老婆大人来玩游戏，祝老婆大人玩的开心！</div>
+    <div class="pager" id="levelsPager"></div>
+    <div class="levels-grid" id="levelsGrid"></div>
+  </main>
+  <main class="view view-mode" id="viewMode">
+    <div class="mode-header">
+      <h2 id="modeLevelName">选择模式</h2>
+      <p class="sub" id="modeSubText"></p>
+    </div>
+    <div class="layout-mode-selector" id="layoutModeSelector">
+      <div class="layout-mode-card" data-layout="phone" id="lmPhone">
+        <div class="lm-icon">📱</div>
+        <div class="lm-label">手机模式</div>
+        <div class="lm-desc">碎片在底部抽屉</div>
+      </div>
+      <div class="layout-mode-card" data-layout="tablet" id="lmTablet">
+        <div class="lm-icon">📋</div>
+        <div class="lm-label">平板模式</div>
+        <div class="lm-desc">碎片散落画布</div>
+      </div>
+    </div>
+    <div class="mode-grid" id="modeGrid"></div>
+  </main>
+  <main class="view view-game" id="viewGame">
+    <div class="board-area" id="boardArea">
+      <canvas id="pixiCanvas" style="position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none;"></canvas>
+      <div class="board" id="board">
+        <div class="board-inner" id="boardInner">
+          <img class="board-bg-img" id="boardBgImg" alt="">
+          <svg class="board-bg-img board-bg-svg" id="boardBgSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <svg class="board-svg" id="boardSvg"></svg>
+        </div>
+      </div>
+    </div>
+    <div class="pool-footer" id="poolFooter">
+      <div class="pool-handle" id="poolHandle">
+        <button class="pool-nav-btn left" id="poolNavLeft">‹</button>
+        <button class="pool-nav-btn right" id="poolNavRight">›</button>
+      </div>
+      <div class="pool-content">
+        <div class="pool-body" id="poolBody"></div>
+      </div>
+    </div>
+  </main>
+  <main class="view view-gallery" id="viewGallery">
+    <div class="gallery-header">
+      <h2>图库</h2>
+      <div class="gallery-progress">已解锁 <span id="galleryCount">0</span> / <span id="galleryTotalCount">0</span> 关</div>
+    </div>
+    <div class="pager" id="galleryPager"></div>
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </main>
+  <main class="view view-progress" id="viewProgress">
+    <div class="progress-header">
+      <div>
+        <h2>本地存档</h2>
+        <p class="sub" id="progressSubTitle">当前关卡：—</p>
+      </div>
+      <div class="progress-actions">
+        <button class="btn btn-primary" id="saveProgressBtn">保存当前进度</button>
+        <button class="btn" id="loadProgressBtn">加载进度</button>
+        <button class="btn btn-danger" id="clearProgressBtn">清除当前关存档</button>
+      </div>
+    </div>
+    <div class="save-list" id="saveList"></div>
+  </main>
+  <div class="modal-mask" id="winModal">
+    <div class="modal">
+      <h2>通关！</h2>
+      <p id="winSubText">已通关</p>
+      <div class="stats">
+        <div><div class="stat-num" id="statTime">0:00</div><div class="stat-label">用时</div></div>
+        <div><div class="stat-num" id="statMoves">0</div><div class="stat-label">步数</div></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="nextLevelBtn">下一关</button>
+        <button class="btn" id="replayBtn">再看一次</button>
+        <button class="btn" id="backLevelsBtn">返回关卡</button>
+      </div>
+    </div>
+  </div>
+  <div class="reveal" id="reveal">
+    <img id="revealImg" alt="完整图">
+    <h2 id="revealTitle">完成</h2>
+    <p id="revealSubText">已收藏到图库</p>
+    <button class="btn btn-primary" id="revealCloseBtn">继续</button>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="loading" id="loading">处理图片中…</div>
+  <div class="modal-mask" id="secretModal">
+    <div class="modal">
+      <h2>口令</h2>
+      <p id="secretSubText">输入口令解锁关卡</p>
+      <input type="text" id="secretInput" placeholder="请输入口令" autocomplete="off">
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="secretConfirmBtn">确认</button>
+        <button class="btn" id="secretCancelBtn">取消</button>
+      </div>
+    </div>
+  </div>
+<script>
+"use strict";
+/* ============================================================
+ * 六边形拼图 · v3
+ * 基于 v2 全部已验证逻辑，新增：
+ *  - 多视图 hash 路由（#/game、#/gallery、#/progress）
+ *  - 难度系统（简单/困难/噩梦，每档 3 关，共 9 关）
+ *  - 噩梦模式（preview=false：原图层完全不显示、槽位虚线更明显）
+ *  - 成就页（9 关网格，已通关显示缩略图、未通关显示锁）
+ *  - 本地存档管理（手动保存/加载/清除、存档列表跳转）
+ * 复用 v2 的：Hex 几何、Pointer 拖拽引擎、setPointerCapture+ghostEl、
+ *            handleDrop 最近中心判定、容差 hexW*0.55、
+ *            双指缩放/单指平移/滚轮、文件上传、localStorage、
+ *            generateDefaultImage、CSS 设计令牌。
+ * ============================================================ */
+const $ = (id) => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const rand = (n) => Math.floor(Math.random() * n);
+const SQRT3 = Math.sqrt(3);
+
+/* ============================================================
+ * PixiJS 特效系统
+ * 在原有 DOM 渲染基础上叠加 WebGL 粒子特效层
+ * 不改变任何游戏逻辑，仅增强视觉表现
+ * ============================================================ */
+const FX = {
+  app: null, container: null, bgContainer: null, particles: [], pieceGlow: {},
+  stars: [], floatHexes: [], shootingStars: [], _ready: false, _winFlash: 0,
+  init() {
+    const canvas = document.getElementById('pixiCanvas');
+    if (!canvas || typeof PIXI === 'undefined') return;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    this.app = new PIXI.Application();
+    this.app.init({
+      canvas, width: w, height: h,
+      backgroundAlpha: 0, antialias: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+    }).then(() => {
+      // 背景层（z-index 低）
+      this.bgContainer = new PIXI.Container();
+      this.app.stage.addChild(this.bgContainer);
+      // 前景特效层
+      this.container = new PIXI.Container();
+      this.app.stage.addChild(this.container);
+      this._ready = true;
+      this.initBackground(w, h);
+    }).catch(err => console.warn('[FX.init] PixiJS init failed:', err));
+    window.addEventListener('resize', () => this.resize());
+  },
+  resize() {
+    if (!this.app || !this._ready) return;
+    const canvas = this.app.canvas;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    this.app.renderer.resize(w, h);
+    // 重建背景以适应新尺寸
+    this.initBackground(w, h);
+  },
+  /* ---- 动态背景：星空 + 漂浮六边形 ---- */
+  initBackground(w, h) {
+    if (!this.bgContainer) return;
+    // 清除旧背景
+    this.bgContainer.removeChildren();
+    this.stars = [];
+    this.floatHexes = [];
+    this.shootingStars = [];
+    // 1. 星空：80 颗闪烁星星
+    const starColors = [0xffffff, 0xb0e0ff, 0xfff0b0, 0xd0f0d0];
+    for (let i = 0; i < 80; i++) {
+      const g = new PIXI.Graphics();
+      const c = starColors[Math.floor(Math.random() * starColors.length)];
+      const size = 0.5 + Math.random() * 2.5;
+      g.beginFill(c, 0.4 + Math.random() * 0.5);
+      g.drawCircle(0, 0, size);
+      g.endFill();
+      g.x = Math.random() * w;
+      g.y = Math.random() * h;
+      this.bgContainer.addChild(g);
+      this.stars.push({
+        g, baseAlpha: 0.3 + Math.random() * 0.5,
+        twinkleSpeed: 0.01 + Math.random() * 0.04,
+        twinklePhase: Math.random() * Math.PI * 2,
+      });
+    }
+    // 2. 漂浮六边形拼图碎片
+    const hexColors = [0x0fdc78, 0x48dbfb, 0xefaa17, 0xff6b5e, 0xa55eea, 0x54a0ff];
+    for (let i = 0; i < 12; i++) {
+      const g = new PIXI.Graphics();
+      const color = hexColors[Math.floor(Math.random() * hexColors.length)];
+      const size = 18 + Math.random() * 30;
+      // 绘制六边形
+      g.lineStyle(2, color, 0.4);
+      g.beginFill(color, 0.06 + Math.random() * 0.08);
+      for (let j = 0; j < 6; j++) {
+        const angle = (Math.PI / 3) * j - Math.PI / 6;
+        const px = Math.cos(angle) * size;
+        const py = Math.sin(angle) * size;
+        if (j === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.endFill();
+      g.x = Math.random() * w;
+      g.y = Math.random() * h;
+      this.bgContainer.addChild(g);
+      this.floatHexes.push({
+        g,
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: (Math.random() - 0.5) * 0.3,
+        rotSpeed: (Math.random() - 0.5) * 0.006,
+        pulsePhase: Math.random() * Math.PI * 2,
+        size, color,
+      });
+    }
+  },
+  /* ---- 流星 ---- */
+  spawnShootingStar(w, h) {
+    const g = new PIXI.Graphics();
+    const color = [0xffffff, 0xb0e0ff, 0xfff0b0][Math.floor(Math.random() * 3)];
+    // 拖尾
+    g.lineStyle(1, color, 0.6);
+    g.moveTo(0, 0);
+    g.lineTo(-40, 15);
+    g.lineStyle(0);
+    g.beginFill(color, 0.95);
+    g.drawCircle(0, 0, 1.5);
+    g.endFill();
+    g.x = Math.random() * w;
+    g.y = -10;
+    this.bgContainer.addChild(g);
+    this.shootingStars.push({
+      g, vx: 3 + Math.random() * 3, vy: 1.5 + Math.random() * 2, life: 80,
+    });
+  },
+  // 在屏幕坐标 (sx, sy) 触发粒子爆发
+  burst(sx, sy, color = 0x0fdc78, count = 24) {
+    if (!this.app || !this._ready) return;
+    for (let i = 0; i < count; i++) {
+      const g = new PIXI.Graphics();
+      const size = 3 + Math.random() * 5;
+      g.beginFill(color, 0.9);
+      g.drawCircle(0, 0, size);
+      g.endFill();
+      g.x = sx; g.y = sy;
+      this.container.addChild(g);
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+      const speed = 2 + Math.random() * 5;
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+      const life = 40 + Math.random() * 30;
+      this.particles.push({ g, vx, vy, life, maxLife: life, type: 'burst' });
+    }
+  },
+  // 拼块锁定时的光环波纹
+  ringWave(sx, sy, color = 0x0fdc78) {
+    if (!this.app || !this._ready) return;
+    const g = new PIXI.Graphics();
+    g.lineStyle(2, color, 0.8);
+    g.drawCircle(0, 0, 10);
+    g.x = sx; g.y = sy;
+    this.container.addChild(g);
+    this.particles.push({ g, vx: 0, vy: 0, life: 30, maxLife: 30, type: 'ring' });
+  },
+  // 拼块拖拽时的拖尾火花
+  spark(sx, sy) {
+    if (!this.app || !this._ready) return;
+    if (this.particles.length > 200) return;
+    const g = new PIXI.Graphics();
+    const size = 1 + Math.random() * 2;
+    g.beginFill(0x0fdc78, 0.5);
+    g.drawCircle(0, 0, size);
+    g.endFill();
+    g.x = sx; g.y = sy;
+    this.container.addChild(g);
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.5 + Math.random() * 1.5;
+    this.particles.push({ g, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed, life: 20, maxLife: 20, type: 'spark' });
+  },
+  // 通关全屏烟花
+  fireworks() {
+    if (!this.app || !this._ready) return;
+    const colors = [0x0fdc78, 0xff6b5e, 0xefaa17, 0x48dbfb, 0xa55eea, 0xffd700, 0xff69b4];
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    // 第一波：中心大爆发
+    this.burst(w / 2, h / 2, 0xffd700, 40);
+    this.ringWave(w / 2, h / 2, 0xffd700);
+    // 后续 6 波随机位置烟花
+    for (let i = 0; i < 6; i++) {
+      setTimeout(() => {
+        const bx = w * 0.15 + Math.random() * w * 0.7;
+        const by = h * 0.15 + Math.random() * h * 0.5;
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        this.burst(bx, by, color, 28);
+        this.ringWave(bx, by, color);
+      }, 250 + i * 350);
+    }
+    // 全屏光波扩散
+    this._winFlash = 60;
+    for (let i = 0; i < 3; i++) {
+      setTimeout(() => {
+        const g = new PIXI.Graphics();
+        g.lineStyle(3, 0xffd700, 0.6);
+        g.drawCircle(0, 0, 20);
+        g.x = w / 2; g.y = h / 2;
+        this.container.addChild(g);
+        this.particles.push({ g, vx: 0, vy: 0, life: 50, maxLife: 50, type: 'ring' });
+      }, i * 200);
+    }
+    // 最终金色雨
+    setTimeout(() => {
+      for (let i = 0; i < 60; i++) {
+        const g = new PIXI.Graphics();
+        g.beginFill(0xffd700, 0.7);
+        g.drawCircle(0, 0, 1.5 + Math.random() * 2);
+        g.endFill();
+        g.x = Math.random() * w;
+        g.y = -10;
+        this.container.addChild(g);
+        this.particles.push({
+          g, vx: (Math.random() - 0.5) * 0.5, vy: 1 + Math.random() * 3,
+          life: 100 + Math.random() * 40, maxLife: 140, type: 'burst',
+        });
+      }
+    }, 2000);
+  },
+  update() {
+    if (!this.app || !this._ready) return;
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    // ---- 背景动画 ----
+    // 星星闪烁
+    for (const s of this.stars) {
+      s.twinklePhase += s.twinkleSpeed;
+      s.g.alpha = s.baseAlpha + Math.sin(s.twinklePhase) * 0.3;
+    }
+    // 漂浮六边形
+    for (const hex of this.floatHexes) {
+      hex.g.x += hex.vx;
+      hex.g.y += hex.vy;
+      hex.g.rotation += hex.rotSpeed;
+      hex.pulsePhase += 0.02;
+      hex.g.alpha = 0.4 + Math.sin(hex.pulsePhase) * 0.2;
+      // 环绕屏幕
+      if (hex.g.x < -hex.size) hex.g.x = w + hex.size;
+      if (hex.g.x > w + hex.size) hex.g.x = -hex.size;
+      if (hex.g.y < -hex.size) hex.g.y = h + hex.size;
+      if (hex.g.y > h + hex.size) hex.g.y = -hex.size;
+    }
+    // 流星生成 + 更新
+    if (Math.random() < 0.008) this.spawnShootingStar(w, h);
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const ss = this.shootingStars[i];
+      ss.g.x += ss.vx;
+      ss.g.y += ss.vy;
+      ss.life--;
+      ss.g.alpha = ss.life / 80;
+      if (ss.life <= 0 || ss.g.x > w + 50 || ss.g.y > h + 50) {
+        this.bgContainer.removeChild(ss.g);
+        ss.g.destroy();
+        this.shootingStars.splice(i, 1);
+      }
+    }
+    // 通关全屏闪光
+    if (this._winFlash > 0) {
+      this._winFlash--;
+      const flash = new PIXI.Graphics();
+      flash.beginFill(0xffd700, this._winFlash / 60 * 0.15);
+      flash.drawRect(0, 0, w, h);
+      flash.endFill();
+      this.container.addChildAt(flash, 0);
+      setTimeout(() => { this.container.removeChild(flash); flash.destroy(); }, 16);
+    }
+    // ---- 前景粒子 ----
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life--;
+      if (p.type === 'burst') {
+        p.g.x += p.vx; p.g.y += p.vy;
+        p.vy += 0.15; // gravity
+        p.vx *= 0.97; p.vy *= 0.97;
+        p.g.alpha = p.life / p.maxLife;
+      } else if (p.type === 'ring') {
+        const scale = 1 + (1 - p.life / p.maxLife) * 4;
+        p.g.scale.set(scale);
+        p.g.alpha = p.life / p.maxLife;
+      } else if (p.type === 'spark') {
+        p.g.x += p.vx; p.g.y += p.vy;
+        p.g.alpha = p.life / p.maxLife;
+      }
+      if (p.life <= 0) {
+        this.container.removeChild(p.g);
+        p.g.destroy();
+        this.particles.splice(i, 1);
+      }
+    }
+  },
+  startLoop() {
+    if (!this.app) return;
+    // 使用轮询确保 init 完成后再启动 ticker
+    const tryStart = () => {
+      if (this._ready) {
+        this.app.ticker.add(() => this.update());
+      } else {
+        setTimeout(tryStart, 100);
+      }
+    };
+    tryStart();
+  },
+};
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function toast(msg, ms = 1800) {
+  const el = $("toast"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), ms);
+}
+function fmtTime(s) {
+  const m = Math.floor(s / 60), ss = s % 60;
+  return `${m}:${ss.toString().padStart(2, "0")}`;
+}
+function generateDefaultImage(seed) {
+  const W = 720, H = 540;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d");
+  const palettes = [
+    ["#ff6b6b", "#feca57", "#48dbfb", "#1dd1a1", "#5f27cd"],
+    ["#00d2ff", "#3a47d5", "#ee9ca7", "#ffdde1", "#093028"],
+    ["#fa709a", "#fee140", "#a8edea", "#fed6e3", "#84fab0"],
+    ["#f7971e", "#ffd200", "#fc6076", "#ff9a44", "#48b1bf"],
+  ];
+  const pal = palettes[seed % palettes.length];
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, pal[0]); g.addColorStop(0.5, pal[1]); g.addColorStop(1, pal[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 30; i++) {
+    ctx.globalAlpha = 0.25 + Math.random() * 0.4;
+    ctx.fillStyle = pal[rand(pal.length)];
+    const x = Math.random() * W, y = Math.random() * H, r = 30 + Math.random() * 80;
+    if (i % 3 === 0) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+    else if (i % 3 === 1) { ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+    else { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); ctx.closePath(); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  return cv;
+}
+const DIFFICULTIES = {
+  easy:      { hexW: 92, groupSize: 12, preview: true,  label: "简单",   targetPieces: 35 },
+  hard:      { hexW: 64, groupSize: 17, preview: true,  label: "困难",   targetPieces: 75 },
+  nightmare: { hexW: 64, groupSize: 17, preview: false, label: "噩梦",   targetPieces: 75 },
+  hell:      { hexW: 52, groupSize: 20, preview: false, label: "地狱",   targetPieces: 100 },
+};
+const MODES = ["easy", "hard", "nightmare", "hell"];
+const LEVELS = [
+  { id: 1, name: "春风十里", image: "images/level-42.jpg", seed: 0 },
+  { id: 2, name: "疑是银河落九天", image: "images/level-78.jpg", seed: 1 },
+  { id: 3, name: "八月秋高风怒号", image: "images/level-15.jpg", seed: 2 },
+  { id: 4, name: "山色空蒙雨亦奇", image: "images/level-93.jpg", seed: 3 },
+  { id: 5, name: "岁月如歌", image: "images/level-60.jpg", seed: 4 },
+  { id: 6, name: "彩云归", image: "images/level-6.jpg", seed: 5 },
+  { id: 7, name: "疏影", image: "images/level-7.jpg", seed: 6 },
+  { id: 8, name: "琉璃色", image: "images/level-8.jpg", seed: 7 },
+  { id: 9, name: "竹外桃花三两枝", image: "images/level-9.jpg", seed: 8 },
+  { id: 10, name: "冬夜读书忘却眠", image: "images/level-10.jpg", seed: 9 },
+  { id: 11, name: "浮生若梦", image: "images/level-11.jpg", seed: 10 },
+  { id: 12, name: "晚风轻拂", image: "images/level-12.jpg", seed: 11 },
+  { id: 13, name: "晨曦", image: "images/level-13.jpg", seed: 12 },
+  { id: 14, name: "低头思故乡情切", image: "images/level-14.jpg", seed: 13 },
+  { id: 15, name: "春江水暖鸭先知", image: "images/level-3.jpg", seed: 14 },
+  { id: 16, name: "明月心", image: "images/level-16.jpg", seed: 15 },
+  { id: 17, name: "忆江南", image: "images/level-17.jpg", seed: 16 },
+  { id: 18, name: "淡妆浓抹总相宜", image: "images/level-18.jpg", seed: 17 },
+  { id: 19, name: "两岸猿声啼不住", image: "images/level-19.jpg", seed: 18 },
+  { id: 20, name: "繁星点点", image: "images/level-20.jpg", seed: 19 },
+  { id: 21, name: "流云", image: "images/level-21.jpg", seed: 20 },
+  { id: 22, name: "日出江花红胜火", image: "images/level-22.jpg", seed: 21 },
+  { id: 23, name: "风满楼", image: "images/level-23.jpg", seed: 22 },
+  { id: 24, name: "千山暮雪", image: "images/level-24.jpg", seed: 23 },
+  { id: 25, name: "此心安处是吾乡", image: "images/level-25.jpg", seed: 24 },
+  { id: 26, name: "江枫渔火对愁眠", image: "images/level-26.jpg", seed: 25 },
+  { id: 27, name: "一怀愁绪几年离索", image: "images/level-27.jpg", seed: 26 },
+  { id: 28, name: "静待花开", image: "images/level-28.jpg", seed: 27 },
+  { id: 29, name: "星河", image: "images/level-29.jpg", seed: 28 },
+  { id: 30, name: "碧水长", image: "images/level-30.jpg", seed: 29 },
+  { id: 31, name: "烟花三月下扬州", image: "images/level-31.jpg", seed: 30 },
+  { id: 32, name: "五月榴花照眼明", image: "images/level-32.jpg", seed: 31 },
+  { id: 33, name: "二月春风似剪刀", image: "images/level-33.jpg", seed: 32 },
+  { id: 34, name: "竹喧归浣女笑语", image: "images/level-34.jpg", seed: 33 },
+  { id: 35, name: "东风恶欢情薄", image: "images/level-35.jpg", seed: 34 },
+  { id: 36, name: "春风又绿江南岸", image: "images/level-105.jpg", seed: 35 },
+  { id: 37, name: "翡翠湖", image: "images/level-36.jpg", seed: 36 },
+  { id: 38, name: "桃花潭水深千尺", image: "images/level-106.jpg", seed: 37 },
+  { id: 39, name: "两岸青山相对出", image: "images/level-37.jpg", seed: 38 },
+  { id: 40, name: "月落乌啼霜满天", image: "images/level-107.jpg", seed: 39 },
+  { id: 41, name: "朝露", image: "images/level-38.jpg", seed: 40 },
+  { id: 42, name: "烟笼寒水月笼沙", image: "images/level-108.jpg", seed: 41 },
+  { id: 43, name: "孤帆一片日边来", image: "images/level-39.jpg", seed: 42 },
+  { id: 44, name: "人间四月芳菲尽", image: "images/level-109.jpg", seed: 43 },
+  { id: 45, name: "飞流直下三千尺", image: "images/level-40.jpg", seed: 44 },
+  { id: 46, name: "山寺桃花始盛开", image: "images/level-110.jpg", seed: 45 },
+  { id: 47, name: "夜半钟声到客船", image: "images/level-41.jpg", seed: 46 },
+  { id: 48, name: "一蓑烟雨任平生", image: "images/level-111.jpg", seed: 47 },
+  { id: 49, name: "映日荷花别样红", image: "images/level-1.jpg", seed: 48 },
+  { id: 50, name: "小桥流水人家", image: "images/level-112.jpg", seed: 49 },
+  { id: 51, name: "夜泊枫桥听钟声", image: "images/level-43.jpg", seed: 50 },
+  { id: 52, name: "古道西风瘦马", image: "images/level-113.jpg", seed: 51 },
+  { id: 53, name: "逆光飞翔", image: "images/level-44.jpg", seed: 52 },
+  { id: 54, name: "夕阳西下几时回", image: "images/level-114.jpg", seed: 53 },
+  { id: 55, name: "六月荷风送香气", image: "images/level-45.jpg", seed: 54 },
+  { id: 56, name: "断肠人在天涯", image: "images/level-115.jpg", seed: 55 },
+  { id: 57, name: "一树梨花压海棠", image: "images/level-46.jpg", seed: 56 },
+  { id: 58, name: "枯藤老树昏鸦", image: "images/level-116.jpg", seed: 57 },
+  { id: 59, name: "秋水共长天一色", image: "images/level-47.jpg", seed: 58 },
+  { id: 60, name: "明月几时有", image: "images/level-117.jpg", seed: 59 },
+  { id: 61, name: "轻舟已过万重山", image: "images/level-48.jpg", seed: 60 },
+  { id: 62, name: "把酒问青天", image: "images/level-118.jpg", seed: 61 },
+  { id: 63, name: "清辉", image: "images/level-49.jpg", seed: 62 },
+  { id: 64, name: "不知天上宫阙", image: "images/level-119.jpg", seed: 63 },
+  { id: 65, name: "百转千回", image: "images/level-50.jpg", seed: 64 },
+  { id: 66, name: "今夕是何年", image: "images/level-120.jpg", seed: 65 },
+  { id: 67, name: "冬雪皑皑", image: "images/level-51.jpg", seed: 66 },
+  { id: 68, name: "起舞弄清影", image: "images/level-121.jpg", seed: 67 },
+  { id: 69, name: "蝶恋花", image: "images/level-52.jpg", seed: 68 },
+  { id: 70, name: "何似在人间", image: "images/level-122.jpg", seed: 69 },
+  { id: 71, name: "晨星落", image: "images/level-53.jpg", seed: 70 },
+  { id: 72, name: "转朱阁低绮户", image: "images/level-123.jpg", seed: 71 },
+  { id: 73, name: "满目星河", image: "images/level-54.jpg", seed: 72 },
+  { id: 74, name: "照无眠不应有恨", image: "images/level-124.jpg", seed: 73 },
+  { id: 75, name: "云水之间", image: "images/level-55.jpg", seed: 74 },
+  { id: 76, name: "人有悲欢离合", image: "images/level-125.jpg", seed: 75 },
+  { id: 77, name: "清泉石上流不息", image: "images/level-56.jpg", seed: 76 },
+  { id: 78, name: "月有阴晴圆缺", image: "images/level-126.jpg", seed: 77 },
+  { id: 79, name: "春暖花开", image: "images/level-57.jpg", seed: 78 },
+  { id: 80, name: "千里共婵娟", image: "images/level-127.jpg", seed: 79 },
+  { id: 81, name: "一见倾心", image: "images/level-59.jpg", seed: 80 },
+  { id: 82, name: "但愿人长久", image: "images/level-128.jpg", seed: 81 },
+  { id: 83, name: "白鹭洲", image: "images/level-5.jpg", seed: 82 },
+  { id: 84, name: "大江东去浪淘尽", image: "images/level-129.jpg", seed: 83 },
+  { id: 85, name: "欲把西湖比西子", image: "images/level-61.jpg", seed: 84 },
+  { id: 86, name: "千古风流人物", image: "images/level-130.jpg", seed: 85 },
+  { id: 87, name: "秋叶静美", image: "images/level-62.jpg", seed: 86 },
+  { id: 88, name: "故垒西边人道是", image: "images/level-131.jpg", seed: 87 },
+  { id: 89, name: "暗香", image: "images/level-63.jpg", seed: 88 },
+  { id: 90, name: "乱石穿空惊涛拍岸", image: "images/level-132.jpg", seed: 89 },
+  { id: 91, name: "长安", image: "images/level-64.jpg", seed: 90 },
+  { id: 92, name: "卷起千堆雪", image: "images/level-133.jpg", seed: 91 },
+  { id: 93, name: "朝辞白帝彩云间", image: "images/level-65.jpg", seed: 92 },
+  { id: 94, name: "江山如画", image: "images/level-134.jpg", seed: 93 },
+  { id: 95, name: "燕归巢", image: "images/level-66.jpg", seed: 94 },
+  { id: 96, name: "一时多少豪杰", image: "images/level-135.jpg", seed: 95 },
+  { id: 97, name: "月影", image: "images/level-67.jpg", seed: 96 },
+  { id: 98, name: "遥想公瑾当年", image: "images/level-136.jpg", seed: 97 },
+  { id: 99, name: "月光如水", image: "images/level-68.jpg", seed: 98 },
+  { id: 100, name: "小乔初嫁了", image: "images/level-137.jpg", seed: 99 },
+  { id: 101, name: "空山新雨后初晴", image: "images/level-69.jpg", seed: 100 },
+  { id: 102, name: "雄姿英发", image: "images/level-138.jpg", seed: 101 },
+  { id: 103, name: "红尘客", image: "images/level-70.jpg", seed: 102 },
+  { id: 104, name: "羽扇纶巾", image: "images/level-139.jpg", seed: 103 },
+  { id: 105, name: "王孙自可留山中", image: "images/level-71.jpg", seed: 104 },
+  { id: 106, name: "谈笑间樯橹灰飞烟灭", image: "images/level-140.jpg", seed: 105 },
+  { id: 107, name: "十里桃花", image: "images/level-72.jpg", seed: 106 },
+  { id: 108, name: "故国神游", image: "images/level-141.jpg", seed: 107 },
+  { id: 109, name: "岁月安好", image: "images/level-73.jpg", seed: 108 },
+  { id: 110, name: "多情应笑我", image: "images/level-142.jpg", seed: 109 },
+  { id: 111, name: "千里江陵一日还", image: "images/level-74.jpg", seed: 110 },
+  { id: 112, name: "早生华发", image: "images/level-143.jpg", seed: 111 },
+  { id: 113, name: "九月九日忆山东", image: "images/level-75.jpg", seed: 112 },
+  { id: 114, name: "人生如梦", image: "images/level-144.jpg", seed: 113 },
+  { id: 115, name: "胭脂雪", image: "images/level-76.jpg", seed: 114 },
+  { id: 116, name: "一尊还酹江月", image: "images/level-145.jpg", seed: 115 },
+  { id: 117, name: "冬雪落满旧时路", image: "images/level-77.jpg", seed: 116 },
+  { id: 118, name: "落花人独立", image: "images/level-146.jpg", seed: 117 },
+  { id: 119, name: "浮生", image: "images/level-2.jpg", seed: 118 },
+  { id: 120, name: "微雨燕双飞", image: "images/level-147.jpg", seed: 119 },
+  { id: 121, name: "梦境", image: "images/level-79.jpg", seed: 120 },
+  { id: 122, name: "记得小苹初见", image: "images/level-148.jpg", seed: 121 },
+  { id: 123, name: "珊瑚海", image: "images/level-80.jpg", seed: 122 },
+  { id: 124, name: "两重心字罗衣", image: "images/level-149.jpg", seed: 123 },
+  { id: 125, name: "天气晚来秋意浓", image: "images/level-81.jpg", seed: 124 },
+  { id: 126, name: "琵琶弦上说相思", image: "images/level-150.jpg", seed: 125 },
+  { id: 127, name: "唯见长江天际流", image: "images/level-82.jpg", seed: 126 },
+  { id: 128, name: "当时明月在", image: "images/level-151.jpg", seed: 127 },
+  { id: 129, name: "夜未央", image: "images/level-83.jpg", seed: 128 },
+  { id: 130, name: "曾照彩云归", image: "images/level-152.jpg", seed: 129 },
+  { id: 131, name: "余晖", image: "images/level-84.jpg", seed: 130 },
+  { id: 132, name: "春花秋月何时了", image: "images/level-153.jpg", seed: 131 },
+  { id: 133, name: "接天莲叶无穷碧", image: "images/level-85.jpg", seed: 132 },
+  { id: 134, name: "往事知多少", image: "images/level-154.jpg", seed: 133 },
+  { id: 135, name: "向阳而生", image: "images/level-86.jpg", seed: 134 },
+  { id: 136, name: "小楼昨夜又东风", image: "images/level-155.jpg", seed: 135 },
+  { id: 137, name: "落霞与孤鹜齐飞", image: "images/level-87.jpg", seed: 136 },
+  { id: 138, name: "故国不堪回首月明中", image: "images/level-156.jpg", seed: 137 },
+  { id: 139, name: "春来江水绿如蓝", image: "images/level-88.jpg", seed: 138 },
+  { id: 140, name: "雕栏玉砌应犹在", image: "images/level-157.jpg", seed: 139 },
+  { id: 141, name: "人间有味是清欢", image: "images/level-89.jpg", seed: 140 },
+  { id: 142, name: "只是朱颜改", image: "images/level-158.jpg", seed: 141 },
+  { id: 143, name: "清风明月本无价", image: "images/level-90.jpg", seed: 142 },
+  { id: 144, name: "问君能有几多愁", image: "images/level-159.jpg", seed: 143 },
+  { id: 145, name: "四月人间芳菲尽", image: "images/level-91.jpg", seed: 144 },
+  { id: 146, name: "恰似一江春水向东流", image: "images/level-160.jpg", seed: 145 },
+  { id: 147, name: "春江花月夜未央", image: "images/level-92.jpg", seed: 146 },
+  { id: 148, name: "帘外雨潺潺", image: "images/level-161.jpg", seed: 147 },
+  { id: 149, name: "十月先开岭上梅", image: "images/level-4.jpg", seed: 148 },
+  { id: 150, name: "春意阑珊", image: "images/level-162.jpg", seed: 149 },
+  { id: 151, name: "咫尺", image: "images/level-94.jpg", seed: 150 },
+  { id: 152, name: "罗衾不耐五更寒", image: "images/level-163.jpg", seed: 151 },
+  { id: 153, name: "时光微凉", image: "images/level-95.jpg", seed: 152 },
+  { id: 154, name: "梦里不知身是客", image: "images/level-164.jpg", seed: 153 },
+  { id: 155, name: "绿阴不减来时路", image: "images/level-96.jpg", seed: 154 },
+  { id: 156, name: "一晌贪欢", image: "images/level-165.jpg", seed: 155 },
+  { id: 157, name: "疑是地上霜雪白", image: "images/level-97.jpg", seed: 156 },
+  { id: 158, name: "流水落花春去也", image: "images/level-166.jpg", seed: 157 },
+  { id: 159, name: "暮色苍茫", image: "images/level-98.jpg", seed: 158 },
+  { id: 160, name: "天上人间", image: "images/level-167.jpg", seed: 159 },
+  { id: 161, name: "一川烟草", image: "images/level-213.jpg", seed: 160 },
+  { id: 162, name: "满城风絮", image: "images/level-214.jpg", seed: 161 },
+  { id: 163, name: "梅子黄时雨", image: "images/level-215.jpg", seed: 162 },
+  { id: 164, name: "落花人独立", image: "images/level-216.jpg", seed: 163 },
+  { id: 165, name: "微雨燕双飞", image: "images/level-217.jpg", seed: 164 },
+  { id: 166, name: "春风不解禁杨花", image: "images/level-218.jpg", seed: 165 },
+  { id: 167, name: "蒙蒙乱扑行人面", image: "images/level-219.jpg", seed: 166 },
+  { id: 168, name: "翠叶藏莺", image: "images/level-220.jpg", seed: 167 },
+  { id: 169, name: "珠帘隔燕", image: "images/level-221.jpg", seed: 168 },
+  { id: 170, name: "炉香静逐游丝转", image: "images/level-222.jpg", seed: 169 },
+  { id: 171, name: "一场愁梦酒醒时", image: "images/level-223.jpg", seed: 170 },
+  { id: 172, name: "斜阳却照深深院", image: "images/level-224.jpg", seed: 171 },
+  { id: 173, name: "绿杨烟外晓寒轻", image: "images/level-225.jpg", seed: 172 },
+  { id: 174, name: "红杏枝头春意闹", image: "images/level-226.jpg", seed: 173 },
+  { id: 175, name: "浮生长恨欢娱少", image: "images/level-227.jpg", seed: 174 },
+  { id: 176, name: "肯爱千金轻一笑", image: "images/level-228.jpg", seed: 175 },
+  { id: 177, name: "为君持酒劝斜阳", image: "images/level-229.jpg", seed: 176 },
+  { id: 178, name: "且向花间留晚照", image: "images/level-230.jpg", seed: 177 },
+  { id: 179, name: "水调数声持酒听", image: "images/level-231.jpg", seed: 178 },
+  { id: 180, name: "午醉醒来愁未醒", image: "images/level-232.jpg", seed: 179 },
+  { id: 181, name: "送春春去几时回", image: "images/level-233.jpg", seed: 180 },
+  { id: 182, name: "临晚镜伤流景", image: "images/level-234.jpg", seed: 181 },
+  { id: 183, name: "往事后期空记省", image: "images/level-235.jpg", seed: 182 },
+  { id: 184, name: "沙上并禽池上暝", image: "images/level-236.jpg", seed: 183 },
+  { id: 185, name: "云破月来花弄影", image: "images/level-237.jpg", seed: 184 },
+  { id: 186, name: "重重帘幕密遮灯", image: "images/level-238.jpg", seed: 185 },
+  { id: 187, name: "风不定人初静", image: "images/level-239.jpg", seed: 186 },
+  { id: 188, name: "明日落红应满径", image: "images/level-240.jpg", seed: 187 },
+  { id: 189, name: "一曲新词酒一杯", image: "images/level-241.jpg", seed: 188 },
+  { id: 190, name: "去年天气旧亭台", image: "images/level-242.jpg", seed: 189 },
+  { id: 191, name: "夕阳西下几时回", image: "images/level-243.jpg", seed: 190 },
+  { id: 192, name: "无可奈何花落去", image: "images/level-244.jpg", seed: 191 },
+  { id: 193, name: "似曾相识燕归来", image: "images/level-245.jpg", seed: 192 },
+  { id: 194, name: "小园香径独徘徊", image: "images/level-246.jpg", seed: 193 },
+  { id: 195, name: "绿杨芳草长亭路", image: "images/level-247.jpg", seed: 194 },
+  { id: 196, name: "年少抛人容易去", image: "images/level-248.jpg", seed: 195 },
+  { id: 197, name: "楼头残梦五更钟", image: "images/level-249.jpg", seed: 196 },
+  { id: 198, name: "花底离愁三月雨", image: "images/level-250.jpg", seed: 197 },
+  { id: 199, name: "无情不似多情苦", image: "images/level-251.jpg", seed: 198 },
+  { id: 200, name: "一寸还成千万缕", image: "images/level-252.jpg", seed: 199 },
+  { id: 201, name: "烟雨任平生", image: "images/level-582.jpg", seed: 200 },
+  { id: 202, name: "寒梅著花未", image: "images/level-583.jpg", seed: 201 },
+  { id: 203, name: "松风听煮茗", image: "images/level-584.jpg", seed: 202 },
+  { id: 204, name: "竹雪映窗明", image: "images/level-585.jpg", seed: 203 },
+  { id: 205, name: "荷风送香气", image: "images/level-586.jpg", seed: 204 },
+  { id: 206, name: "兰露滴清响", image: "images/level-587.jpg", seed: 205 },
+  { id: 207, name: "菊霜傲晚秋", image: "images/level-588.jpg", seed: 206 },
+  { id: 208, name: "梅雪争春色", image: "images/level-589.jpg", seed: 207 },
+  { id: 209, name: "月转梧桐影", image: "images/level-590.jpg", seed: 208 },
+  { id: 210, name: "风摇竹叶声", image: "images/level-591.jpg", seed: 209 },
+  { id: 211, name: "云起龙蛇舞", image: "images/level-592.jpg", seed: 210 },
+  { id: 212, name: "雪落雁南飞", image: "images/level-593.jpg", seed: 211 },
+  { id: 213, name: "花开蝶自来", image: "images/level-594.jpg", seed: 212 },
+  { id: 214, name: "叶落知秋深", image: "images/level-595.jpg", seed: 213 },
+  { id: 215, name: "春归何处寻", image: "images/level-596.jpg", seed: 214 },
+  { id: 216, name: "梦回芳草地", image: "images/level-597.jpg", seed: 215 },
+  { id: 217, name: "醒看满天星", image: "images/level-598.jpg", seed: 216 },
+  { id: 218, name: "独饮一杯月", image: "images/level-599.jpg", seed: 217 },
+  { id: 219, name: "闲赏半窗花", image: "images/level-600.jpg", seed: 218 },
+  { id: 220, name: "醉卧白云间", image: "images/level-601.jpg", seed: 219 },
+  { id: 221, name: "醒踏青山路", image: "images/level-602.jpg", seed: 220 },
+  { id: 222, name: "笑看红尘事", image: "images/level-603.jpg", seed: 221 },
+  { id: 223, name: "泪洒西风里", image: "images/level-604.jpg", seed: 222 },
+  { id: 224, name: "愁随流水去", image: "images/level-605.jpg", seed: 223 },
+  { id: 225, name: "心共白云闲", image: "images/level-606.jpg", seed: 224 },
+  { id: 226, name: "情随明月圆", image: "images/level-607.jpg", seed: 225 },
+  { id: 227, name: "意伴清风远", image: "images/level-608.jpg", seed: 226 },
+  { id: 228, name: "思如潮水涌", image: "images/level-609.jpg", seed: 227 },
+  { id: 229, name: "念似山峰连", image: "images/level-610.jpg", seed: 228 },
+  { id: 230, name: "影随孤月落", image: "images/level-611.jpg", seed: 229 },
+  { id: 231, name: "声伴晚风来", image: "images/level-612.jpg", seed: 230 },
+  { id: 232, name: "光逐朝阳升", image: "images/level-613.jpg", seed: 231 },
+  { id: 233, name: "色染暮云红", image: "images/level-614.jpg", seed: 232 },
+  { id: 234, name: "香飘十里风", image: "images/level-615.jpg", seed: 233 },
+  { id: 235, name: "韵流千古情", image: "images/level-616.jpg", seed: 234 },
+  { id: 236, name: "雪映松柏翠", image: "images/level-617.jpg", seed: 235 },
+  { id: 237, name: "霜染枫叶丹", image: "images/level-618.jpg", seed: 236 },
+  { id: 238, name: "露润花草新", image: "images/level-619.jpg", seed: 237 },
+  { id: 239, name: "霞披山峦秀", image: "images/level-620.jpg", seed: 238 },
+  { id: 240, name: "雾笼江水寒", image: "images/level-621.jpg", seed: 239 },
+  { id: 241, name: "雨洗碧空净", image: "images/level-622.jpg", seed: 240 },
+  { id: 242, name: "风卷残云散", image: "images/level-623.jpg", seed: 241 },
+  { id: 243, name: "雷惊天地动", image: "images/level-624.jpg", seed: 242 },
+  { id: 244, name: "电闪裂长空", image: "images/level-625.jpg", seed: 243 },
+  { id: 245, name: "虹架南北桥", image: "images/level-626.jpg", seed: 244 },
+  { id: 246, name: "日映朝霞红", image: "images/level-627.jpg", seed: 245 },
+  { id: 247, name: "月照寒江白", image: "images/level-628.jpg", seed: 246 },
+  { id: 248, name: "星缀夜幕深", image: "images/level-629.jpg", seed: 247 },
+  { id: 249, name: "云浮碧天阔", image: "images/level-630.jpg", seed: 248 },
+  { id: 250, name: "雾绕青山远", image: "images/level-631.jpg", seed: 249 },
+  { id: 251, name: "雨打芭蕉绿", image: "images/level-632.jpg", seed: 250 },
+  { id: 252, name: "风拂杨柳青", image: "images/level-633.jpg", seed: 251 },
+  { id: 253, name: "雪覆苍松翠", image: "images/level-634.jpg", seed: 252 },
+  { id: 254, name: "霜侵菊蕊黄", image: "images/level-635.jpg", seed: 253 },
+  { id: 255, name: "露滴荷珠圆", image: "images/level-636.jpg", seed: 254 },
+  { id: 256, name: "霞飞暮天锦", image: "images/level-637.jpg", seed: 255 },
+  { id: 257, name: "雾散晨曦明", image: "images/level-638.jpg", seed: 256 },
+  { id: 258, name: "雨过天晴朗", image: "images/level-639.jpg", seed: 257 },
+  { id: 259, name: "风停树静宁", image: "images/level-640.jpg", seed: 258 },
+  { id: 260, name: "雪融春水暖", image: "images/level-641.jpg", seed: 259 },
+  { id: 261, name: "霜降秋林肃", image: "images/level-642.jpg", seed: 260 },
+  { id: 262, name: "露凝夜气清", image: "images/level-643.jpg", seed: 261 },
+  { id: 263, name: "霞映晚山红", image: "images/level-644.jpg", seed: 262 },
+  { id: 264, name: "雾锁寒江暗", image: "images/level-645.jpg", seed: 263 },
+  { id: 265, name: "雨润万物苏", image: "images/level-646.jpg", seed: 264 },
+  { id: 266, name: "风传千里信", image: "images/level-647.jpg", seed: 265 },
+  { id: 267, name: "雪兆丰年瑞", image: "images/level-648.jpg", seed: 266 },
+  { id: 268, name: "霜欺百草凋", image: "images/level-649.jpg", seed: 267 },
+  { id: 269, name: "露滋群芳荣", image: "images/level-650.jpg", seed: 268 },
+  { id: 270, name: "霞蔚云蒸", image: "images/level-651.jpg", seed: 269 },
+  { id: 271, name: "雾散天青", image: "images/level-652.jpg", seed: 270 },
+  { id: 272, name: "雨歇虹现", image: "images/level-653.jpg", seed: 271 },
+  { id: 273, name: "风定花落", image: "images/level-654.jpg", seed: 272 },
+  { id: 274, name: "雪晴鹊噪", image: "images/level-655.jpg", seed: 273 },
+  { id: 275, name: "霜冷月明", image: "images/level-656.jpg", seed: 274 },
+  { id: 276, name: "露白风清", image: "images/level-657.jpg", seed: 275 },
+  { id: 277, name: "霞光万道", image: "images/level-658.jpg", seed: 276 },
+  { id: 278, name: "雾海茫茫", image: "images/level-659.jpg", seed: 277 },
+  { id: 279, name: "雨声潺潺", image: "images/level-660.jpg", seed: 278 },
+  { id: 280, name: "风铃叮当", image: "images/level-661.jpg", seed: 279 },
+  { id: 281, name: "雪泥鸿爪", image: "images/level-662.jpg", seed: 280 },
+  { id: 282, name: "霜叶红花", image: "images/level-663.jpg", seed: 281 },
+  { id: 283, name: "露珠晶莹", image: "images/level-664.jpg", seed: 282 },
+  { id: 284, name: "霞光熠熠", image: "images/level-665.jpg", seed: 283 },
+  { id: 285, name: "雾气氤氲", image: "images/level-666.jpg", seed: 284 },
+  { id: 286, name: "雨后春笋", image: "images/level-667.jpg", seed: 285 },
+  { id: 287, name: "风起云涌", image: "images/level-668.jpg", seed: 286 },
+  { id: 288, name: "雪中送炭", image: "images/level-669.jpg", seed: 287 },
+  { id: 289, name: "霜降鸿归", image: "images/level-670.jpg", seed: 288 },
+  { id: 290, name: "露冷金菊", image: "images/level-671.jpg", seed: 289 },
+  { id: 291, name: "霞明玉映", image: "images/level-672.jpg", seed: 290 },
+  { id: 292, name: "雾暗云深", image: "images/level-673.jpg", seed: 291 },
+  { id: 293, name: "雨梦云魂", image: "images/level-674.jpg", seed: 292 },
+  { id: 294, name: "风流云散", image: "images/level-675.jpg", seed: 293 },
+  { id: 295, name: "雪月风花", image: "images/level-676.jpg", seed: 294 },
+  { id: 296, name: "霜天晓月", image: "images/level-677.jpg", seed: 295 },
+  { id: 297, name: "露地白牛", image: "images/level-678.jpg", seed: 296 },
+  { id: 298, name: "霞友云朋", image: "images/level-679.jpg", seed: 297 },
+  { id: 299, name: "雾里看花", image: "images/level-680.jpg", seed: 298 },
+  { id: 300, name: "雨迹云踪", image: "images/level-681.jpg", seed: 299 },
+  { id: 301, name: "风影云踪", image: "images/level-682.jpg", seed: 300 },
+  { id: 302, name: "雪北香南", image: "images/level-683.jpg", seed: 301 },
+  { id: 303, name: "霜凋夏绿", image: "images/level-684.jpg", seed: 302 },
+  { id: 304, name: "露红烟绿", image: "images/level-685.jpg", seed: 303 },
+  { id: 305, name: "霞绾云髻", image: "images/level-686.jpg", seed: 304 },
+  { id: 306, name: "雾阁云窗", image: "images/level-687.jpg", seed: 305 },
+  { id: 307, name: "雨帘花栋", image: "images/level-688.jpg", seed: 306 },
+  { id: 308, name: "风鬟雨鬓", image: "images/level-689.jpg", seed: 307 },
+  { id: 309, name: "雪肤花貌", image: "images/level-690.jpg", seed: 308 },
+  { id: 310, name: "霜姿玉骨", image: "images/level-691.jpg", seed: 309 },
+  { id: 311, name: "露纂雪钞", image: "images/level-692.jpg", seed: 310 },
+  { id: 312, name: "霞明玉映", image: "images/level-693.jpg", seed: 311 },
+  { id: 313, name: "雾聚云屯", image: "images/level-694.jpg", seed: 312 },
+  { id: 314, name: "雨散风流", image: "images/level-695.jpg", seed: 313 },
+  { id: 315, name: "风兵草甲", image: "images/level-696.jpg", seed: 314 },
+  { id: 316, name: "雪窗萤火", image: "images/level-697.jpg", seed: 315 },
+  { id: 317, name: "霜行草宿", image: "images/level-698.jpg", seed: 316 },
+  { id: 318, name: "露餐风饮", image: "images/level-699.jpg", seed: 317 },
+  { id: 319, name: "霞蔚云蒸", image: "images/level-700.jpg", seed: 318 },
+  { id: 320, name: "雾锁烟迷", image: "images/level-701.jpg", seed: 319 },
+  { id: 321, name: "雨魄云魂", image: "images/level-702.jpg", seed: 320 },
+  { id: 322, name: "风木含悲", image: "images/level-703.jpg", seed: 321 },
+  { id: 323, name: "雪窗萤几", image: "images/level-704.jpg", seed: 322 },
+  { id: 324, name: "霜凋夏緑", image: "images/level-705.jpg", seed: 323 },
+  { id: 325, name: "露胆披诚", image: "images/level-706.jpg", seed: 324 },
+  { id: 326, name: "霞光道道", image: "images/level-707.jpg", seed: 325 },
+  { id: 327, name: "雾暗云深", image: "images/level-708.jpg", seed: 326 },
+  { id: 328, name: "雨恨云愁", image: "images/level-709.jpg", seed: 327 },
+  { id: 329, name: "风飞云会", image: "images/level-710.jpg", seed: 328 },
+  { id: 330, name: "雪窑冰天", image: "images/level-711.jpg", seed: 329 },
+  { id: 331, name: "霜气横秋", image: "images/level-712.jpg", seed: 330 },
+  { id: 332, name: "露水夫妻", image: "images/level-713.jpg", seed: 331 },
+  { id: 333, name: "霞友云朋", image: "images/level-714.jpg", seed: 332 },
+  { id: 334, name: "雾兴云涌", image: "images/level-715.jpg", seed: 333 },
+  { id: 335, name: "雨收云散", image: "images/level-716.jpg", seed: 334 },
+  { id: 336, name: "风行水上", image: "images/level-717.jpg", seed: 335 },
+  { id: 337, name: "雪碗冰瓯", image: "images/level-718.jpg", seed: 336 },
+  { id: 338, name: "霜凋夏绿", image: "images/level-719.jpg", seed: 337 },
+  { id: 339, name: "露己星稀", image: "images/level-720.jpg", seed: 338 },
+  { id: 340, name: "霞光万道", image: "images/level-721.jpg", seed: 339 },
+  { id: 341, name: "雾里看花", image: "images/level-722.jpg", seed: 340 },
+  { id: 342, name: "雨打梨花", image: "images/level-723.jpg", seed: 341 },
+  { id: 343, name: "风卷残雪", image: "images/level-724.jpg", seed: 342 },
+  { id: 344, name: "雪映残阳", image: "images/level-725.jpg", seed: 343 },
+  { id: 345, name: "霜天残月", image: "images/level-726.jpg", seed: 344 },
+  { id: 346, name: "露冷金风", image: "images/level-727.jpg", seed: 345 },
+  { id: 347, name: "霞光满天", image: "images/level-728.jpg", seed: 346 },
+  { id: 348, name: "雾漫青山", image: "images/level-729.jpg", seed: 347 },
+  { id: 349, name: "雨过天青", image: "images/level-730.jpg", seed: 348 },
+  { id: 350, name: "风送幽香", image: "images/level-731.jpg", seed: 349 },
+  { id: 351, name: "雪落无声", image: "images/level-732.jpg", seed: 350 },
+  { id: 352, name: "霜满秋江", image: "images/level-733.jpg", seed: 351 },
+  { id: 353, name: "露凝香荷", image: "images/level-734.jpg", seed: 352 },
+  { id: 354, name: "霞染层林", image: "images/level-735.jpg", seed: 353 },
+  { id: 355, name: "雾散云开", image: "images/level-736.jpg", seed: 354 },
+  { id: 356, name: "雨歇微凉", image: "images/level-737.jpg", seed: 355 },
+  { id: 357, name: "风拂翠竹", image: "images/level-738.jpg", seed: 356 },
+  { id: 358, name: "雪舞轻扬", image: "images/level-739.jpg", seed: 357 },
+  { id: 359, name: "霜凝玉露", image: "images/level-740.jpg", seed: 358 },
+  { id: 360, name: "露滴清池", image: "images/level-741.jpg", seed: 359 },
+  { id: 361, name: "霞映碧波", image: "images/level-742.jpg", seed: 360 },
+  { id: 362, name: "雾锁寒江", image: "images/level-743.jpg", seed: 361 },
+  { id: 363, name: "雨润红土", image: "images/level-744.jpg", seed: 362 },
+  { id: 364, name: "风暖花坞", image: "images/level-745.jpg", seed: 363 },
+  { id: 365, name: "雪晴山明", image: "images/level-746.jpg", seed: 364 },
+  { id: 366, name: "霜冷长天", image: "images/level-747.jpg", seed: 365 },
+  { id: 367, name: "露湿苍苔", image: "images/level-748.jpg", seed: 366 },
+  { id: 368, name: "霞飞翠岭", image: "images/level-749.jpg", seed: 367 },
+  { id: 369, name: "雾隐松林", image: "images/level-750.jpg", seed: 368 },
+  { id: 370, name: "雨洗荷塘", image: "images/level-751.jpg", seed: 369 },
+  { id: 371, name: "风送钟声", image: "images/level-752.jpg", seed: 370 },
+  { id: 372, name: "雪满空山", image: "images/level-753.jpg", seed: 371 },
+  { id: 373, name: "霜染秋林", image: "images/level-754.jpg", seed: 372 },
+  { id: 374, name: "露坠花梢", image: "images/level-755.jpg", seed: 373 },
+  { id: 375, name: "霞明远水", image: "images/level-756.jpg", seed: 374 },
+  { id: 376, name: "雾绕仙山", image: "images/level-757.jpg", seed: 375 },
+  { id: 377, name: "雨打窗棂", image: "images/level-758.jpg", seed: 376 },
+  { id: 378, name: "风摇金菊", image: "images/level-759.jpg", seed: 377 },
+  { id: 379, name: "雪覆寒梅", image: "images/level-760.jpg", seed: 378 },
+  { id: 380, name: "霜侵败叶", image: "images/level-761.jpg", seed: 379 },
+  { id: 381, name: "露冷铜壶", image: "images/level-762.jpg", seed: 380 },
+  { id: 382, name: "霞光映水", image: "images/level-763.jpg", seed: 381 },
+  { id: 383, name: "雾锁楼台", image: "images/level-764.jpg", seed: 382 },
+  { id: 384, name: "雨歇山青", image: "images/level-765.jpg", seed: 383 },
+  { id: 385, name: "风停树静", image: "images/level-766.jpg", seed: 384 },
+  { id: 386, name: "雪晴云散", image: "images/level-767.jpg", seed: 385 },
+  { id: 387, name: "霜降水落", image: "images/level-768.jpg", seed: 386 },
+  { id: 388, name: "露白月明", image: "images/level-769.jpg", seed: 387 },
+  { id: 389, name: "霞蔚长空", image: "images/level-770.jpg", seed: 388 },
+  { id: 390, name: "雾净天高", image: "images/level-771.jpg", seed: 389 },
+  { id: 391, name: "雨过云收", image: "images/level-772.jpg", seed: 390 },
+  { id: 392, name: "风回雪舞", image: "images/level-773.jpg", seed: 391 },
+  { id: 393, name: "雪照山光", image: "images/level-774.jpg", seed: 392 },
+  { id: 394, name: "霜清月白", image: "images/level-775.jpg", seed: 393 },
+  { id: 395, name: "露结为霜", image: "images/level-776.jpg", seed: 394 },
+  { id: 396, name: "霞光映雪", image: "images/level-777.jpg", seed: 395 },
+  { id: 397, name: "雾散晴空", image: "images/level-778.jpg", seed: 396 },
+  { id: 398, name: "雨霁虹霓", image: "images/level-779.jpg", seed: 397 },
+  { id: 399, name: "风暖鸟声", image: "images/level-780.jpg", seed: 398 },
+  { id: 400, name: "雪消春浅", image: "images/level-781.jpg", seed: 399 },
+  { id: 401, name: "霜冷蒹葭", image: "images/level-782.jpg", seed: 400 },
+  { id: 402, name: "露圆荷上", image: "images/level-783.jpg", seed: 401 },
+  { id: 403, name: "霞蔚天半", image: "images/level-784.jpg", seed: 402 },
+  { id: 404, name: "雾收日朗", image: "images/level-785.jpg", seed: 403 },
+  { id: 405, name: "雨余山色", image: "images/level-786.jpg", seed: 404 },
+  { id: 406, name: "风定波平", image: "images/level-787.jpg", seed: 405 },
+  { id: 407, name: "雪残春到", image: "images/level-788.jpg", seed: 406 },
+  { id: 408, name: "霜寒雁去", image: "images/level-789.jpg", seed: 407 },
+  { id: 409, name: "露冷蛩悲", image: "images/level-790.jpg", seed: 408 },
+  { id: 410, name: "天涯地角有穷时", image: "images/level-253.jpg", seed: 409 },
+  { id: 411, name: "只有相思无尽处", image: "images/level-254.jpg", seed: 410 },
+  { id: 412, name: "槛菊愁烟兰泣露", image: "images/level-255.jpg", seed: 411 },
+  { id: 413, name: "烟波寒", image: "images/level-256.jpg", seed: 412 },
+  { id: 414, name: "明月不谙离恨苦", image: "images/level-257.jpg", seed: 413 },
+  { id: 415, name: "斜光到晓穿朱户", image: "images/level-258.jpg", seed: 414 },
+  { id: 416, name: "昨夜西风凋碧树", image: "images/level-259.jpg", seed: 415 },
+  { id: 417, name: "月华清", image: "images/level-260.jpg", seed: 416 },
+  { id: 418, name: "欲寄彩笺兼尺素", image: "images/level-261.jpg", seed: 417 },
+  { id: 419, name: "山长水阔知何处", image: "images/level-262.jpg", seed: 418 },
+  { id: 420, name: "庭院深深深几许", image: "images/level-263.jpg", seed: 419 },
+  { id: 421, name: "霜天晓", image: "images/level-264.jpg", seed: 420 },
+  { id: 422, name: "玉勒雕鞍游冶处", image: "images/level-265.jpg", seed: 421 },
+  { id: 423, name: "楼高不见章台路", image: "images/level-266.jpg", seed: 422 },
+  { id: 424, name: "雨横风狂三月暮", image: "images/level-267.jpg", seed: 423 },
+  { id: 425, name: "云山远", image: "images/level-268.jpg", seed: 424 },
+  { id: 426, name: "泪眼问花花不语", image: "images/level-269.jpg", seed: 425 },
+  { id: 427, name: "乱红飞过秋千去", image: "images/level-270.jpg", seed: 426 },
+  { id: 428, name: "群芳过后西湖好", image: "images/level-271.jpg", seed: 427 },
+  { id: 429, name: "狼籍残霞飞絮濛濛", image: "images/level-272.jpg", seed: 428 },
+  { id: 430, name: "垂柳阑干尽日风", image: "images/level-273.jpg", seed: 429 },
+  { id: 431, name: "笙歌散尽游人去", image: "images/level-274.jpg", seed: 430 },
+  { id: 432, name: "始觉春空垂下帘栊", image: "images/level-275.jpg", seed: 431 },
+  { id: 433, name: "双燕归来细雨中", image: "images/level-276.jpg", seed: 432 },
+  { id: 434, name: "平山栏槛倚晴空", image: "images/level-277.jpg", seed: 433 },
+  { id: 435, name: "山色有无中", image: "images/level-278.jpg", seed: 434 },
+  { id: 436, name: "手种堂前垂柳", image: "images/level-279.jpg", seed: 435 },
+  { id: 437, name: "别来几度春风", image: "images/level-280.jpg", seed: 436 },
+  { id: 438, name: "文章太守挥毫万字", image: "images/level-281.jpg", seed: 437 },
+  { id: 439, name: "风入松", image: "images/level-282.jpg", seed: 438 },
+  { id: 440, name: "尊前看取衰翁", image: "images/level-283.jpg", seed: 439 },
+  { id: 441, name: "一曲阳关情几许", image: "images/level-284.jpg", seed: 440 },
+  { id: 442, name: "知音如此其难遇", image: "images/level-285.jpg", seed: 441 },
+  { id: 443, name: "白发多时故人少", image: "images/level-286.jpg", seed: 442 },
+  { id: 444, name: "春风过客水东流", image: "images/level-287.jpg", seed: 443 },
+  { id: 445, name: "月落星稀天欲明", image: "images/level-288.jpg", seed: 444 },
+  { id: 446, name: "孤灯未灭梦难成", image: "images/level-289.jpg", seed: 445 },
+  { id: 447, name: "披衣更向门前望", image: "images/level-290.jpg", seed: 446 },
+  { id: 448, name: "不忿朝来鹊喜声", image: "images/level-291.jpg", seed: 447 },
+  { id: 449, name: "蝶舞春", image: "images/level-292.jpg", seed: 448 },
+  { id: 450, name: "燕归梁", image: "images/level-293.jpg", seed: 449 },
+  { id: 451, name: "柳含烟", image: "images/level-294.jpg", seed: 450 },
+  { id: 452, name: "梅弄影", image: "images/level-295.jpg", seed: 451 },
+  { id: 453, name: "水龙吟", image: "images/level-296.jpg", seed: 452 },
+  { id: 454, name: "踏莎行", image: "images/level-297.jpg", seed: 453 },
+  { id: 455, name: "醉花阴", image: "images/level-298.jpg", seed: 454 },
+  { id: 456, name: "点绛唇", image: "images/level-299.jpg", seed: 455 },
+  { id: 457, name: "相见欢", image: "images/level-300.jpg", seed: 456 },
+  { id: 458, name: "忆江南", image: "images/level-301.jpg", seed: 457 },
+  { id: 459, name: "长相思", image: "images/level-302.jpg", seed: 458 },
+  { id: 460, name: "如梦令", image: "images/level-303.jpg", seed: 459 },
+  { id: 461, name: "声声慢", image: "images/level-304.jpg", seed: 460 },
+  { id: 462, name: "满庭芳", image: "images/level-305.jpg", seed: 461 },
+  { id: 463, name: "水调歌", image: "images/level-306.jpg", seed: 462 },
+  { id: 464, name: "青玉案", image: "images/level-307.jpg", seed: 463 },
+  { id: 465, name: "破阵子", image: "images/level-308.jpg", seed: 464 },
+  { id: 466, name: "雨霖铃", image: "images/level-309.jpg", seed: 465 },
+  { id: 467, name: "桂枝香", image: "images/level-310.jpg", seed: 466 },
+  { id: 468, name: "天仙子", image: "images/level-311.jpg", seed: 467 },
+  { id: 469, name: "卜算子", image: "images/level-312.jpg", seed: 468 },
+  { id: 470, name: "采桑子", image: "images/level-313.jpg", seed: 469 },
+  { id: 471, name: "画堂春", image: "images/level-314.jpg", seed: 470 },
+  { id: 472, name: "阮郎归", image: "images/level-315.jpg", seed: 471 },
+  { id: 473, name: "玉楼春", image: "images/level-316.jpg", seed: 472 },
+  { id: 474, name: "少年游", image: "images/level-317.jpg", seed: 473 },
+  { id: 475, name: "诉衷情", image: "images/level-318.jpg", seed: 474 },
+  { id: 476, name: "苍苍黄叶地", image: "images/level-319.jpg", seed: 475 },
+  { id: 477, name: "惜分飞", image: "images/level-320.jpg", seed: 476 },
+  { id: 478, name: "一剪梅", image: "images/level-321.jpg", seed: 477 },
+  { id: 479, name: "蝶恋花", image: "images/level-322.jpg", seed: 478 },
+  { id: 480, name: "渔家傲", image: "images/level-323.jpg", seed: 479 },
+  { id: 481, name: "苏幕遮", image: "images/level-324.jpg", seed: 480 },
+  { id: 482, name: "何似在人间转朱阁", image: "images/level-325.jpg", seed: 481 },
+  { id: 483, name: "御街行", image: "images/level-326.jpg", seed: 482 },
+  { id: 484, name: "何事长向别时圆", image: "images/level-327.jpg", seed: 483 },
+  { id: 485, name: "千秋岁", image: "images/level-328.jpg", seed: 484 },
+  { id: 486, name: "离亭燕", image: "images/level-329.jpg", seed: 485 },
+  { id: 487, name: "清平乐", image: "images/level-330.jpg", seed: 486 },
+  { id: 488, name: "花非花", image: "images/level-331.jpg", seed: 487 },
+  { id: 489, name: "醉春风", image: "images/level-332.jpg", seed: 488 },
+  { id: 490, name: "南乡子", image: "images/level-333.jpg", seed: 489 },
+  { id: 491, name: "生查子", image: "images/level-334.jpg", seed: 490 },
+  { id: 492, name: "昭君怨", image: "images/level-335.jpg", seed: 491 },
+  { id: 493, name: "雄姿英发羽扇纶巾", image: "images/level-336.jpg", seed: 492 },
+  { id: 494, name: "霜天晓角", image: "images/level-337.jpg", seed: 493 },
+  { id: 495, name: "木兰花", image: "images/level-338.jpg", seed: 494 },
+  { id: 496, name: "虞美人", image: "images/level-339.jpg", seed: 495 },
+  { id: 497, name: "鹊桥仙", image: "images/level-340.jpg", seed: 496 },
+  { id: 498, name: "踏莎行慢", image: "images/level-341.jpg", seed: 497 },
+  { id: 499, name: "暗香疏影", image: "images/level-342.jpg", seed: 498 },
+  { id: 500, name: "疏影横斜", image: "images/level-343.jpg", seed: 499 },
+  { id: 501, name: "暗香浮动", image: "images/level-344.jpg", seed: 500 },
+  { id: 502, name: "冷月无声", image: "images/level-345.jpg", seed: 501 },
+  { id: 503, name: "霜叶飞舞", image: "images/level-346.jpg", seed: 502 },
+  { id: 504, name: "寒梅傲雪", image: "images/level-347.jpg", seed: 503 },
+  { id: 505, name: "春水碧天", image: "images/level-348.jpg", seed: 504 },
+  { id: 506, name: "画船听雨", image: "images/level-349.jpg", seed: 505 },
+  { id: 507, name: "暮云春树", image: "images/level-350.jpg", seed: 506 },
+  { id: 508, name: "风暖鸟声", image: "images/level-351.jpg", seed: 507 },
+  { id: 509, name: "月碎星河", image: "images/level-352.jpg", seed: 508 },
+  { id: 510, name: "烟锁池塘", image: "images/level-353.jpg", seed: 509 },
+  { id: 511, name: "柳暗花明", image: "images/level-354.jpg", seed: 510 },
+  { id: 512, name: "山鸡照影", image: "images/level-355.jpg", seed: 511 },
+  { id: 513, name: "水月观音", image: "images/level-356.jpg", seed: 512 },
+  { id: 514, name: "风花雪月", image: "images/level-357.jpg", seed: 513 },
+  { id: 515, name: "云想衣裳", image: "images/level-358.jpg", seed: 514 },
+  { id: 516, name: "花想容颜", image: "images/level-359.jpg", seed: 515 },
+  { id: 517, name: "春风拂面", image: "images/level-360.jpg", seed: 516 },
+  { id: 518, name: "梨花带雨", image: "images/level-361.jpg", seed: 517 },
+  { id: 519, name: "海棠春睡", image: "images/level-362.jpg", seed: 518 },
+  { id: 520, name: "菊残傲霜", image: "images/level-363.jpg", seed: 519 },
+  { id: 521, name: "梅骨冰心", image: "images/level-364.jpg", seed: 520 },
+  { id: 522, name: "兰幽香远", image: "images/level-365.jpg", seed: 521 },
+  { id: 523, name: "竹影清风", image: "images/level-366.jpg", seed: 522 },
+  { id: 524, name: "松柏长青", image: "images/level-367.jpg", seed: 523 },
+  { id: 525, name: "桃李不言", image: "images/level-368.jpg", seed: 524 },
+  { id: 526, name: "杏花疏影", image: "images/level-369.jpg", seed: 525 },
+  { id: 527, name: "芭蕉听雨", image: "images/level-370.jpg", seed: 526 },
+  { id: 528, name: "梧桐落雨", image: "images/level-371.jpg", seed: 527 },
+  { id: 529, name: "杨柳依依", image: "images/level-372.jpg", seed: 528 },
+  { id: 530, name: "枫叶如丹", image: "images/level-373.jpg", seed: 529 },
+  { id: 531, name: "银杏金黄", image: "images/level-374.jpg", seed: 530 },
+  { id: 532, name: "水仙凌波", image: "images/level-375.jpg", seed: 531 },
+  { id: 533, name: "牡丹国色", image: "images/level-376.jpg", seed: 532 },
+  { id: 534, name: "茉莉清香", image: "images/level-377.jpg", seed: 533 },
+  { id: 535, name: "桂花秋韵", image: "images/level-378.jpg", seed: 534 },
+  { id: 536, name: "荷花亭亭", image: "images/level-379.jpg", seed: 535 },
+  { id: 537, name: "兰花幽雅", image: "images/level-380.jpg", seed: 536 },
+  { id: 538, name: "迎春花开", image: "images/level-381.jpg", seed: 537 },
+  { id: 539, name: "腊梅寒香", image: "images/level-382.jpg", seed: 538 },
+  { id: 540, name: "紫藤如瀑", image: "images/level-383.jpg", seed: 539 },
+  { id: 541, name: "白桦林深", image: "images/level-384.jpg", seed: 540 },
+  { id: 542, name: "红叶满山", image: "images/level-385.jpg", seed: 541 },
+  { id: 543, name: "碧草连天", image: "images/level-386.jpg", seed: 542 },
+  { id: 544, name: "清泉石上", image: "images/level-387.jpg", seed: 543 },
+  { id: 545, name: "幽谷兰香", image: "images/level-388.jpg", seed: 544 },
+  { id: 546, name: "空山鸟语", image: "images/level-389.jpg", seed: 545 },
+  { id: 547, name: "深林苔痕", image: "images/level-390.jpg", seed: 546 },
+  { id: 548, name: "溪水潺潺", image: "images/level-391.jpg", seed: 547 },
+  { id: 549, name: "瀑布飞泻", image: "images/level-392.jpg", seed: 548 },
+  { id: 550, name: "湖光山色", image: "images/level-393.jpg", seed: 549 },
+  { id: 551, name: "江天一色", image: "images/level-394.jpg", seed: 550 },
+  { id: 552, name: "海阔天空", image: "images/level-395.jpg", seed: 551 },
+  { id: 553, name: "月落乌啼", image: "images/level-396.jpg", seed: 552 },
+  { id: 554, name: "星沉月落", image: "images/level-397.jpg", seed: 553 },
+  { id: 555, name: "日出东方", image: "images/level-398.jpg", seed: 554 },
+  { id: 556, name: "夕阳如火", image: "images/level-399.jpg", seed: 555 },
+  { id: 557, name: "朝霞满天", image: "images/level-400.jpg", seed: 556 },
+  { id: 558, name: "晚风轻拂", image: "images/level-401.jpg", seed: 557 },
+  { id: 559, name: "夜色温柔", image: "images/level-402.jpg", seed: 558 },
+  { id: 560, name: "月明星稀", image: "images/level-403.jpg", seed: 559 },
+  { id: 561, name: "银河璀璨", image: "images/level-404.jpg", seed: 560 },
+  { id: 562, name: "北斗指北", image: "images/level-405.jpg", seed: 561 },
+  { id: 563, name: "南风知意", image: "images/level-406.jpg", seed: 562 },
+  { id: 564, name: "西风残照", image: "images/level-407.jpg", seed: 563 },
+  { id: 565, name: "东风破晓", image: "images/level-408.jpg", seed: 564 },
+  { id: 566, name: "北风卷地", image: "images/level-409.jpg", seed: 565 },
+  { id: 567, name: "春风化雨", image: "images/level-410.jpg", seed: 566 },
+  { id: 568, name: "夏荷亭亭", image: "images/level-411.jpg", seed: 567 },
+  { id: 569, name: "秋枫如火", image: "images/level-412.jpg", seed: 568 },
+  { id: 570, name: "冬梅傲寒", image: "images/level-413.jpg", seed: 569 },
+  { id: 571, name: "春华秋实", image: "images/level-414.jpg", seed: 570 },
+  { id: 572, name: "夏雨润物", image: "images/level-415.jpg", seed: 571 },
+  { id: 573, name: "秋风扫叶", image: "images/level-416.jpg", seed: 572 },
+  { id: 574, name: "冬雪初晴", image: "images/level-417.jpg", seed: 573 },
+  { id: 575, name: "春水初生", image: "images/level-418.jpg", seed: 574 },
+  { id: 576, name: "夏木繁阴", image: "images/level-419.jpg", seed: 575 },
+  { id: 577, name: "秋月朗朗", image: "images/level-420.jpg", seed: 576 },
+  { id: 578, name: "冬阳和煦", image: "images/level-421.jpg", seed: 577 },
+  { id: 579, name: "春归何处", image: "images/level-422.jpg", seed: 578 },
+  { id: 580, name: "夏梦清凉", image: "images/level-423.jpg", seed: 579 },
+  { id: 581, name: "秋思绵绵", image: "images/level-424.jpg", seed: 580 },
+  { id: 582, name: "冬韵悠长", image: "images/level-425.jpg", seed: 581 },
+  { id: 583, name: "山高水长", image: "images/level-426.jpg", seed: 582 },
+  { id: 584, name: "天高地迥", image: "images/level-427.jpg", seed: 583 },
+  { id: 585, name: "云淡风轻", image: "images/level-428.jpg", seed: 584 },
+  { id: 586, name: "月白风清", image: "images/level-429.jpg", seed: 585 },
+  { id: 587, name: "花好月圆", image: "images/level-430.jpg", seed: 586 },
+  { id: 588, name: "良辰美景", image: "images/level-431.jpg", seed: 587 },
+  { id: 589, name: "赏心悦目", image: "images/level-432.jpg", seed: 588 },
+  { id: 590, name: "心旷神怡", image: "images/level-433.jpg", seed: 589 },
+  { id: 591, name: "怡然自得", image: "images/level-434.jpg", seed: 590 },
+  { id: 592, name: "悠然见山", image: "images/level-435.jpg", seed: 591 },
+  { id: 593, name: "采菊东篱", image: "images/level-436.jpg", seed: 592 },
+  { id: 594, name: "悠然南山", image: "images/level-437.jpg", seed: 593 },
+  { id: 595, name: "桃花源记", image: "images/level-438.jpg", seed: 594 },
+  { id: 596, name: "武陵春色", image: "images/level-439.jpg", seed: 595 },
+  { id: 597, name: "渔舟唱晚", image: "images/level-440.jpg", seed: 596 },
+  { id: 598, name: "落日熔金", image: "images/level-441.jpg", seed: 597 },
+  { id: 599, name: "暮云合璧", image: "images/level-442.jpg", seed: 598 },
+  { id: 600, name: "人在何处", image: "images/level-443.jpg", seed: 599 },
+  { id: 601, name: "藤床纸帐", image: "images/level-444.jpg", seed: 600 },
+  { id: 602, name: "朝云暮雨", image: "images/level-445.jpg", seed: 601 },
+  { id: 603, name: "楚天千里", image: "images/level-446.jpg", seed: 602 },
+  { id: 604, name: "清秋临水", image: "images/level-447.jpg", seed: 603 },
+  { id: 605, name: "归雁横秋", image: "images/level-448.jpg", seed: 604 },
+  { id: 606, name: "暮鸦翻阵", image: "images/level-449.jpg", seed: 605 },
+  { id: 607, name: "红蓼花繁", image: "images/level-450.jpg", seed: 606 },
+  { id: 608, name: "白苹洲渚", image: "images/level-451.jpg", seed: 607 },
+  { id: 609, name: "扁舟一叶", image: "images/level-452.jpg", seed: 608 },
+  { id: 610, name: "万里清风", image: "images/level-453.jpg", seed: 609 },
+  { id: 611, name: "一蓑烟雨", image: "images/level-454.jpg", seed: 610 },
+  { id: 612, name: "半生浮萍", image: "images/level-455.jpg", seed: 611 },
+  { id: 613, name: "一壶浊酒", image: "images/level-456.jpg", seed: 612 },
+  { id: 614, name: "几度夕阳", image: "images/level-457.jpg", seed: 613 },
+  { id: 615, name: "青山依旧", image: "images/level-458.jpg", seed: 614 },
+  { id: 616, name: "绿水长流", image: "images/level-459.jpg", seed: 615 },
+  { id: 617, name: "明月入怀", image: "images/level-460.jpg", seed: 616 },
+  { id: 618, name: "清风拂袖", image: "images/level-461.jpg", seed: 617 },
+  { id: 619, name: "白云深处", image: "images/level-462.jpg", seed: 618 },
+  { id: 620, name: "红叶题诗", image: "images/level-463.jpg", seed: 619 },
+  { id: 621, name: "绿波春水", image: "images/level-464.jpg", seed: 620 },
+  { id: 622, name: "黄叶秋风", image: "images/level-465.jpg", seed: 621 },
+  { id: 623, name: "紫陌红尘", image: "images/level-466.jpg", seed: 622 },
+  { id: 624, name: "碧海青天", image: "images/level-467.jpg", seed: 623 },
+  { id: 625, name: "苍山负雪", image: "images/level-468.jpg", seed: 624 },
+  { id: 626, name: "翠竹临风", image: "images/level-469.jpg", seed: 625 },
+  { id: 627, name: "白鹭翩翩", image: "images/level-470.jpg", seed: 626 },
+  { id: 628, name: "锦瑟年华", image: "images/level-471.jpg", seed: 627 },
+  { id: 629, name: "韶光荏苒", image: "images/level-472.jpg", seed: 628 },
+  { id: 630, name: "流年似水", image: "images/level-473.jpg", seed: 629 },
+  { id: 631, name: "岁月蹉跎", image: "images/level-474.jpg", seed: 630 },
+  { id: 632, name: "光阴荏苒", image: "images/level-475.jpg", seed: 631 },
+  { id: 633, name: "春去秋来", image: "images/level-476.jpg", seed: 632 },
+  { id: 634, name: "花开花落", image: "images/level-477.jpg", seed: 633 },
+  { id: 635, name: "潮起潮落", image: "images/level-478.jpg", seed: 634 },
+  { id: 636, name: "月圆月缺", image: "images/level-479.jpg", seed: 635 },
+  { id: 637, name: "日出日落", image: "images/level-480.jpg", seed: 636 },
+  { id: 638, name: "云卷云舒", image: "images/level-481.jpg", seed: 637 },
+  { id: 639, name: "风起风息", image: "images/level-482.jpg", seed: 638 },
+  { id: 640, name: "雨来雨去", image: "images/level-483.jpg", seed: 639 },
+  { id: 641, name: "雪飘雪融", image: "images/level-484.jpg", seed: 640 },
+  { id: 642, name: "潮涌潮退", image: "images/level-485.jpg", seed: 641 },
+  { id: 643, name: "星移斗转", image: "images/level-486.jpg", seed: 642 },
+  { id: 644, name: "物换星移", image: "images/level-487.jpg", seed: 643 },
+  { id: 645, name: "沧海桑田", image: "images/level-488.jpg", seed: 644 },
+  { id: 646, name: "白云苍狗", image: "images/level-489.jpg", seed: 645 },
+  { id: 647, name: "逝者如斯", image: "images/level-490.jpg", seed: 646 },
+  { id: 648, name: "上善若水", image: "images/level-491.jpg", seed: 647 },
+  { id: 649, name: "厚德载物", image: "images/level-492.jpg", seed: 648 },
+  { id: 650, name: "宁静致远", image: "images/level-493.jpg", seed: 649 },
+  { id: 651, name: "淡泊明志", image: "images/level-494.jpg", seed: 650 },
+  { id: 652, name: "虚怀若谷", image: "images/level-495.jpg", seed: 651 },
+  { id: 653, name: "温润如玉", image: "images/level-496.jpg", seed: 652 },
+  { id: 654, name: "清风亮节", image: "images/level-497.jpg", seed: 653 },
+  { id: 655, name: "高风亮节", image: "images/level-498.jpg", seed: 654 },
+  { id: 656, name: "虚竹凌云", image: "images/level-499.jpg", seed: 655 },
+  { id: 657, name: "寒梅品格", image: "images/level-500.jpg", seed: 656 },
+  { id: 658, name: "幽兰情操", image: "images/level-501.jpg", seed: 657 },
+  { id: 659, name: "秋菊傲骨", image: "images/level-502.jpg", seed: 658 },
+  { id: 660, name: "翠竹虚心", image: "images/level-503.jpg", seed: 659 },
+  { id: 661, name: "苍松气节", image: "images/level-504.jpg", seed: 660 },
+  { id: 662, name: "洁身自好", image: "images/level-505.jpg", seed: 661 },
+  { id: 663, name: "出尘脱俗", image: "images/level-506.jpg", seed: 662 },
+  { id: 664, name: "雅致天成", image: "images/level-507.jpg", seed: 663 },
+  { id: 665, name: "清丽脱俗", image: "images/level-508.jpg", seed: 664 },
+  { id: 666, name: "婉约含蓄", image: "images/level-509.jpg", seed: 665 },
+  { id: 667, name: "豪放不羁", image: "images/level-510.jpg", seed: 666 },
+  { id: 668, name: "飘逸若仙", image: "images/level-511.jpg", seed: 667 },
+  { id: 669, name: "空灵剔透", image: "images/level-512.jpg", seed: 668 },
+  { id: 670, name: "灵动如水", image: "images/level-513.jpg", seed: 669 },
+  { id: 671, name: "静谧如山", image: "images/level-514.jpg", seed: 670 },
+  { id: 672, name: "温柔如风", image: "images/level-515.jpg", seed: 671 },
+  { id: 673, name: "明亮如月", image: "images/level-516.jpg", seed: 672 },
+  { id: 674, name: "温暖如阳", image: "images/level-517.jpg", seed: 673 },
+  { id: 675, name: "清澈如泉", image: "images/level-518.jpg", seed: 674 },
+  { id: 676, name: "芬芳如花", image: "images/level-519.jpg", seed: 675 },
+  { id: 677, name: "坚韧如竹", image: "images/level-520.jpg", seed: 676 },
+  { id: 678, name: "孤高如鹤", image: "images/level-521.jpg", seed: 677 },
+  { id: 679, name: "自由如云", image: "images/level-522.jpg", seed: 678 },
+  { id: 680, name: "浩瀚如海", image: "images/level-523.jpg", seed: 679 },
+  { id: 681, name: "深邃如夜", image: "images/level-524.jpg", seed: 680 },
+  { id: 682, name: "璀璨如星", image: "images/level-525.jpg", seed: 681 },
+  { id: 683, name: "悠远如钟", image: "images/level-526.jpg", seed: 682 },
+  { id: 684, name: "绵长如溪", image: "images/level-527.jpg", seed: 683 },
+  { id: 685, name: "厚重如土", image: "images/level-528.jpg", seed: 684 },
+  { id: 686, name: "轻盈如燕", image: "images/level-529.jpg", seed: 685 },
+  { id: 687, name: "灵动如鱼", image: "images/level-530.jpg", seed: 686 },
+  { id: 688, name: "翩跹如蝶", image: "images/level-531.jpg", seed: 687 },
+  { id: 689, name: "皎洁如霜", image: "images/level-532.jpg", seed: 688 },
+  { id: 690, name: "绚丽如霞", image: "images/level-533.jpg", seed: 689 },
+  { id: 691, name: "朦胧如雾", image: "images/level-534.jpg", seed: 690 },
+  { id: 692, name: "清澈如露", image: "images/level-535.jpg", seed: 691 },
+  { id: 693, name: "细密如雨", image: "images/level-536.jpg", seed: 692 },
+  { id: 694, name: "轻柔如雪", image: "images/level-537.jpg", seed: 693 },
+  { id: 695, name: "灼热如焰", image: "images/level-538.jpg", seed: 694 },
+  { id: 696, name: "柔和如光", image: "images/level-539.jpg", seed: 695 },
+  { id: 697, name: "沉静如渊", image: "images/level-540.jpg", seed: 696 },
+  { id: 698, name: "辽阔如原", image: "images/level-541.jpg", seed: 697 },
+  { id: 699, name: "巍峨如岳", image: "images/level-542.jpg", seed: 698 },
+  { id: 700, name: "奔腾如江", image: "images/level-543.jpg", seed: 699 },
+  { id: 701, name: "静谧如湖", image: "images/level-544.jpg", seed: 700 },
+  { id: 702, name: "浩荡如风", image: "images/level-545.jpg", seed: 701 },
+  { id: 703, name: "细雨如织", image: "images/level-546.jpg", seed: 702 },
+  { id: 704, name: "落花如雨", image: "images/level-547.jpg", seed: 703 },
+  { id: 705, name: "繁星如珠", image: "images/level-548.jpg", seed: 704 },
+  { id: 706, name: "明月如镜", image: "images/level-549.jpg", seed: 705 },
+  { id: 707, name: "清风如语", image: "images/level-550.jpg", seed: 706 },
+  { id: 708, name: "流云如画", image: "images/level-551.jpg", seed: 707 },
+  { id: 709, name: "碧水如天", image: "images/level-552.jpg", seed: 708 },
+  { id: 710, name: "青山如黛", image: "images/level-553.jpg", seed: 709 },
+  { id: 711, name: "远山如烟", image: "images/level-554.jpg", seed: 710 },
+  { id: 712, name: "近水含烟", image: "images/level-555.jpg", seed: 711 },
+  { id: 713, name: "平湖秋月", image: "images/level-556.jpg", seed: 712 },
+  { id: 714, name: "曲院风荷", image: "images/level-557.jpg", seed: 713 },
+  { id: 715, name: "断桥残雪", image: "images/level-558.jpg", seed: 714 },
+  { id: 716, name: "柳浪闻莺", image: "images/level-559.jpg", seed: 715 },
+  { id: 717, name: "三潭印月", image: "images/level-560.jpg", seed: 716 },
+  { id: 718, name: "双峰插云", image: "images/level-561.jpg", seed: 717 },
+  { id: 719, name: "雷峰夕照", image: "images/level-562.jpg", seed: 718 },
+  { id: 720, name: "南屏晚钟", image: "images/level-563.jpg", seed: 719 },
+  { id: 721, name: "苏堤春晓", image: "images/level-564.jpg", seed: 720 },
+  { id: 722, name: "花港观鱼", image: "images/level-565.jpg", seed: 721 },
+  { id: 723, name: "听雨观澜", image: "images/level-566.jpg", seed: 722 },
+  { id: 724, name: "望月怀远", image: "images/level-567.jpg", seed: 723 },
+  { id: 725, name: "临风听蝉", image: "images/level-568.jpg", seed: 724 },
+  { id: 726, name: "对酒当歌", image: "images/level-569.jpg", seed: 725 },
+  { id: 727, name: "把酒临风", image: "images/level-570.jpg", seed: 726 },
+  { id: 728, name: "倚栏远眺", image: "images/level-571.jpg", seed: 727 },
+  { id: 729, name: "凭栏望月", image: "images/level-572.jpg", seed: 728 },
+  { id: 730, name: "登高望远", image: "images/level-573.jpg", seed: 729 },
+  { id: 731, name: "临水照花", image: "images/level-574.jpg", seed: 730 },
+  { id: 732, name: "对镜梳妆", image: "images/level-575.jpg", seed: 731 },
+  { id: 733, name: "横笛吹晚", image: "images/level-576.jpg", seed: 732 },
+  { id: 734, name: "抚琴待月", image: "images/level-577.jpg", seed: 733 },
+  { id: 735, name: "煮茶听雨", image: "images/level-578.jpg", seed: 734 },
+  { id: 736, name: "焚香读书", image: "images/level-579.jpg", seed: 735 },
+  { id: 737, name: "展卷挥毫", image: "images/level-580.jpg", seed: 736 },
+  { id: 738, name: "踏雪寻梅", image: "images/level-581.jpg", seed: 737 },
+  { id: 739, name: "故里", image: "images/level-99.jpg", seed: 738 },
+  { id: 740, name: "无言独上西楼", image: "images/level-168.jpg", seed: 739 },
+  { id: 741, name: "万里晴空", image: "images/level-100.jpg", seed: 740 },
+  { id: 742, name: "月如钩", image: "images/level-169.jpg", seed: 741 },
+  { id: 743, name: "霜叶红", image: "images/level-101.jpg", seed: 742 },
+  { id: 744, name: "采莲南塘", image: "images/level-170.jpg", seed: 743 },
+  { id: 745, name: "再别康桥", image: "images/level-102.jpg", seed: 744 },
+  { id: 746, name: "剪不断理还乱", image: "images/level-171.jpg", seed: 745 },
+  { id: 747, name: "且听风吟", image: "images/level-103.jpg", seed: 746 },
+  { id: 748, name: "是离愁", image: "images/level-172.jpg", seed: 747 },
+  { id: 749, name: "青鸟信", image: "images/level-104.jpg", seed: 748 },
+  { id: 750, name: "渔歌唱晚", image: "images/level-173.jpg", seed: 749 },
+  { id: 751, name: "林花谢了春红", image: "images/level-174.jpg", seed: 750 },
+  { id: 752, name: "太匆匆", image: "images/level-175.jpg", seed: 751 },
+  { id: 753, name: "牧童遥指", image: "images/level-176.jpg", seed: 752 },
+  { id: 754, name: "胭脂泪留人醉", image: "images/level-177.jpg", seed: 753 },
+  { id: 755, name: "几时重自是人生", image: "images/level-178.jpg", seed: 754 },
+  { id: 756, name: "长恨水长东", image: "images/level-179.jpg", seed: 755 },
+  { id: 757, name: "红藕香残玉簟秋", image: "images/level-180.jpg", seed: 756 },
+  { id: 758, name: "轻解罗裳独上兰舟", image: "images/level-181.jpg", seed: 757 },
+  { id: 759, name: "云中谁寄锦书来", image: "images/level-182.jpg", seed: 758 },
+  { id: 760, name: "雁字回时月满西楼", image: "images/level-183.jpg", seed: 759 },
+  { id: 761, name: "花自飘零水自流", image: "images/level-184.jpg", seed: 760 },
+  { id: 762, name: "一种相思两处闲愁", image: "images/level-185.jpg", seed: 761 },
+  { id: 763, name: "此情无计可消除", image: "images/level-186.jpg", seed: 762 },
+  { id: 764, name: "才下眉头却上心头", image: "images/level-187.jpg", seed: 763 },
+  { id: 765, name: "寻寻觅觅冷冷清清", image: "images/level-188.jpg", seed: 764 },
+  { id: 766, name: "凄凄惨惨戚戚", image: "images/level-189.jpg", seed: 765 },
+  { id: 767, name: "樵夫晚归", image: "images/level-190.jpg", seed: 766 },
+  { id: 768, name: "三杯两盏淡酒", image: "images/level-191.jpg", seed: 767 },
+  { id: 769, name: "怎敌他晚来风急", image: "images/level-192.jpg", seed: 768 },
+  { id: 770, name: "雁过也正伤心", image: "images/level-193.jpg", seed: 769 },
+  { id: 771, name: "却是旧时相识", image: "images/level-194.jpg", seed: 770 },
+  { id: 772, name: "满地黄花堆积", image: "images/level-195.jpg", seed: 771 },
+  { id: 773, name: "春日游园", image: "images/level-196.jpg", seed: 772 },
+  { id: 774, name: "夏日泛舟", image: "images/level-197.jpg", seed: 773 },
+  { id: 775, name: "梧桐更兼细雨", image: "images/level-198.jpg", seed: 774 },
+  { id: 776, name: "到黄昏点点滴滴", image: "images/level-199.jpg", seed: 775 },
+  { id: 777, name: "秋日登高", image: "images/level-200.jpg", seed: 776 },
+  { id: 778, name: "薄雾浓云愁永昼", image: "images/level-201.jpg", seed: 777 },
+  { id: 779, name: "瑞脑销金兽", image: "images/level-202.jpg", seed: 778 },
+  { id: 780, name: "佳节又重阳", image: "images/level-203.jpg", seed: 779 },
+  { id: 781, name: "冬日围炉", image: "images/level-204.jpg", seed: 780 },
+  { id: 782, name: "东篱把酒黄昏后", image: "images/level-205.jpg", seed: 781 },
+  { id: 783, name: "有暗香盈袖", image: "images/level-206.jpg", seed: 782 },
+  { id: 784, name: "莫道不销魂", image: "images/level-207.jpg", seed: 783 },
+  { id: 785, name: "晨起耕田", image: "images/level-208.jpg", seed: 784 },
+  { id: 786, name: "红酥手黄藤酒", image: "images/level-209.jpg", seed: 785 },
+  { id: 787, name: "满城春色宫墙柳", image: "images/level-210.jpg", seed: 786 }
+];
+const findLevelById = (id) => LEVELS.find(l => l.id === id);
+const UNLOCK_KEY = "puzzle_unlock_v4";
+const CLEARS_KEY = "puzzle_clears_v4";
+function getUnlocked() {
+  try { return JSON.parse(localStorage.getItem(UNLOCK_KEY) || "[1]"); } catch(e) { return [1]; }
+}
+function isUnlocked(levelId) { return getUnlocked().includes(levelId); }
+function unlockLevel(levelId) {
+  const u = getUnlocked();
+  if (!u.includes(levelId)) {
+    u.push(levelId);
+    localStorage.setItem(UNLOCK_KEY, JSON.stringify(u));
+  }
+}
+function unlockAllLevels() {
+  const all = LEVELS.map(l => l.id);
+  localStorage.setItem(UNLOCK_KEY, JSON.stringify(all));
+}
+function unlockNext(levelId) {
+  const u = getUnlocked();
+  const next = levelId + 1;
+  if (LEVELS.find(l => l.id === next) && !u.includes(next)) {
+    u.push(next);
+    localStorage.setItem(UNLOCK_KEY, JSON.stringify(u));
+  }
+}
+function getClearedModes(levelId) {
+  try {
+    const all = JSON.parse(localStorage.getItem(CLEARS_KEY) || "{}");
+    return all[levelId] || {};
+  } catch(e) { return {}; }
+}
+function getClearedCount(levelId) { return Object.keys(getClearedModes(levelId)).length; }
+function isModeCleared(levelId, mode) { return !!getClearedModes(levelId)[mode]; }
+function totalOf(lv) {
+  const cfg = DIFFICULTIES[lv._mode || "easy"];
+  return cfg.targetPieces;
+}
+const Hex = {
+  metrics(hexW) {
+    const hexH = hexW * SQRT3 / 2;       // 六边形高（边到边）
+    const hSpacing = hexW * 3 / 4;       // 同行中心水平距
+    const vSpacing = hexH;               // 同列中心垂直距
+    return { hexW, hexH, hSpacing, vSpacing };
+  },
+  center(col, row, m) {
+    return {
+      x: col * m.hSpacing + m.hexW / 2,
+      y: row * m.vSpacing + m.hexH / 2 + (col % 2 === 1 ? m.hexH / 2 : 0),
+    };
+  },
+  totalSize(cols, rows, m) {
+    const w = (cols - 1) * m.hSpacing + m.hexW;
+    const h = rows * m.vSpacing + (cols > 1 ? m.hexH / 2 : 0);
+    return { w, h };
+  },
+};
+function computeGridFromImage(imgW, imgH, targetPieces) {
+  const imgRatio = imgW / imgH;  // 图片宽/高
+  const targetColsOverRows = imgRatio * (0.866 / 0.75);
+  const idealCols = Math.sqrt(targetPieces * targetColsOverRows);
+  const idealRows = Math.sqrt(targetPieces / targetColsOverRows);
+  let best = null;
+  const c0 = Math.max(3, Math.round(idealCols) - 2);
+  const c1 = Math.round(idealCols) + 2;
+  const r0 = Math.max(3, Math.round(idealRows) - 2);
+  const r1 = Math.round(idealRows) + 2;
+  for (let c = c0; c <= c1; c++) {
+    for (let r = r0; r <= r1; r++) {
+      const pieces = c * r;
+      const pieceDiff = Math.abs(pieces - targetPieces) / targetPieces;
+      const gridRatio = (0.75 * c) / (0.866 * r);
+      const ratioDiff = Math.abs(gridRatio - imgRatio) / imgRatio;
+      const score = pieceDiff + ratioDiff * 2;
+      if (!best || score < best.score) {
+        best = { cols: c, rows: r, pieces, score, gridRatio };
+      }
+    }
+  }
+  return best || { cols: Math.round(idealCols), rows: Math.round(idealRows), pieces: targetPieces };
+}
+// ---------- 一次性数据迁移：兼容历史版本 ----------
+// 覆盖 v1/v2/v3/中间版本(100关) → 当前 v4(211关) 的所有旧键名
+function migrateOldData() {
+  if (localStorage.getItem("puzzle_migrated_v4")) return; // 已迁移过，跳过
+  try {
+    // 旧版 v3 关卡 ID 映射表：easy_1→1 ... nightmare_3→9
+    const v3IdMap = {
+      "easy_1": 1, "easy_2": 2, "easy_3": 3,
+      "hard_1": 4, "hard_2": 5, "hard_3": 6,
+      "nightmare_1": 7, "nightmare_2": 8, "nightmare_3": 9
+    };
+    // v3 difficulty → v4 mode
+    const diffToMode = { easy: "easy", hard: "hard", nightmare: "nightmare" };
+
+    // 1) 迁移通关记录
+    let clears = {};
+    try { clears = JSON.parse(localStorage.getItem(CLEARS_KEY) || "{}"); } catch(e) {}
+    const mergeClear = (newId, mode, rec) => {
+      if (!newId || !mode || !LEVELS.find(l => l.id === newId)) return;
+      if (!clears[newId]) clears[newId] = {};
+      if (!clears[newId][mode]) {
+        clears[newId][mode] = { elapsed: rec.elapsed || 0, moves: rec.moves || 0, completedAt: rec.completedAt || Date.now() };
+      }
+    };
+    // v3 gallery
+    try {
+      const v3Gallery = JSON.parse(localStorage.getItem("puzzle_gallery_v3") || "[]");
+      v3Gallery.forEach(rec => {
+        const newId = v3IdMap[rec.levelId];
+        const mode = diffToMode[rec.difficulty];
+        mergeClear(newId, mode, rec);
+      });
+    } catch(e) {}
+    // v1/v2 gallery
+    try {
+      const v2Gallery = JSON.parse(localStorage.getItem("puzzle_gallery") || "[]");
+      v2Gallery.forEach(rec => {
+        mergeClear(rec.levelId, "easy", rec);
+      });
+    } catch(e) {}
+    localStorage.setItem(CLEARS_KEY, JSON.stringify(clears));
+
+    // 2) 迁移中途进度快照
+    //    v3/v1/v2 格式: puzzle_progress_${levelId} (levelId 可能是 "easy_1" 或纯数字)
+    const oldProgressKeys = [];
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith("puzzle_progress_") && !key.startsWith("puzzle_progress_v4_")) {
+        oldProgressKeys.push(key);
+      }
+    }
+    oldProgressKeys.forEach(key => {
+      try {
+        const snap = JSON.parse(localStorage.getItem(key) || "null");
+        if (!snap) { localStorage.removeItem(key); return; }
+        const oldId = snap.levelId || key.replace("puzzle_progress_", "");
+        let newId = null, mode = snap.difficulty || "easy";
+        if (v3IdMap[oldId]) {
+          newId = v3IdMap[oldId];
+          mode = diffToMode[snap.difficulty] || "easy";
+        } else if (!isNaN(parseInt(oldId))) {
+          newId = parseInt(oldId);
+        }
+        if (!newId || !LEVELS.find(l => l.id === newId)) {
+          localStorage.removeItem(key);
+          return;
+        }
+        const newKey = `puzzle_progress_v4_${newId}_${mode}`;
+        if (!localStorage.getItem(newKey)) {
+          localStorage.setItem(newKey, JSON.stringify(snap));
+        }
+        localStorage.removeItem(key);
+      } catch(e) {}
+    });
+
+    // 3) 重建解锁状态：根据通关记录，解锁到 maxClearedLevel + 1
+    let maxCleared = 0;
+    for (const lv of LEVELS) {
+      const modes = clears[lv.id];
+      if (modes && Object.keys(modes).length > 0) {
+        if (lv.id > maxCleared) maxCleared = lv.id;
+      }
+    }
+    const unlocked = [];
+    for (let i = 1; i <= Math.min(maxCleared + 1, LEVELS.length); i++) unlocked.push(i);
+    if (unlocked.length === 0) unlocked.push(1);
+    localStorage.setItem(UNLOCK_KEY, JSON.stringify(unlocked));
+
+    // 4) 迁移当前关卡记录
+    try {
+      const v3Cur = JSON.parse(localStorage.getItem("puzzle_current_v3") || "null");
+      if (v3Cur && v3Cur.levelId) {
+        const newId = v3IdMap[v3Cur.levelId] || (!isNaN(parseInt(v3Cur.levelId)) ? parseInt(v3Cur.levelId) : null);
+        if (newId && LEVELS.find(l => l.id === newId)) {
+          localStorage.setItem("puzzle_current_v4", JSON.stringify({
+            levelId: newId, mode: diffToMode[v3Cur.difficulty] || "easy",
+          }));
+        }
+      }
+    } catch(e) {}
+    localStorage.removeItem("puzzle_current_v3");
+
+    // 5) 清理旧键
+    localStorage.removeItem("puzzle_gallery_v3");
+    localStorage.removeItem("puzzle_gallery");
+
+    // 6) 标记迁移完成
+    localStorage.setItem("puzzle_migrated_v4", "1");
+    console.log("[migrateOldData] 历史数据迁移完成");
+  } catch(e) {
+    console.warn("[migrateOldData] 迁移失败:", e);
+    localStorage.setItem("puzzle_migrated_v4", "1");
+  }
+}
+
+const Game = {
+  level: null, levelIdx: 0, currentDifficulty: "easy",
+  imgCanvas: null, imgDataURL: "",
+  hexW: 0, metrics: null,
+  totalW: 0, totalH: 0,
+  pieces: {}, pieceList: [],
+  scatterSlots: [], availableSlots: [], slotMap: {},
+  contentW: 0, contentH: 0, marginX: 0, marginY: 0,
+  placedCount: 0, moves: 0, startTime: 0,
+  boardScale: 1, boardOffsetX: 0, boardOffsetY: 0,
+  boardArea: null, board: null, boardInner: null, boardBgImg: null, boardBgSvg: null, boardSvg: null,
+  _isGesturing: false,
+  layoutMode: "phone",
+  poolFooter: null, poolBody: null, poolOrder: [], poolExpanded: false,
+  _highlightThrottle: 0,
+  init() {
+    migrateOldData();
+    FX.init();
+    FX.startLoop();
+    this.boardArea = $("boardArea");
+    this.board = $("board");
+    this.boardInner = $("boardInner");
+    this.boardBgImg = $("boardBgImg");
+    this.boardBgSvg = $("boardBgSvg");
+    this.boardSvg = $("boardSvg");
+    this.poolFooter = $("poolFooter");
+    this.poolBody = $("poolBody");
+    $("refreshBtn").addEventListener("click", () => this.refreshLevel());
+    $("nextLevelBtn").addEventListener("click", () => this.nextLevel());
+    $("replayBtn").addEventListener("click", () => { $("winModal").classList.remove("show"); $("reveal").classList.add("show"); });
+    $("revealCloseBtn").addEventListener("click", () => $("reveal").classList.remove("show"));
+    const hintBtn = $("hintBtn");
+    this._hintTimer = null;
+    this._hintCountdown = 0;
+    const HINT_SECONDS = 10;
+    const startHint = () => {
+      if (this._hintTimer) return; // 已经在显示中，忽略重复点击
+      this._hintCountdown = HINT_SECONDS;
+      this.boardArea.classList.add("show-preview");
+      hintBtn.disabled = true;
+      hintBtn.textContent = `原图 ${this._hintCountdown}s`;
+      this._hintTimer = setInterval(() => {
+        this._hintCountdown--;
+        if (this._hintCountdown <= 0) {
+          stopHint();
+        } else {
+          hintBtn.textContent = `原图 ${this._hintCountdown}s`;
+        }
+      }, 1000);
+    };
+    const stopHint = () => {
+      if (this._hintTimer) { clearInterval(this._hintTimer); this._hintTimer = null; }
+      this._hintCountdown = 0;
+      this.boardArea.classList.remove("show-preview");
+      hintBtn.disabled = false;
+      hintBtn.textContent = "原图";
+    };
+    hintBtn.addEventListener("click", () => {
+      if (this._hintTimer) stopHint(); // 显示中点击则提前关闭
+      else startHint();
+    });
+    $("saveProgressBtn").addEventListener("click", () => ProgressManager.saveCurrent());
+    $("loadProgressBtn").addEventListener("click", () => this.loadProgress(true));
+    $("clearProgressBtn").addEventListener("click", () => ProgressManager.clearCurrent());
+    $("backToLevelsBtn").addEventListener("click", () => Router.go("/levels"));
+    // Pool drag handle - drag to resize pool height (only on handle center, not buttons)
+    const handle = $("poolHandle");
+    let poolDragging = false, poolStartY = 0, poolStartH = 0;
+    handle.addEventListener("pointerdown", (e) => {
+      // Ignore if clicking on nav buttons
+      if (e.target.classList.contains("pool-nav-btn")) return;
+      e.preventDefault();
+      poolDragging = true;
+      poolStartY = e.clientY;
+      poolStartH = this.poolFooter.offsetHeight;
+      this.poolFooter.classList.add("dragging");
+      try { handle.setPointerCapture(e.pointerId); } catch(_) {}
+    });
+    handle.addEventListener("pointermove", (e) => {
+      if (!poolDragging) return;
+      const dy = poolStartY - e.clientY;
+      const newH = Math.max(80, Math.min(window.innerHeight * 0.5, poolStartH + dy));
+      this.poolFooter.style.height = newH + "px";
+      this.renderPoolPreserveScroll();
+    });
+    const poolDragEnd = (e) => {
+      if (!poolDragging) return;
+      poolDragging = false;
+      this.poolFooter.classList.remove("dragging");
+      this.renderPoolPreserveScroll();
+    };
+    handle.addEventListener("pointerup", poolDragEnd);
+    handle.addEventListener("pointercancel", poolDragEnd);
+    // Pool left/right navigation buttons
+    const navLeft = $("poolNavLeft");
+    const navRight = $("poolNavRight");
+    const scrollPoolBy = (dir) => {
+      const sb = this.poolBody;
+      const scrollAmount = sb.clientWidth * 0.8 * dir;
+      // Add slide animation effect
+      sb.classList.add("slide-anim");
+      sb.scrollBy({ left: scrollAmount, behavior: "smooth" });
+      // Flash effect on pieces
+      const pieces = sb.querySelectorAll(".pool-piece");
+      pieces.forEach((p, i) => {
+        p.style.transform = `translateX(${dir > 0 ? -8 : 8}px)`;
+        setTimeout(() => { p.style.transform = ""; }, 200 + i * 5);
+      });
+      setTimeout(() => sb.classList.remove("slide-anim"), 400);
+    };
+    navLeft.addEventListener("click", (e) => { e.stopPropagation(); scrollPoolBy(-1); });
+    navRight.addEventListener("click", (e) => { e.stopPropagation(); scrollPoolBy(1); });
+    $("backLevelsBtn").addEventListener("click", () => {
+      $("winModal").classList.remove("show");
+      Router.go("/levels");
+    });
+    this.bindBoardGestures();
+    window.addEventListener("resize", () => {
+      if (this.layoutMode === "phone") { this.layoutBoardPhone(); this.renderPoolPreserveScroll(); }
+      else this.layoutBoard();
+    });
+    this.currentLevelId = 1;
+    this.currentMode = "easy";
+    Router.init();
+  },
+  selectLevel(levelId) {
+    this.pendingLevelId = levelId;
+    Router.go("/mode");
+  },
+  startGame(levelId, mode) {
+    this.currentLevelId = levelId;
+    this.currentMode = mode;
+    this.layoutMode = ModePage.selectedLayout || "phone";
+    const lv = findLevelById(levelId);
+    if (!lv) return;
+    Router.go("/game");
+    setTimeout(() => {
+      this.loadLevel(lv, mode, false, true);
+    }, 50);
+  },
+  buildImageCanvas(src) {
+    const cv = document.createElement("canvas");
+    cv.width = this.totalW; cv.height = this.totalH;
+    const ctx = cv.getContext("2d");
+    const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
+    const scale = Math.max(this.totalW / sw, this.totalH / sh);
+    const dw = sw * scale, dh = sh * scale;
+    const dx = (this.totalW - dw) / 2, dy = (this.totalH - dh) / 2;
+    ctx.drawImage(src, dx, dy, dw, dh);
+    return cv;
+  },
+  loadLevel(lv, mode, _keepUserImage = false, autoLoadProgress = false) {
+    this.level = lv;
+    this.currentMode = mode;
+    this.currentDifficulty = mode;  // 兼容旧代码引用 currentDifficulty
+    this.currentLevelId = lv.id;
+    const cfg = DIFFICULTIES[mode];
+    this.hexW = cfg.hexW;
+    this.groupSize = cfg.groupSize;
+    this.preview = cfg.preview;
+    lv._mode = mode;
+    lv.hexW = cfg.hexW;
+    lv.groupSize = cfg.groupSize;
+    lv.preview = cfg.preview;
+    lv.targetPieces = cfg.targetPieces;
+    const finalize = (src, srcLabel) => {
+      const sw = src.width || src.naturalWidth || 720;
+      const sh = src.height || src.naturalHeight || 540;
+      const grid = computeGridFromImage(sw, sh, lv.targetPieces);
+      lv.cols = grid.cols;
+      lv.rows = grid.rows;
+      console.log(`[loadLevel] 关${lv.id} ${mode} 图${sw}x${sh} -> ${grid.cols}x${grid.rows}=${grid.pieces}块`);
+      this.metrics = Hex.metrics(this.hexW);
+      const sz = Hex.totalSize(lv.cols, lv.rows, this.metrics);
+      this.totalW = Math.round(sz.w);
+      this.totalH = Math.round(sz.h);
+      this.imgCanvas = this.buildImageCanvas(src);
+      this.imgDataURL = this.imgCanvas.toDataURL("image/jpeg", 0.85);
+      this.imgSrcLabel = srcLabel;
+      this.buildPieces();
+      if (this.layoutMode === "tablet") {
+        this.layoutBoard();
+        this.scatterPieces();
+      } else {
+        this.layoutBoardPhone();
+        this.dealAllPieces();
+      }
+      this.updateProgress();
+      ProgressManager.updateSubTitle();
+      $("loading").classList.remove("show");
+      if (autoLoadProgress) this.loadProgress(false);
+    };
+    if (lv.image) {
+      $("loading").classList.add("show");
+      const img = new Image();
+      img.onload = () => finalize(img, lv.image);
+      img.onerror = () => {
+        console.warn(`[loadLevel] 关卡图片 ${lv.image} 加载失败，回退程序生成`);
+        finalize(generateDefaultImage(lv.seed), "generated");
+      };
+      img.src = lv.image;
+    } else {
+      finalize(generateDefaultImage(lv.seed), "generated");
+    }
+  },
+  buildPieces() {
+    this.pieces = {}; this.pieceList = [];
+    this.scatterSlots = []; this.availableSlots = []; this.slotMap = {};
+    this.poolOrder = []; this.placedCount = 0; this.moves = 0; this.startTime = Date.now();
+    for (let r = 0; r < this.level.rows; r++) {
+      for (let c = 0; c < this.level.cols; c++) {
+        const ctr = Hex.center(c, r, this.metrics);
+        const id = `${c}_${r}`;
+        const p = {
+          id, col: c, row: r,
+          correctX: Math.round(ctr.x - this.hexW / 2),
+          correctY: Math.round(ctr.y - this.metrics.hexH / 2),
+          centerX: ctr.x, centerY: ctr.y,
+          status: this.layoutMode === "phone" ? "pooled" : "scattered", el: null, slotIndex: -1,
+          wrongX: 0, wrongY: 0,
+        };
+        this.pieces[id] = p;
+        this.pieceList.push(p);
+      }
+    }
+    this.boardInner.querySelectorAll(".piece, .slot-mark, .puzzle-border-glow").forEach(el => el.remove());
+    this.boardInner.style.width = this.totalW + "px";
+    this.boardInner.style.height = this.totalH + "px";
+    this.boardBgImg.src = this.imgDataURL;
+    this.boardBgImg.style.width = this.totalW + "px";
+    this.boardBgImg.style.height = this.totalH + "px";
+    // Edge preview for hard/nightmare/hell modes
+    const isEdgePreview = !this.level.preview;
+    this.boardArea.classList.toggle("edge-preview", isEdgePreview);
+    if (isEdgePreview) this.buildEdgeMask();
+    // Puzzle border glow
+    const glow = document.createElement("div");
+    glow.className = "puzzle-border-glow";
+    glow.style.left = "-4px"; glow.style.top = "-4px";
+    glow.style.width = (this.totalW + 8) + "px";
+    glow.style.height = (this.totalH + 8) + "px";
+    this.boardInner.appendChild(glow);
+    this.renderSlots();
+    if (this.layoutMode === "phone") {
+      this.poolFooter.classList.add("show");
+      document.body.classList.add("layout-phone");
+      document.body.classList.remove("layout-tablet");
+    } else {
+      this.poolFooter.classList.remove("show");
+      document.body.classList.add("layout-tablet");
+      document.body.classList.remove("layout-phone");
+    }
+    this.startTimer();
+    try {
+      localStorage.setItem("puzzle_current_v4", JSON.stringify({
+        levelId: this.level.id, mode: this.currentMode,
+      }));
+    } catch (e) {}
+  },
+  buildEdgeMask() {
+    const m = this.metrics;
+    const SVGNS = "http://www.w3.org/2000/svg";
+    const svg = this.boardBgSvg;
+    svg.setAttribute("width", this.totalW);
+    svg.setAttribute("height", this.totalH);
+    svg.setAttribute("viewBox", `0 0 ${this.totalW} ${this.totalH}`);
+    svg.innerHTML = "";
+    const defs = document.createElementNS(SVGNS, "defs");
+    const mask = document.createElementNS(SVGNS, "mask");
+    mask.setAttribute("id", "edgeMask");
+    mask.setAttribute("maskUnits", "userSpaceOnUse");
+    const whiteRect = document.createElementNS(SVGNS, "rect");
+    whiteRect.setAttribute("x", "0"); whiteRect.setAttribute("y", "0");
+    whiteRect.setAttribute("width", this.totalW); whiteRect.setAttribute("height", this.totalH);
+    whiteRect.setAttribute("fill", "white");
+    mask.appendChild(whiteRect);
+    const pts = (cx, cy) => {
+      const angles = [0, 60, 120, 180, 240, 300].map(a => a * Math.PI / 180);
+      return angles.map(a => {
+        const px = cx + (m.hexW / 2) * Math.cos(a);
+        const py = cy + (m.hexW / 2) * Math.sin(a);
+        return `${px.toFixed(1)},${py.toFixed(1)}`;
+      }).join(" ");
+    };
+    for (const p of this.pieceList) {
+      const poly = document.createElementNS(SVGNS, "polygon");
+      poly.setAttribute("points", pts(p.centerX, p.centerY));
+      poly.setAttribute("fill", "black");
+      mask.appendChild(poly);
+    }
+    defs.appendChild(mask);
+    svg.appendChild(defs);
+    const image = document.createElementNS(SVGNS, "image");
+    image.setAttribute("href", this.imgDataURL);
+    image.setAttribute("xlink:href", this.imgDataURL);
+    image.setAttribute("x", "0"); image.setAttribute("y", "0");
+    image.setAttribute("width", this.totalW); image.setAttribute("height", this.totalH);
+    image.setAttribute("preserveAspectRatio", "none");
+    image.setAttribute("mask", "url(#edgeMask)");
+    svg.appendChild(image);
+  },
+  renderSlots() {
+    const svg = this.boardSvg;
+    svg.setAttribute("width", this.totalW);
+    svg.setAttribute("height", this.totalH);
+    svg.setAttribute("viewBox", `0 0 ${this.totalW} ${this.totalH}`);
+    svg.innerHTML = "";
+    const m = this.metrics;
+    const pts = (cx, cy) => {
+      const angles = [0, 60, 120, 180, 240, 300].map(a => a * Math.PI / 180);
+      return angles.map(a => {
+        const px = cx + (m.hexW / 2) * Math.cos(a);
+        const py = cy + (m.hexW / 2) * Math.sin(a);
+        return `${px.toFixed(1)},${py.toFixed(1)}`;
+      }).join(" ");
+    };
+    const strokeColor = "rgba(127,127,127,0.25)";
+    const slotFilter = "drop-shadow(0 0 3px rgba(127,127,127,0.15))";
+    for (const p of this.pieceList) {
+      const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+      poly.setAttribute("points", pts(p.centerX, p.centerY));
+      poly.setAttribute("fill", "none");
+      poly.setAttribute("stroke", strokeColor);
+      poly.setAttribute("stroke-width", "1");
+      poly.setAttribute("stroke-dasharray", "3 3");
+      poly.style.filter = slotFilter;
+      poly.dataset.slotId = p.id;
+      svg.appendChild(poly);
+    }
+  },
+  computeScatterLayout() {
+    const aw = this.boardArea.clientWidth || 390;
+    const ah = this.boardArea.clientHeight || 700;
+    const screenRatio = aw / ah;
+    const hexW = this.hexW, hexH = this.metrics.hexH;
+    const gap = 4;
+    const pw = hexW + gap, ph = hexH + gap;
+    const numPieces = this.pieceList.length;
+    const isLandscape = this.totalW >= this.totalH;
+    // 总面积法：拼图面积 + 碎片面积 = 内容总面积
+    // 然后根据屏幕比例反推 contentW / contentH
+    const puzzleArea = this.totalW * this.totalH;
+    const pieceArea = numPieces * pw * ph * 1.2; // 1.2 系数留出间隙
+    const totalArea = puzzleArea + pieceArea;
+    let contentW = Math.sqrt(totalArea * screenRatio);
+    let contentH = Math.sqrt(totalArea / screenRatio);
+    // 确保content比拼图大
+    if (contentW < this.totalW + pw * 2) contentW = this.totalW + pw * 2;
+    if (contentH < this.totalH + ph * 2) contentH = this.totalH + ph * 2;
+    let marginX = Math.max(pw, (contentW - this.totalW) / 2);
+    let marginY = Math.max(ph, (contentH - this.totalH) / 2);
+    this.contentW = this.totalW + 2 * marginX;
+    this.contentH = this.totalH + 2 * marginY;
+    this.marginX = marginX; this.marginY = marginY;
+    // 环形填充：先填主方向（上下或左右），再填次方向
+    const slots = [];
+    const used = new Set(); // 防止重复位置
+    const key = (x, y) => `${Math.round(x)},${Math.round(y)}`;
+    const tryAdd = (x, y) => {
+      if (slots.length >= numPieces) return;
+      const k = key(x, y);
+      if (used.has(k)) return;
+      used.add(k);
+      slots.push({ x, y });
+    };
+    if (isLandscape) {
+      // 横图：先填上下，再填左右
+      const topBottomRows = Math.ceil(marginY / ph);
+      const topBottomCols = Math.floor(this.contentW / pw);
+      // 上
+      for (let r = 0; r < topBottomRows && slots.length < numPieces; r++) {
+        for (let c = 0; c < topBottomCols && slots.length < numPieces; c++) {
+          const x = -marginX + c * pw + gap;
+          const y = -marginY + r * ph + gap;
+          if (y + hexH > -2) continue;
+          tryAdd(x, y);
+        }
+      }
+      // 下
+      for (let r = 0; r < topBottomRows && slots.length < numPieces; r++) {
+        for (let c = 0; c < topBottomCols && slots.length < numPieces; c++) {
+          const x = -marginX + c * pw + gap;
+          const y = this.totalH + gap + r * ph + gap;
+          tryAdd(x, y);
+        }
+      }
+      // 左右
+      const leftRightCols = Math.ceil(marginX / pw);
+      const leftRightRows = Math.floor(this.contentH / ph);
+      for (let c = 0; c < leftRightCols && slots.length < numPieces; c++) {
+        for (let r = 0; r < leftRightRows && slots.length < numPieces; r++) {
+          const y = -marginY + r * ph + gap;
+          if (y < 0 || y + hexH > this.totalH) continue;
+          const xL = -marginX + c * pw + gap;
+          const xR = this.totalW + gap + c * pw + gap;
+          tryAdd(xL, y);
+          tryAdd(xR, y);
+        }
+      }
+    } else {
+      // 竖图：先填左右，再填上下
+      const leftRightCols = Math.ceil(marginX / pw);
+      const leftRightRows = Math.floor(this.contentH / ph);
+      // 左
+      for (let c = 0; c < leftRightCols && slots.length < numPieces; c++) {
+        for (let r = 0; r < leftRightRows && slots.length < numPieces; r++) {
+          const x = -marginX + c * pw + gap;
+          const y = -marginY + r * ph + gap;
+          if (x + hexW > -2) continue;
+          tryAdd(x, y);
+        }
+      }
+      // 右
+      for (let c = 0; c < leftRightCols && slots.length < numPieces; c++) {
+        for (let r = 0; r < leftRightRows && slots.length < numPieces; r++) {
+          const x = this.totalW + gap + c * pw + gap;
+          const y = -marginY + r * ph + gap;
+          tryAdd(x, y);
+        }
+      }
+      // 上下
+      const topBottomRows = Math.ceil(marginY / ph);
+      const topBottomCols = Math.floor(this.contentW / pw);
+      for (let r = 0; r < topBottomRows && slots.length < numPieces; r++) {
+        for (let c = 0; c < topBottomCols && slots.length < numPieces; c++) {
+          const x = -marginX + c * pw + gap;
+          if (x < 0 || x + hexW > this.totalW) continue;
+          const yT = -marginY + r * ph + gap;
+          const yB = this.totalH + gap + r * ph + gap;
+          tryAdd(x, yT);
+          tryAdd(x, yB);
+        }
+      }
+    }
+    // 兜底：随机填充剩余
+    while (slots.length < numPieces) {
+      const x = -marginX + Math.random() * this.contentW;
+      const y = -marginY + Math.random() * this.contentH;
+      tryAdd(x, y);
+    }
+    this.scatterSlots = slots.slice(0, numPieces);
+  },
+
+  layoutBoardPhone() {
+    const aw = this.boardArea.clientWidth, ah = this.boardArea.clientHeight;
+    if (!aw || !ah) return;
+    // Phone mode: board only contains the puzzle, no scatter area
+    const sx = aw / this.totalW;
+    const sy = ah / this.totalH;
+    const s = Math.min(sx, sy) * 0.92;
+    this.boardScale = s;
+    this.boardOffsetX = (aw - this.totalW * s) / 2;
+    this.boardOffsetY = (ah - this.totalH * s) / 2;
+    this.applyBoardTransform();
+  },
+  dealAllPieces() {
+    // Deal all pieces into the pool at once (shuffled once)
+    this.poolOrder = shuffle(this.pieceList.filter(p => p.status === "scattered" || p.status === "pooled").map(p => p.id));
+    this.renderPool();
+  },
+  renderPool() {
+    if (!this.poolBody) return;
+    this._poolScrollLeft = 0;
+    this.renderPoolInternal();
+  },
+  renderPoolPreserveScroll() {
+    if (!this.poolBody) return;
+    this._poolScrollLeft = this.poolBody.scrollLeft;
+    this.renderPoolInternal();
+  },
+  renderPoolInternal() {
+    if (!this.poolBody) return;
+    const savedScroll = this._poolScrollLeft || 0;
+    // Remember first visible piece id before re-render
+    let firstVisibleId = null;
+    const oldScroll = this.poolBody.scrollLeft;
+    if (this.poolBody.children.length > 0) {
+      for (const child of this.poolBody.children) {
+        if (child.offsetLeft + child.offsetWidth > oldScroll + 2) {
+          firstVisibleId = child.dataset.pid || null;
+          break;
+        }
+      }
+    }
+    this.poolBody.innerHTML = "";
+    const poolW = this.poolBody.clientWidth || 360;
+    const poolH = this.poolBody.clientHeight || 120;
+    const gap = 4;
+    // Piece size based on board scale
+    const pieceScreenW = this.hexW * this.boardScale;
+    const colsPerPage = Math.max(1, Math.floor((poolW + gap) / (pieceScreenW + gap)));
+    const pieceW = Math.floor((poolW - gap - colsPerPage * gap) / colsPerPage);
+    const pieceH = Math.round(pieceW * SQRT3 / 2);
+    const rows = Math.max(1, Math.floor((poolH - gap) / (pieceH + gap)));
+    const itemsPerPage = colsPerPage * rows;
+    // Use a wrapper div with absolute positioning for multi-row horizontal layout
+    const wrapper = document.createElement("div");
+    wrapper.style.position = "relative";
+    wrapper.style.display = "inline-block";
+    wrapper.style.padding = "0";
+    let count = 0;
+    for (const id of this.poolOrder) {
+      const p = this.pieces[id];
+      if (!p || p.status !== "pooled") continue;
+      const el = document.createElement("div");
+      el.className = "pool-piece";
+      el.dataset.pid = id;
+      el.style.position = "absolute";
+      el.style.width = pieceW + "px";
+      el.style.height = pieceH + "px";
+      // Column-major layout: fill rows first, then move to next column
+      const col = Math.floor(count / rows);
+      const row = count % rows;
+      const x = col * (pieceW + gap);
+      const y = row * (pieceH + gap);
+      el.style.left = x + "px";
+      el.style.top = y + "px";
+      el.style.backgroundImage = `url(${this.imgDataURL})`;
+      el.style.backgroundSize = `${this.totalW * (pieceW / this.hexW)}px ${this.totalH * (pieceH / this.metrics.hexH)}px`;
+      el.style.backgroundPosition = `-${p.correctX * (pieceW / this.hexW)}px -${p.correctY * (pieceH / this.metrics.hexH)}px`;
+      p._poolW = pieceW; p._poolH = pieceH;
+      this.bindPoolDrag(el, p);
+      wrapper.appendChild(el);
+      p.el = el;
+      count++;
+    }
+    // Set wrapper size: total columns = ceil(count / rows)
+    const totalCols = Math.ceil(count / rows);
+    wrapper.style.width = (totalCols * (pieceW + gap) + gap) + "px";
+    wrapper.style.height = (rows * (pieceH + gap) + gap) + "px";
+    this.poolBody.appendChild(wrapper);
+    // Restore scroll position: try to scroll to the same first visible piece
+    if (firstVisibleId) {
+      const targetEl = this.poolBody.querySelector(`[data-pid="${firstVisibleId}"]`);
+      if (targetEl) {
+        this.poolBody.scrollLeft = targetEl.offsetLeft;
+      } else {
+        this.poolBody.scrollLeft = savedScroll;
+      }
+    } else {
+      this.poolBody.scrollLeft = savedScroll;
+    }
+  },
+  bindPoolDrag(el, piece) {
+    let dragging = false, ghostEl = null, pointerId = null;
+    let prevHighlight = null;
+    const clearHighlight = (fade = false) => {
+      if (prevHighlight) {
+        if (fade) {
+          prevHighlight.classList.add("fading");
+          const h = prevHighlight;
+          setTimeout(() => { h.classList.remove("slot-highlight", "fading"); }, 300);
+        } else {
+          prevHighlight.classList.remove("slot-highlight", "fading");
+        }
+        prevHighlight = null;
+      }
+    };
+    el.addEventListener("pointerdown", (e) => {
+      if (piece.status !== "pooled") return;
+      if (this._isGesturing) return;
+      e.preventDefault(); e.stopPropagation();
+      pointerId = e.pointerId;
+      try { el.setPointerCapture(pointerId); } catch(_) {}
+      dragging = true;
+      const ghostW = this.hexW * this.boardScale;
+      const ghostH = this.metrics.hexH * this.boardScale;
+      const sr = this.boardScale;
+      ghostEl = document.createElement("div");
+      ghostEl.className = "piece dragging";
+      ghostEl.style.width = ghostW + "px";
+      ghostEl.style.height = ghostH + "px";
+      ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+      ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
+      ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
+      ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+      ghostEl.style.position = "fixed";
+      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+      ghostEl.style.zIndex = "1000";
+      ghostEl.style.pointerEvents = "none";
+      document.body.appendChild(ghostEl);
+      el.style.opacity = "0.2";
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      if (this._isGesturing) {
+        dragging = false;
+        try { el.releasePointerCapture(pointerId); } catch(_) {}
+        el.style.opacity = "1";
+        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+        clearHighlight(true);
+        return;
+      }
+      // Throttle highlight check to every 3rd move event
+      this._highlightThrottle++;
+      const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
+      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+      // PixiJS: 拖尾火花
+      if (this._highlightThrottle % 2 === 0) FX.spark(e.clientX, e.clientY);
+      if (this._highlightThrottle % 3 !== 0) return;
+      const boardRect = this.boardInner.getBoundingClientRect();
+      const cx = e.clientX, cy = e.clientY;
+      const inside = cx >= boardRect.left && cx <= boardRect.right && cy >= boardRect.top && cy <= boardRect.bottom;
+      if (inside) {
+        const lx = (cx - boardRect.left) / this.boardScale;
+        const ly = (cy - boardRect.top) / this.boardScale;
+        let nearest = null, minD = Infinity;
+        for (const p of this.pieceList) {
+          const d = Math.hypot(lx - p.centerX, ly - p.centerY);
+          if (d < minD) { minD = d; nearest = p; }
+        }
+        const tol = this.hexW * 0.55;
+        const slotEl = nearest ? this.boardSvg.querySelector(`[data-slot-id="${nearest.id}"]`) : null;
+        if (prevHighlight && prevHighlight !== slotEl) clearHighlight(true);
+        if (slotEl && minD <= tol && !slotEl.classList.contains("slot-highlight")) {
+          slotEl.classList.remove("fading");
+          slotEl.classList.add("slot-highlight");
+          prevHighlight = slotEl;
+        }
+      } else {
+        clearHighlight(true);
+      }
+    });
+    const endPoolDrag = (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      dragging = false;
+      try { el.releasePointerCapture(pointerId); } catch(_) {}
+      el.style.opacity = "1";
+      clearHighlight(true);
+      const gr = ghostEl.getBoundingClientRect();
+      ghostEl.remove(); ghostEl = null;
+      this.handleDropPhone(piece, gr.left + gr.width / 2, gr.top + gr.height / 2, el);
+    };
+    el.addEventListener("pointerup", endPoolDrag);
+    el.addEventListener("pointercancel", endPoolDrag);
+  },
+  handleDropPhone(piece, clientX, clientY, originEl) {
+    this.moves++;
+    const boardRect = this.boardInner.getBoundingClientRect();
+    const insidePuzzle = clientX >= boardRect.left && clientX <= boardRect.right && clientY >= boardRect.top && clientY <= boardRect.bottom;
+    if (!insidePuzzle) {
+      // Return to pool
+      if (originEl) originEl.style.opacity = "1";
+      piece.status = "pooled";
+      this.saveProgress();
+      return;
+    }
+    const lx = (clientX - boardRect.left) / this.boardScale;
+    const ly = (clientY - boardRect.top) / this.boardScale;
+    let nearest = null, minD = Infinity;
+    for (const p of this.pieceList) {
+      const d = Math.hypot(lx - p.centerX, ly - p.centerY);
+      if (d < minD) { minD = d; nearest = p; }
+    }
+    const tol = this.hexW * 0.55;
+    if (nearest && nearest.id === piece.id && minD <= tol) {
+      this.lockPiecePhone(piece, originEl);
+    } else {
+      this.placeWrongPhone(piece, lx, ly, originEl);
+    }
+  },
+  lockPiecePhone(piece, originEl) {
+    // Remove from pool
+    const idx = this.poolOrder.indexOf(piece.id);
+    if (idx >= 0) this.poolOrder.splice(idx, 1);
+    if (originEl) originEl.remove();
+    piece.status = "placed_correct";
+    this.placedCount++;
+    // Create locked piece element on board
+    const el = this.makePieceEl(piece, "locked lock-in");
+    el.style.left = piece.correctX + "px";
+    el.style.top = piece.correctY + "px";
+    this.boardInner.appendChild(el);
+    piece.el = el;
+    // PixiJS: 粒子爆发 + 光环波纹
+    const boardRect = this.boardInner.getBoundingClientRect();
+    const fx = piece.correctX * this.boardScale + boardRect.left + (this.hexW * this.boardScale) / 2;
+    const fy = piece.correctY * this.boardScale + boardRect.top + (this.metrics.hexH * this.boardScale) / 2;
+    FX.burst(fx, fy, 0x0fdc78, 18);
+    FX.ringWave(fx, fy, 0x0fdc78);
+    const slot = this.boardSvg.querySelector(`[data-slot-id="${piece.id}"]`);
+    if (slot) slot.setAttribute("stroke", "rgba(127,127,127,0.08)");
+    // Fly nearby wrong pieces back to pool
+    const threshold = this.hexW * 0.8;
+    for (const p of this.pieceList) {
+      if (p.status !== "placed_wrong") continue;
+      const wrongCenterX = p.wrongX + this.hexW / 2;
+      const wrongCenterY = p.wrongY + this.metrics.hexH / 2;
+      const dist = Math.hypot(wrongCenterX - piece.centerX, wrongCenterY - piece.centerY);
+      if (dist < threshold) {
+        this.returnToPoolPhone(p);
+      }
+    }
+    this.renderPoolPreserveScroll();
+    this.updateProgress();
+    this.saveProgress();
+    this.checkWin();
+  },
+  placeWrongPhone(piece, lx, ly, originEl) {
+    // Remove from pool
+    const idx = this.poolOrder.indexOf(piece.id);
+    if (idx >= 0) this.poolOrder.splice(idx, 1);
+    if (originEl) originEl.remove();
+    const dropCenterX = lx, dropCenterY = ly;
+    const pushThreshold = this.hexW * 0.5;
+    for (const p of this.pieceList) {
+      if (p === piece) continue;
+      if (p.status === "placed_wrong") {
+        const pcx = p.wrongX + this.hexW / 2;
+        const pcy = p.wrongY + this.metrics.hexH / 2;
+        const dist = Math.hypot(pcx - dropCenterX, pcy - dropCenterY);
+        if (dist < pushThreshold) {
+          this.returnToPoolPhone(p);
+        }
+      } else if (p.status === "placed_correct") {
+        const dist = Math.hypot(p.centerX - dropCenterX, p.centerY - dropCenterY);
+        if (dist < pushThreshold) {
+          this.returnToPoolPhone(piece);
+          this.renderPoolPreserveScroll();
+          this.saveProgress();
+          return;
+        }
+      }
+    }
+    const el = this.makePieceEl(piece, "wrong");
+    el.style.left = (lx - this.hexW / 2) + "px";
+    el.style.top = (ly - this.metrics.hexH / 2) + "px";
+    this.boardInner.appendChild(el);
+    piece.el = el; piece.status = "placed_wrong";
+    piece.wrongX = lx - this.hexW / 2; piece.wrongY = ly - this.metrics.hexH / 2;
+    this.bindBoardPieceDrag(el, piece);
+    this.renderPoolPreserveScroll();
+    this.saveProgress();
+  },
+  returnToPoolPhone(piece) {
+    if (piece.el) { piece.el.remove(); piece.el = null; }
+    piece.status = "pooled";
+    piece.wrongX = 0; piece.wrongY = 0;
+    if (!this.poolOrder.includes(piece.id)) {
+      this.poolOrder.push(piece.id);
+    }
+  },
+  bindBoardPieceDrag(el, piece) {
+    // For dragging wrong-placed pieces on board (phone mode)
+    let dragging = false, ghostEl = null, pointerId = null;
+    let prevHighlight = null;
+    const clearHighlight = (fade = false) => {
+      if (prevHighlight) {
+        if (fade) {
+          prevHighlight.classList.add("fading");
+          const h = prevHighlight;
+          setTimeout(() => { h.classList.remove("slot-highlight", "fading"); }, 300);
+        } else {
+          prevHighlight.classList.remove("slot-highlight", "fading");
+        }
+        prevHighlight = null;
+      }
+    };
+    el.addEventListener("pointerdown", (e) => {
+      if (piece.status === "placed_correct") return;
+      if (this._isGesturing) return;
+      e.preventDefault(); e.stopPropagation();
+      pointerId = e.pointerId;
+      try { el.setPointerCapture(pointerId); } catch(_) {}
+      dragging = true;
+      const ghostW = this.hexW * this.boardScale;
+      const ghostH = this.metrics.hexH * this.boardScale;
+      const sr = this.boardScale;
+      ghostEl = document.createElement("div");
+      ghostEl.className = "piece dragging";
+      ghostEl.style.width = ghostW + "px";
+      ghostEl.style.height = ghostH + "px";
+      ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+      ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
+      ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
+      ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+      ghostEl.style.position = "fixed";
+      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+      ghostEl.style.zIndex = "1000";
+      ghostEl.style.pointerEvents = "none";
+      document.body.appendChild(ghostEl);
+      el.style.opacity = "0.15";
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      if (this._isGesturing) {
+        dragging = false;
+        try { el.releasePointerCapture(pointerId); } catch(_) {}
+        el.style.opacity = "1";
+        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+        clearHighlight(true);
+        return;
+      }
+      this._highlightThrottle++;
+      const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
+      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+      if (this._highlightThrottle % 3 !== 0) return;
+      const boardRect = this.boardInner.getBoundingClientRect();
+      const cx = e.clientX, cy = e.clientY;
+      const inside = cx >= boardRect.left && cx <= boardRect.right && cy >= boardRect.top && cy <= boardRect.bottom;
+      if (inside) {
+        const lx = (cx - boardRect.left) / this.boardScale;
+        const ly = (cy - boardRect.top) / this.boardScale;
+        let nearest = null, minD = Infinity;
+        for (const p of this.pieceList) {
+          const d = Math.hypot(lx - p.centerX, ly - p.centerY);
+          if (d < minD) { minD = d; nearest = p; }
+        }
+        const tol = this.hexW * 0.55;
+        const slotEl = nearest ? this.boardSvg.querySelector(`[data-slot-id="${nearest.id}"]`) : null;
+        if (prevHighlight && prevHighlight !== slotEl) clearHighlight(true);
+        if (slotEl && minD <= tol && !slotEl.classList.contains("slot-highlight")) {
+          slotEl.classList.remove("fading");
+          slotEl.classList.add("slot-highlight");
+          prevHighlight = slotEl;
+        }
+      } else {
+        clearHighlight(true);
+      }
+    });
+    const endBoardDrag = (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      dragging = false;
+      try { el.releasePointerCapture(pointerId); } catch(_) {}
+      el.style.opacity = "1";
+      clearHighlight(true);
+      const gr = ghostEl.getBoundingClientRect();
+      ghostEl.remove(); ghostEl = null;
+      this.handleDropPhone(piece, gr.left + gr.width / 2, gr.top + gr.height / 2, el);
+    };
+    el.addEventListener("pointerup", endBoardDrag);
+    el.addEventListener("pointercancel", endBoardDrag);
+  },
+  layoutBoard() {
+    const aw = this.boardArea.clientWidth, ah = this.boardArea.clientHeight;
+    if (!aw || !ah) return;
+    if (this.scatterSlots.length === 0) this.computeScatterLayout();
+    // Recompute layout to match current screen size
+    this.computeScatterLayout();
+    const sx = aw / this.contentW, sy = ah / this.contentH;
+    const s = Math.min(sx, sy) * 0.95;
+    this.boardScale = s;
+    this.boardOffsetX = (aw - this.contentW * s) / 2 + this.marginX * s;
+    this.boardOffsetY = (ah - this.contentH * s) / 2 + this.marginY * s;
+    this.applyBoardTransform();
+  },
+  applyBoardTransform() {
+    this.board.style.transform = `translate(${this.boardOffsetX}px, ${this.boardOffsetY}px) scale(${this.boardScale})`;
+    // Phone mode: throttle pool re-render during gestures
+    if (this.layoutMode === "phone" && this.poolBody && this.poolBody.children.length > 0) {
+      if (this._poolSyncTimer) clearTimeout(this._poolSyncTimer);
+      this._poolSyncTimer = setTimeout(() => { this.renderPoolPreserveScroll(); this._poolSyncTimer = null; }, 150);
+    }
+  },
+  onEnterGame() {
+    if (this.layoutMode === "phone") this.layoutBoardPhone();
+    else this.layoutBoard();
+    ProgressManager.updateSubTitle();
+  },
+  scatterPieces() {
+    // 把所有未放置的碎片散落到槽位中
+    if (this.scatterSlots.length === 0) this.computeScatterLayout();
+    this.availableSlots = this.scatterSlots.map((s, i) => i);
+    this.slotMap = {};
+    const scattered = shuffle(this.pieceList.filter(p => p.status === "scattered" || p.status === "pooled"));
+    // Mark all as scattered for tablet mode
+    scattered.forEach(p => { p.status = "scattered"; });
+    for (const p of scattered) {
+      if (this.availableSlots.length === 0) break;
+      const slotIdx = this.availableSlots.pop();
+      const slot = this.scatterSlots[slotIdx];
+      this.slotMap[slotIdx] = p.id;
+      p.slotIndex = slotIdx;
+      p.status = "scattered";
+      if (p.el) p.el.remove();
+      const el = this.makePieceEl(p, "scattered");
+      el.style.left = slot.x + "px";
+      el.style.top = slot.y + "px";
+      this.boardInner.appendChild(el);
+      p.el = el;
+      this.bindDrag(el, p);
+    }
+  },
+  flyToSlot(piece) {
+    // 带飞回动画的returnToSlot
+    if (this.availableSlots.length === 0) {
+      const scatterPiece = this.pieceList.find(p => p.status === "scattered" && p !== piece);
+      if (scatterPiece && scatterPiece.slotIndex >= 0) {
+        this.availableSlots.push(scatterPiece.slotIndex);
+        this.slotMap[scatterPiece.slotIndex] = null;
+        scatterPiece.slotIndex = -1;
+      }
+    }
+    if (this.availableSlots.length === 0) return false;
+    const slotIdx = this.availableSlots.pop();
+    const slot = this.scatterSlots[slotIdx];
+    this.slotMap[slotIdx] = piece.id;
+    piece.slotIndex = slotIdx;
+    piece.status = "scattered";
+    piece.wrongX = 0; piece.wrongY = 0;
+    if (piece.el) {
+      piece.el.className = "piece scattered fly-back";
+      piece.el.style.left = slot.x + "px";
+      piece.el.style.top = slot.y + "px";
+      const bindEl = piece.el;
+      setTimeout(() => {
+        if (piece.el === bindEl) {
+          piece.el.classList.remove("fly-back");
+          this.bindDrag(piece.el, piece);
+        }
+      }, 450);
+    } else {
+      const el = this.makePieceEl(piece, "scattered fly-back");
+      el.style.left = slot.x + "px";
+      el.style.top = slot.y + "px";
+      this.boardInner.appendChild(el);
+      piece.el = el;
+      setTimeout(() => {
+        if (piece.el === el) {
+          piece.el.classList.remove("fly-back");
+          this.bindDrag(piece.el, piece);
+        }
+      }, 450);
+    }
+    return true;
+  },
+  returnToSlot(piece) {
+    // 找一个可用槽位放回
+    if (this.availableSlots.length === 0) {
+      const scatterPiece = this.pieceList.find(p => p.status === "scattered" && p !== piece);
+      if (scatterPiece && scatterPiece.slotIndex >= 0) {
+        this.availableSlots.push(scatterPiece.slotIndex);
+        this.slotMap[scatterPiece.slotIndex] = null;
+        scatterPiece.slotIndex = -1;
+      }
+    }
+    if (this.availableSlots.length === 0) return false;
+    const slotIdx = this.availableSlots.pop();
+    const slot = this.scatterSlots[slotIdx];
+    this.slotMap[slotIdx] = piece.id;
+    piece.slotIndex = slotIdx;
+    piece.status = "scattered";
+    piece.wrongX = 0; piece.wrongY = 0;
+    if (piece.el) {
+      piece.el.className = "piece scattered fly-back";
+      piece.el.style.left = slot.x + "px";
+      piece.el.style.top = slot.y + "px";
+      const bindEl = piece.el;
+      setTimeout(() => {
+        if (piece.el === bindEl) {
+          piece.el.classList.remove("fly-back");
+          this.bindDrag(piece.el, piece);
+        }
+      }, 450);
+    } else {
+      const el = this.makePieceEl(piece, "scattered fly-back");
+      el.style.left = slot.x + "px";
+      el.style.top = slot.y + "px";
+      this.boardInner.appendChild(el);
+      piece.el = el;
+      setTimeout(() => {
+        if (piece.el === el) {
+          piece.el.classList.remove("fly-back");
+          this.bindDrag(piece.el, piece);
+        }
+      }, 450);
+    }
+    return true;
+  },
+  freeSlot(piece) {
+    if (piece.slotIndex >= 0) {
+      this.availableSlots.push(piece.slotIndex);
+      this.slotMap[piece.slotIndex] = null;
+      piece.slotIndex = -1;
+    }
+  },
+  refreshLevel() {
+    // 重置：游离的图块放回，已正确放置的保留
+    if (this.layoutMode === "phone") {
+      this.pieceList.forEach(p => {
+        if (p.status === "placed_wrong") {
+          this.returnToPoolPhone(p);
+        }
+      });
+      this.renderPoolPreserveScroll();
+    } else {
+      this.pieceList.forEach(p => {
+        if (p.status === "placed_wrong") {
+          this.freeSlot(p);
+          this.flyToSlot(p);
+        }
+      });
+    }
+    this.saveProgress();
+    toast("已重置碎片");
+  },
+  bindDrag(el, piece) {
+    let dragging = false, startX = 0, startY = 0, originRect = null, ghostEl = null, pointerId = null;
+    let prevHighlight = null;
+    const clearHighlight = (fade = false) => {
+      if (prevHighlight) {
+        if (fade) {
+          prevHighlight.classList.add("fading");
+          const h = prevHighlight;
+          setTimeout(() => { h.classList.remove("slot-highlight", "fading"); }, 400);
+        } else {
+          prevHighlight.classList.remove("slot-highlight", "fading");
+        }
+        prevHighlight = null;
+      }
+    };
+    el.addEventListener("pointerdown", (e) => {
+      if (piece.status === "placed_correct") return;
+      if (this._isGesturing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pointerId = e.pointerId;
+      try { el.setPointerCapture(pointerId); } catch(_) {}
+      dragging = true;
+      startX = e.clientX; startY = e.clientY;
+      originRect = el.getBoundingClientRect();
+      // Ghost size matches board scale
+      const ghostW = this.hexW * this.boardScale;
+      const ghostH = this.metrics.hexH * this.boardScale;
+      const scaleRatio = this.boardScale;
+      ghostEl = document.createElement("div");
+      ghostEl.className = "piece dragging";
+      ghostEl.style.width = ghostW + "px";
+      ghostEl.style.height = ghostH + "px";
+      ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+      ghostEl.style.backgroundSize = `${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px`;
+      ghostEl.style.backgroundPosition = `-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px`;
+      ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+      ghostEl.style.position = "fixed";
+      // Center ghost on finger
+      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+      ghostEl.style.zIndex = "1000";
+      ghostEl.style.pointerEvents = "none";
+      document.body.appendChild(ghostEl);
+      el.style.opacity = "0.15";
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      if (this._isGesturing) {
+        dragging = false;
+        try { el.releasePointerCapture(pointerId); } catch(_) {}
+        el.style.opacity = "1";
+        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+        clearHighlight(true);
+        return;
+      }
+      const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
+      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+      // Throttle highlight check to every 3rd move event
+      this._highlightThrottle++;
+      if (this._highlightThrottle % 3 !== 0) return;
+      // Target hint: highlight nearest slot (any slot, not just correct)
+      const boardRect = this.boardInner.getBoundingClientRect();
+      const cx = e.clientX, cy = e.clientY;
+      const inside = cx >= boardRect.left && cx <= boardRect.right && cy >= boardRect.top && cy <= boardRect.bottom;
+      if (inside) {
+        const lx = (cx - boardRect.left) / this.boardScale;
+        const ly = (cy - boardRect.top) / this.boardScale;
+        let nearest = null, minD = Infinity;
+        for (const p of this.pieceList) {
+          const d = Math.hypot(lx - p.centerX, ly - p.centerY);
+          if (d < minD) { minD = d; nearest = p; }
+        }
+        const tol = this.hexW * 0.55;
+        const slotEl = nearest ? this.boardSvg.querySelector(`[data-slot-id="${nearest.id}"]`) : null;
+        if (prevHighlight && prevHighlight !== slotEl) {
+          clearHighlight(true);
+        }
+        if (slotEl && minD <= tol && !slotEl.classList.contains("slot-highlight")) {
+          slotEl.classList.remove("fading");
+          slotEl.classList.add("slot-highlight");
+          prevHighlight = slotEl;
+        }
+      } else {
+        clearHighlight(true);
+      }
+    });
+    const endDrag = (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      dragging = false;
+      try { el.releasePointerCapture(pointerId); } catch(_) {}
+      el.style.opacity = "1";
+      clearHighlight(true);
+      const gr = ghostEl.getBoundingClientRect();
+      ghostEl.remove(); ghostEl = null;
+      this.handleDrop(piece, gr.left + gr.width / 2, gr.top + gr.height / 2, el);
+    };
+    el.addEventListener("pointerup", endDrag);
+    el.addEventListener("pointercancel", endDrag);
+  },
+  handleDrop(piece, clientX, clientY, originEl) {
+    this.moves++;
+    const boardRect = this.boardInner.getBoundingClientRect();
+    // 检查是否在拼图区域内
+    const insidePuzzle = clientX >= boardRect.left && clientX <= boardRect.right && clientY >= boardRect.top && clientY <= boardRect.bottom;
+    if (!insidePuzzle) {
+      // 放在拼图外，回到槽位（带动画）
+      this.freeSlot(piece);
+      if (originEl && originEl !== piece.el) { originEl.remove(); }
+      // Keep piece.el if it exists, animate it to slot
+      this.flyToSlot(piece);
+      this.saveProgress();
+      return;
+    }
+    const lx = (clientX - boardRect.left) / this.boardScale;
+    const ly = (clientY - boardRect.top) / this.boardScale;
+    let nearest = null, minD = Infinity;
+    for (const p of this.pieceList) {
+      const d = Math.hypot(lx - p.centerX, ly - p.centerY);
+      if (d < minD) { minD = d; nearest = p; }
+    }
+    const tol = this.hexW * 0.55;
+    if (nearest && nearest.id === piece.id && minD <= tol) {
+      this.lockPiece(piece, originEl);
+    } else {
+      this.placeWrong(piece, lx, ly, originEl);
+    }
+  },
+  lockPiece(piece, originEl) {
+    this.freeSlot(piece);
+    if (originEl && originEl.parentNode) originEl.remove();
+    if (piece.el && piece.el !== originEl) piece.el.remove();
+    const el = this.makePieceEl(piece, "locked lock-in");
+    el.style.left = piece.correctX + "px";
+    el.style.top = piece.correctY + "px";
+    this.boardInner.appendChild(el);
+    piece.el = el; piece.status = "placed_correct";
+    this.placedCount++;
+    // PixiJS: 粒子爆发 + 光环波纹
+    const boardRect = this.boardInner.getBoundingClientRect();
+    const fx = piece.correctX * this.boardScale + boardRect.left + (this.hexW * this.boardScale) / 2;
+    const fy = piece.correctY * this.boardScale + boardRect.top + (this.metrics.hexH * this.boardScale) / 2;
+    FX.burst(fx, fy, 0x0fdc78, 18);
+    FX.ringWave(fx, fy, 0x0fdc78);
+    const slot = this.boardSvg.querySelector(`[data-slot-id="${piece.id}"]`);
+    if (slot) slot.setAttribute("stroke", "rgba(127,127,127,0.08)");
+    // 当位置A被正确填充后，把漂浮在A附近的错误图块送回槽位（带飞回动画）
+    const threshold = this.hexW * 0.8;
+    for (const p of this.pieceList) {
+      if (p.status !== "placed_wrong") continue;
+      const wrongCenterX = p.wrongX + this.hexW / 2;
+      const wrongCenterY = p.wrongY + this.metrics.hexH / 2;
+      const dist = Math.hypot(wrongCenterX - piece.centerX, wrongCenterY - piece.centerY);
+      if (dist < threshold) {
+        this.flyToSlot(p);
+      }
+    }
+    this.updateProgress();
+    this.saveProgress();
+    this.checkWin();
+  },
+  placeWrong(piece, lx, ly, originEl) {
+    this.freeSlot(piece);
+    if (originEl && originEl.parentNode) originEl.remove();
+    if (piece.el && piece.el !== originEl) piece.el.remove();
+    const dropCenterX = lx, dropCenterY = ly;
+    const pushThreshold = this.hexW * 0.5;
+    for (const p of this.pieceList) {
+      if (p === piece) continue;
+      if (p.status === "placed_wrong") {
+        const pcx = p.wrongX + this.hexW / 2;
+        const pcy = p.wrongY + this.metrics.hexH / 2;
+        const dist = Math.hypot(pcx - dropCenterX, pcy - dropCenterY);
+        if (dist < pushThreshold) {
+          this.flyToSlot(p);
+        }
+      } else if (p.status === "placed_correct") {
+        const dist = Math.hypot(p.centerX - dropCenterX, p.centerY - dropCenterY);
+        if (dist < pushThreshold) {
+          this.flyToSlot(piece);
+          this.saveProgress();
+          return;
+        }
+      }
+    }
+    const el = this.makePieceEl(piece, "wrong");
+    el.style.left = (lx - this.hexW / 2) + "px";
+    el.style.top = (ly - this.metrics.hexH / 2) + "px";
+    this.boardInner.appendChild(el);
+    piece.el = el; piece.status = "placed_wrong";
+    piece.wrongX = lx - this.hexW / 2; piece.wrongY = ly - this.metrics.hexH / 2;
+    this.bindDrag(el, piece);
+    this.saveProgress();
+  },
+  makePieceEl(piece, cls) {
+    const el = document.createElement("div");
+    el.className = "piece " + cls;
+    el.style.width = this.hexW + "px";
+    el.style.height = this.metrics.hexH + "px";
+    el.style.backgroundImage = `url(${this.imgDataURL})`;
+    el.style.backgroundSize = `${this.totalW}px ${this.totalH}px`;
+    el.style.backgroundPosition = `-${piece.correctX}px -${piece.correctY}px`;
+    return el;
+  },
+  checkWin() { if (this.placedCount === this.pieceList.length) this.onWin(); },
+  onWin() {
+    const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
+    // PixiJS: 通关全屏烟花
+    FX.fireworks();
+    $("statTime").textContent = fmtTime(elapsed);
+    $("statMoves").textContent = this.moves;
+    const fullSrc = (this.imgSrcLabel === "upload" || this.imgSrcLabel === "generated") ? this.imgDataURL : this.level.image;
+    if (fullSrc && fullSrc.startsWith("images/")) {
+      const img = new Image();
+      img.onload = () => { $("revealImg").src = img.src; };
+      img.onerror = () => { $("revealImg").src = this.imgDataURL; };
+      img.src = fullSrc;
+    } else {
+      $("revealImg").src = this.imgDataURL;
+    }
+    $("revealTitle").textContent = this.level.name;
+    $("revealSubText").textContent = `${DIFFICULTIES[this.currentMode].label} · ${this.level.name} · 用时 ${fmtTime(elapsed)} · ${this.moves} 步`;
+    const wasFirstClear = getClearedCount(this.level.id) === 0;
+    this.saveToGallery();
+    localStorage.removeItem(`puzzle_progress_v4_${this.level.id}_${this.currentMode}`);
+    ProgressManager.updateSubTitle();
+    if (wasFirstClear) {
+      const next = findLevelById(this.level.id + 1);
+      $("winSubText").textContent = next ? `${DIFFICULTIES[this.currentMode].label}通关 · 已解锁下一关` : `${DIFFICULTIES[this.currentMode].label}通关 · 全部关卡已解锁`;
+    } else {
+      $("winSubText").textContent = `${DIFFICULTIES[this.currentMode].label} · 通关`;
+    }
+    const nextLv = findLevelById(this.level.id + 1);
+    $("nextLevelBtn").style.display = (nextLv && isUnlocked(nextLv.id)) ? "" : "none";
+    setTimeout(() => {
+      $("reveal").classList.add("show");
+      setTimeout(() => $("winModal").classList.add("show"), 400);
+    }, 500);
+  },
+  nextLevel() {
+    $("winModal").classList.remove("show");
+    $("reveal").classList.remove("show");
+    const nextLv = findLevelById(this.level.id + 1);
+    if (nextLv) this.selectLevel(nextLv.id);
+    else Router.go("/levels");
+  },
+  updateProgress() {
+    const t = this.pieceList.length;
+    $("progressFill").style.width = (t ? this.placedCount / t * 100 : 0) + "%";
+    $("progressText").textContent = `${this.placedCount} / ${t}`;
+  },
+  startTimer() { clearInterval(this._timer); this._timer = setInterval(() => {}, 1000); },
+  saveProgress() {
+    if (this.placedCount === this.pieceList.length) return;
+    const snap = {
+      levelId: this.level.id, mode: this.currentMode,
+      cols: this.level.cols, rows: this.level.rows,
+      imageW: this.imgCanvas ? this.imgCanvas.width : 0, imageH: this.imgCanvas ? this.imgCanvas.height : 0,
+      placedCorrect: [], placedWrong: [],
+      moves: this.moves,
+      startTime: this.startTime, updatedAt: Date.now(),
+    };
+    this.pieceList.forEach(p => {
+      if (p.status === "placed_correct") snap.placedCorrect.push(p.id);
+      else if (p.status === "placed_wrong") snap.placedWrong.push({ id: p.id, x: p.wrongX, y: p.wrongY });
+    });
+    snap.layoutMode = this.layoutMode;
+    try {
+      localStorage.setItem(`puzzle_progress_v4_${this.level.id}_${this.currentMode}`, JSON.stringify(snap));
+    } catch(e) {}
+  },
+  saveToGallery() {
+    try {
+      const all = JSON.parse(localStorage.getItem(CLEARS_KEY) || "{}");
+      const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
+      if (!all[this.level.id]) all[this.level.id] = {};
+      all[this.level.id][this.currentMode] = {
+        elapsed, moves: this.moves, completedAt: Date.now(),
+      };
+      localStorage.setItem(CLEARS_KEY, JSON.stringify(all));
+      unlockNext(this.level.id);
+    } catch(e) {}
+  },
+  loadProgress(manual = false) {
+    let snap = null;
+    try { snap = JSON.parse(localStorage.getItem(`puzzle_progress_v4_${this.level.id}_${this.currentMode}`) || "null"); } catch(e) {}
+    if (!snap) {
+      if (manual) toast("当前关没有存档");
+      return false;
+    }
+    if (snap.cols && snap.rows && (snap.cols !== this.level.cols || snap.rows !== this.level.rows)) {
+      console.warn(`[loadProgress] 存档网格 ${snap.cols}x${snap.rows} 与当前 ${this.level.cols}x${this.level.rows} 不匹配，丢弃旧存档`);
+      localStorage.removeItem(`puzzle_progress_v4_${this.level.id}_${this.currentMode}`);
+      if (manual) toast("配置已更新，旧存档已清除");
+      return false;
+    }
+    this.pieceList.forEach(p => {
+      if (p.el) { p.el.remove(); p.el = null; }
+      p.status = "scattered"; p.wrongX = 0; p.wrongY = 0; p.slotIndex = -1;
+    });
+    this.placedCount = 0;
+    this.moves = snap.moves || 0;
+    this.startTime = snap.startTime || Date.now();
+    for (const id of snap.placedCorrect) {
+      const p = this.pieces[id];
+      if (!p) continue;
+      const el = this.makePieceEl(p, "locked");
+      el.style.left = p.correctX + "px";
+      el.style.top = p.correctY + "px";
+      this.boardInner.appendChild(el);
+      p.el = el; p.status = "placed_correct";
+      this.placedCount++;
+      const slot = this.boardSvg.querySelector(`[data-slot-id="${p.id}"]`);
+      if (slot) slot.setAttribute("stroke", "rgba(127,127,127,0.08)");
+    }
+    for (const w of snap.placedWrong) {
+      const p = this.pieces[w.id];
+      if (!p) continue;
+      const el = this.makePieceEl(p, "wrong");
+      el.style.left = w.x + "px";
+      el.style.top = w.y + "px";
+      this.boardInner.appendChild(el);
+      p.el = el; p.status = "placed_wrong";
+      p.wrongX = w.x; p.wrongY = w.y;
+      this.bindDrag(el, p);
+    }
+    // 散落剩余碎片
+    if (this.layoutMode === "phone") {
+      // Reset pooled pieces
+      this.pieceList.forEach(p => {
+        if (p.status === "scattered" || p.status === "pooled") {
+          p.status = "pooled";
+          if (p.el) { p.el.remove(); p.el = null; }
+        }
+      });
+      this.poolOrder = shuffle(this.pieceList.filter(p => p.status === "pooled").map(p => p.id));
+      this.renderPoolInternal();
+    } else {
+      this.scatterPieces();
+    }
+    this.updateProgress();
+    if (manual) toast("存档已加载");
+    return true;
+  },
+  bindBoardGestures() {
+    // 双指缩放/平移画布，单指拖拽图块（图块有自己的pointer事件）
+    let touchState = null;
+    this.boardArea.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        this._isGesturing = true;
+        const t0 = e.touches[0], t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        touchState = {
+          dist,
+          scale: this.boardScale,
+          midX: (t0.clientX + t1.clientX) / 2,
+          midY: (t0.clientY + t1.clientY) / 2,
+          offX: this.boardOffsetX,
+          offY: this.boardOffsetY,
+          panStartMid: { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 },
+          panOff: { x: this.boardOffsetX, y: this.boardOffsetY },
+        };
+      }
+    }, { passive: true });
+    this.boardArea.addEventListener("touchmove", (e) => {
+      if (!touchState || e.touches.length !== 2) return;
+      e.preventDefault();
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const newScale = clamp(touchState.scale * (dist / touchState.dist), 0.2, 5);
+      const newMidX = (t0.clientX + t1.clientX) / 2;
+      const newMidY = (t0.clientY + t1.clientY) / 2;
+      const dx = newMidX - touchState.midX;
+      const dy = newMidY - touchState.midY;
+      const rect = this.boardArea.getBoundingClientRect();
+      const cx = touchState.midX - rect.left;
+      const cy = touchState.midY - rect.top;
+      const contentX = (cx - touchState.offX) / touchState.scale;
+      const contentY = (cy - touchState.offY) / touchState.scale;
+      this.boardScale = newScale;
+      this.boardOffsetX = cx - contentX * newScale + dx;
+      this.boardOffsetY = cy - contentY * newScale + dy;
+      this.applyBoardTransform();
+    }, { passive: false });
+    const touchEnd = (e) => {
+      if (e.touches.length < 2) {
+        touchState = null;
+        // 延迟清除gesture标记，确保pointer事件已经取消
+        setTimeout(() => { this._isGesturing = false; }, 100);
+        // Phone mode: sync pool immediately after gesture ends
+        if (this.layoutMode === "phone" && this.poolBody) {
+          if (this._poolSyncTimer) { clearTimeout(this._poolSyncTimer); this._poolSyncTimer = null; }
+          this.renderPoolPreserveScroll();
+        }
+      }
+    };
+    this.boardArea.addEventListener("touchend", touchEnd);
+    this.boardArea.addEventListener("touchcancel", touchEnd);
+    // 鼠标滚轮缩放（桌面端）
+    this.boardArea.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      const newScale = clamp(this.boardScale * delta, 0.2, 5);
+      const rect = this.boardArea.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const contentX = (cx - this.boardOffsetX) / this.boardScale;
+      const contentY = (cy - this.boardOffsetY) / this.boardScale;
+      this.boardScale = newScale;
+      this.boardOffsetX = cx - contentX * newScale;
+      this.boardOffsetY = cy - contentY * newScale;
+      this.applyBoardTransform();
+    }, { passive: false });
+  },
+};
+const Router = {
+  init() {
+    window.addEventListener("hashchange", () => this.dispatch());
+    this.dispatch();
+  },
+  dispatch() {
+    let hash = location.hash.slice(1) || "/levels";
+    if (!["/levels", "/mode", "/game", "/gallery", "/progress"].includes(hash)) hash = "/levels";
+    const view = hash.slice(1); // levels | mode | game | gallery | progress
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    const viewEl = $("view" + view.charAt(0).toUpperCase() + view.slice(1));
+    if (viewEl) viewEl.classList.add("active");
+    document.querySelectorAll(".tabs a").forEach(a => {
+      const href = a.getAttribute("href").slice(1);
+      a.classList.toggle("active", href === hash || (href === "/levels" && hash === "/game") || (href === "/levels" && hash === "/mode"));
+    });
+    document.body.className = "view-" + view;
+    if (view === "game") Game.onEnterGame();
+    else if (view === "levels") LevelsPage.render();
+    else if (view === "mode") ModePage.render();
+    else if (view === "gallery") Gallery.render();
+    else if (view === "progress") ProgressManager.render();
+  },
+  go(path) { location.hash = path; },
+};
+const SecretDialog = {
+  targetLevel: null,
+  open(levelId) {
+    this.targetLevel = levelId;
+    const modal = $("secretModal");
+    const input = $("secretInput");
+    $("secretSubText").textContent = `解锁关卡 ${levelId}`;
+    input.value = "";
+    modal.classList.add("show");
+    setTimeout(() => input.focus(), 50);
+  },
+  close() {
+    $("secretModal").classList.remove("show");
+    this.targetLevel = null;
+  },
+  confirm() {
+    const v = ($("secretInput").value || "").trim();
+    const lv = this.targetLevel;
+    if (v === "老公我爱你生生世世") {
+      unlockAllLevels();
+      this.close();
+      LevelsPage.render();
+      toast("已解锁全部关卡");
+    } else if (v === "老公我爱你") {
+      if (lv != null) {
+        unlockLevel(lv);
+        this.close();
+        LevelsPage.render();
+        toast(`已解锁关卡 ${lv}`);
+      } else {
+        toast("未指定关卡");
+      }
+    } else {
+      toast("口令错误");
+    }
+  },
+  init() {
+    $("secretConfirmBtn").addEventListener("click", () => this.confirm());
+    $("secretCancelBtn").addEventListener("click", () => this.close());
+    $("secretInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") this.confirm();
+      else if (e.key === "Escape") this.close();
+    });
+    $("secretModal").addEventListener("click", (e) => {
+      if (e.target === $("secretModal")) this.close();
+    });
+  },
+};
+SecretDialog.init();
+const LevelsPage = {
+  currentPage: parseInt(localStorage.getItem('puzzle_levels_page') || '0'),
+  perPage: 10,
+  totalPages() { return Math.max(1, Math.ceil(LEVELS.length / this.perPage)); },
+  renderPager() {
+    const pager = $("levelsPager");
+    pager.innerHTML = "";
+    const tp = this.totalPages();
+    const cp = this.currentPage;
+    const mk = (label, page, opts) => {
+      const b = document.createElement("button");
+      b.className = "pager-btn" + (opts && opts.active ? " active" : "");
+      b.textContent = label;
+      b.disabled = opts && opts.disabled;
+      if (!opts || !opts.disabled) b.addEventListener("click", () => { this.currentPage = page; localStorage.setItem('puzzle_levels_page', String(page)); this.render(); });
+      pager.appendChild(b);
+    };
+    mk("‹", cp - 1, { disabled: cp === 0 });
+    if (tp <= 7) {
+      for (let i = 0; i < tp; i++) mk(i + 1, i, { active: i === cp });
+    } else {
+      mk(1, 0, { active: cp === 0 });
+      if (cp > 2) { const e = document.createElement("span"); e.className = "pager-ellipsis"; e.textContent = "…"; pager.appendChild(e); }
+      for (let i = Math.max(1, cp - 1); i <= Math.min(tp - 2, cp + 1); i++) mk(i + 1, i, { active: i === cp });
+      if (cp < tp - 3) { const e = document.createElement("span"); e.className = "pager-ellipsis"; e.textContent = "…"; pager.appendChild(e); }
+      mk(tp, tp - 1, { active: cp === tp - 1 });
+    }
+    mk("›", cp + 1, { disabled: cp === tp - 1 });
+  },
+  render() {
+    if (this.currentPage >= this.totalPages()) this.currentPage = 0;
+    const banner = $("welcomeBanner");
+    if (banner && !banner._timerSet) {
+      banner._timerSet = true;
+      setTimeout(() => banner.classList.add("hide"), 10000);
+    }
+    const cleared = LEVELS.filter(lv => getClearedCount(lv.id) > 0).length;
+    $("levelsClearedCount").textContent = cleared;
+    $("levelsTotalCount").textContent = LEVELS.length;
+    this.renderPager();
+    const grid = $("levelsGrid");
+    grid.innerHTML = "";
+    const start = this.currentPage * this.perPage;
+    const end = Math.min(start + this.perPage, LEVELS.length);
+    for (let idx = start; idx < end; idx++) {
+      const lv = LEVELS[idx];
+      const unlocked = isUnlocked(lv.id);
+      const clearedN = getClearedCount(lv.id);
+      const card = document.createElement("div");
+      card.className = "level-card" + (unlocked ? "" : " locked");
+      const thumb = document.createElement("div");
+      thumb.className = "level-thumb";
+      if (unlocked) {
+        const img = document.createElement("img");
+        img.src = lv.image;
+        img.alt = lv.name;
+        thumb.appendChild(img);
+      } else {
+        const lock = document.createElement("div");
+        lock.className = "lock-icon";
+        lock.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C9.79 2 8 3.79 8 6v2H6v14h12V8h-2V6c0-2.21-1.79-4-4-4zm-2 6V6c0-1.1.9-2 2-2s2 .9 2 2v2h-4z"/></svg>';
+        thumb.appendChild(lock);
+      }
+      const num = document.createElement("div");
+      num.className = "level-badge-num";
+      num.textContent = lv.id;
+      thumb.appendChild(num);
+      card.appendChild(thumb);
+      const info = document.createElement("div");
+      info.className = "info";
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = lv.name;
+      info.appendChild(name);
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const dots = document.createElement("div");
+      dots.className = "level-clear-dots";
+      for (const m of MODES) {
+        const dot = document.createElement("div");
+        dot.className = "dot" + (isModeCleared(lv.id, m) ? " cleared" : "");
+        dot.title = DIFFICULTIES[m].label;
+        dots.appendChild(dot);
+      }
+      meta.appendChild(dots);
+      const countText = document.createElement("span");
+      countText.textContent = clearedN > 0 ? `${clearedN}/${MODES.length} 模式` : "未通关";
+      meta.appendChild(countText);
+      info.appendChild(meta);
+      card.appendChild(info);
+      if (unlocked) {
+        card.addEventListener("click", () => Game.selectLevel(lv.id));
+      } else {
+        let clickCount = 0, clickTimer = null;
+        card.addEventListener("click", () => {
+          clickCount++;
+          if (clickTimer) clearTimeout(clickTimer);
+          clickTimer = setTimeout(() => { clickCount = 0; }, 600);
+          if (clickCount >= 3) {
+            clickCount = 0;
+            SecretDialog.open(lv.id);
+          } else {
+            toast("尚未解锁，请先通关前一关");
+          }
+        });
+      }
+      grid.appendChild(card);
+    }
+  },
+};
+const ModePage = {
+  selectedLayout: "phone",
+  init() {
+    $("lmPhone").addEventListener("click", () => this.setLayout("phone"));
+    $("lmTablet").addEventListener("click", () => this.setLayout("tablet"));
+    // Restore from localStorage
+    try {
+      const saved = localStorage.getItem("puzzle_layout_mode");
+      if (saved === "tablet" || saved === "phone") this.selectedLayout = saved;
+    } catch(e) {}
+  },
+  setLayout(mode) {
+    this.selectedLayout = mode;
+    try { localStorage.setItem("puzzle_layout_mode", mode); } catch(e) {}
+    this.updateLayoutUI();
+  },
+  updateLayoutUI() {
+    $("lmPhone").classList.toggle("active", this.selectedLayout === "phone");
+    $("lmTablet").classList.toggle("active", this.selectedLayout === "tablet");
+  },
+  render() {
+    const lv = findLevelById(Game.pendingLevelId || Game.currentLevelId);
+    if (!lv) { Router.go("/levels"); return; }
+    $("modeLevelName").textContent = `${lv.name} · 选择模式`;
+    const clearedN = getClearedCount(lv.id);
+    $("modeSubText").textContent = clearedN > 0 ? `已通关 ${clearedN}/${MODES.length} 模式` : "选择一个模式开始挑战";
+    this.updateLayoutUI();
+    const grid = $("modeGrid");
+    grid.innerHTML = "";
+    for (const m of MODES) {
+      const cfg = DIFFICULTIES[m];
+      const cleared = isModeCleared(lv.id, m);
+      const card = document.createElement("div");
+      card.className = "mode-card" + (cleared ? " cleared" : "");
+      const info = document.createElement("div");
+      info.className = "mode-card-info";
+      const nameEl = document.createElement("div");
+      nameEl.className = "mode-card-name";
+      const badge = document.createElement("span");
+      badge.className = "diff-badge " + m;
+      badge.textContent = cfg.label;
+      nameEl.appendChild(badge);
+      const targetEl = document.createElement("span");
+      targetEl.textContent = `约 ${cfg.targetPieces} 块`;
+      nameEl.appendChild(targetEl);
+      info.appendChild(nameEl);
+      const desc = document.createElement("p");
+      desc.className = "mode-card-desc";
+      desc.textContent = cfg.preview ? "带淡原图参考，适合入门" : "无原图参考，硬核挑战";
+      info.appendChild(desc);
+      card.appendChild(info);
+      if (cleared) {
+        const rec = getClearedModes(lv.id)[m];
+        const stats = document.createElement("div");
+        stats.className = "mode-card-stats";
+        stats.textContent = `${fmtTime(rec.elapsed)} · ${rec.moves}步`;
+        card.appendChild(stats);
+        const check = document.createElement("div");
+        check.className = "mode-card-check";
+        check.textContent = "✓";
+        card.appendChild(check);
+      }
+      card.addEventListener("click", () => Game.startGame(lv.id, m));
+      grid.appendChild(card);
+    }
+  },
+};
+const Gallery = {
+  currentPage: parseInt(localStorage.getItem('puzzle_gallery_page') || '0'),
+  perPage: 10,
+  totalPages() { return Math.max(1, Math.ceil(LEVELS.length / this.perPage)); },
+  renderPager() {
+    const pager = $("galleryPager");
+    pager.innerHTML = "";
+    const tp = this.totalPages();
+    const cp = this.currentPage;
+    const mk = (label, page, opts) => {
+      const b = document.createElement("button");
+      b.className = "pager-btn" + (opts && opts.active ? " active" : "");
+      b.textContent = label;
+      b.disabled = opts && opts.disabled;
+      if (!opts || !opts.disabled) b.addEventListener("click", () => { this.currentPage = page; localStorage.setItem('puzzle_gallery_page', String(page)); this.render(); });
+      pager.appendChild(b);
+    };
+    mk("‹", cp - 1, { disabled: cp === 0 });
+    if (tp <= 7) {
+      for (let i = 0; i < tp; i++) mk(i + 1, i, { active: i === cp });
+    } else {
+      mk(1, 0, { active: cp === 0 });
+      if (cp > 2) { const e = document.createElement("span"); e.className = "pager-ellipsis"; e.textContent = "…"; pager.appendChild(e); }
+      for (let i = Math.max(1, cp - 1); i <= Math.min(tp - 2, cp + 1); i++) mk(i + 1, i, { active: i === cp });
+      if (cp < tp - 3) { const e = document.createElement("span"); e.className = "pager-ellipsis"; e.textContent = "…"; pager.appendChild(e); }
+      mk(tp, tp - 1, { active: cp === tp - 1 });
+    }
+    mk("›", cp + 1, { disabled: cp === tp - 1 });
+  },
+  render() {
+    if (this.currentPage >= this.totalPages()) this.currentPage = 0;
+    const unlockedCount = LEVELS.filter(lv => isUnlocked(lv.id)).length;
+    $("galleryCount").textContent = unlockedCount;
+    $("galleryTotalCount").textContent = LEVELS.length;
+    this.renderPager();
+    const grid = $("galleryGrid");
+    grid.innerHTML = "";
+    const start = this.currentPage * this.perPage;
+    const end = Math.min(start + this.perPage, LEVELS.length);
+    for (let idx = start; idx < end; idx++) {
+      const lv = LEVELS[idx];
+      const unlocked = isUnlocked(lv.id);
+      const clearedModes = getClearedModes(lv.id);
+      const clearedN = Object.keys(clearedModes).length;
+      const card = document.createElement("div");
+      card.className = "gallery-card";
+      const thumb = document.createElement("div");
+      thumb.className = "gallery-thumb";
+      if (unlocked) {
+        const img = document.createElement("img");
+        img.src = lv.image;
+        img.alt = lv.name;
+        thumb.appendChild(img);
+        card.addEventListener("click", () => this.showFull(lv, clearedModes));
+      } else {
+        const lock = document.createElement("div");
+        lock.className = "lock-icon";
+        lock.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C9.79 2 8 3.79 8 6v2H6v14h12V8h-2V6c0-2.21-1.79-4-4-4zm-2 6V6c0-1.1.9-2 2-2s2 .9 2 2v2h-4z"/></svg>';
+        thumb.appendChild(lock);
+        card.addEventListener("click", () => toast("尚未解锁此关卡"));
+      }
+      card.appendChild(thumb);
+      const info = document.createElement("div");
+      info.className = "info";
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = lv.name;
+      info.appendChild(name);
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      if (clearedN > 0) {
+        for (const m of MODES) {
+          if (clearedModes[m]) {
+            const badge = document.createElement("span");
+            badge.className = "diff-badge " + m;
+            badge.textContent = DIFFICULTIES[m].label;
+            meta.appendChild(badge);
+          }
+        }
+        const countEl = document.createElement("span");
+        countEl.textContent = `${clearedN}/${MODES.length}`;
+        meta.appendChild(countEl);
+      } else if (unlocked) {
+        const t = document.createElement("span");
+        t.textContent = "未通关";
+        meta.appendChild(t);
+      } else {
+        const t = document.createElement("span");
+        t.textContent = "locked";
+        meta.appendChild(t);
+      }
+      info.appendChild(meta);
+      card.appendChild(info);
+      grid.appendChild(card);
+    }
+  },
+  showFull(lv, clearedModes) {
+    $("revealTitle").textContent = lv.name;
+    const parts = [];
+    for (const m of MODES) {
+      if (clearedModes[m]) {
+        const rec = clearedModes[m];
+        parts.push(`${DIFFICULTIES[m].label}: ${fmtTime(rec.elapsed)} · ${rec.moves}步`);
+      }
+    }
+    $("revealSubText").textContent = parts.length > 0 ? parts.join(" | ") : "尚未通关";
+    const img = new Image();
+    img.onload = () => { $("revealImg").src = img.src; };
+    img.onerror = () => { $("revealImg").src = ""; };
+    img.src = lv.image;
+    $("reveal").classList.add("show");
+    $("winModal").classList.remove("show");
+  },
+};
+const ProgressManager = {
+  render() {
+    this.updateSubTitle();
+    const list = $("saveList");
+    list.innerHTML = "";
+    const items = [];
+    for (const lv of LEVELS) {
+      for (const m of MODES) {
+        let snap = null;
+        try { snap = JSON.parse(localStorage.getItem(`puzzle_progress_v4_${lv.id}_${m}`) || "null"); } catch(e) {}
+        if (!snap) continue;
+        items.push({ lv, mode: m, snap });
+      }
+    }
+    if (items.length === 0) {
+      const e = document.createElement("div");
+      e.className = "save-empty";
+      e.textContent = "暂无存档，开始游戏后会自动保存进度";
+      list.appendChild(e);
+      return;
+    }
+    items.sort((a, b) => (b.snap.updatedAt || 0) - (a.snap.updatedAt || 0));
+    for (const it of items) {
+      const { lv, mode, snap } = it;
+      const placedN = (snap.placedCorrect ? snap.placedCorrect.length : 0)
+                    + (snap.placedWrong ? snap.placedWrong.length : 0);
+      const total = snap.cols * snap.rows || totalOf(lv);
+      const item = document.createElement("div");
+      item.className = "save-item";
+      const info = document.createElement("div");
+      info.className = "save-item-info";
+      const name = document.createElement("div");
+      name.className = "save-item-name";
+      name.appendChild(document.createTextNode(lv.name));
+      const badge = document.createElement("span");
+      badge.className = "diff-badge " + mode;
+      badge.textContent = DIFFICULTIES[mode].label;
+      name.appendChild(badge);
+      info.appendChild(name);
+      const meta = document.createElement("div");
+      meta.className = "save-item-meta";
+      const updated = new Date(snap.updatedAt || Date.now());
+      const ts = `${updated.getMonth()+1}/${updated.getDate()} ${updated.getHours().toString().padStart(2,"0")}:${updated.getMinutes().toString().padStart(2,"0")}`;
+      meta.textContent = `已拼 ${placedN}/${total} · 最后保存 ${ts}`;
+      info.appendChild(meta);
+      item.appendChild(info);
+      const btn = document.createElement("button");
+      btn.className = "save-item-action";
+      btn.textContent = "继续";
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.jumpTo(lv, mode);
+      });
+      item.appendChild(btn);
+      item.addEventListener("click", () => this.jumpTo(lv, mode));
+      list.appendChild(item);
+    }
+  },
+  jumpTo(lv, mode) {
+    Game.startGame(lv.id, mode);
+  },
+  saveCurrent() {
+    if (!Game.level) { toast("尚未开始游戏"); return; }
+    Game.saveProgress();
+    toast("已保存");
+    this.render();
+  },
+  clearCurrent() {
+    if (!Game.level) { toast("尚未开始游戏"); return; }
+    if (!confirm(`确认清除「${Game.level.name} · ${DIFFICULTIES[Game.currentMode].label}」的存档并重置？`)) return;
+    try { localStorage.removeItem(`puzzle_progress_v4_${Game.level.id}_${Game.currentMode}`); } catch(e) {}
+    Game.loadLevel(Game.level, Game.currentMode, false, true);
+    toast("已清除存档");
+    this.render();
+  },
+  updateSubTitle() {
+    const sub = $("progressSubTitle");
+    if (!sub) return;
+    if (!Game.level) { sub.textContent = "当前关卡：—"; return; }
+    sub.textContent = `当前关卡：${Game.level.name} · ${DIFFICULTIES[Game.currentMode].label}`;
+  },
+};
+
+ModePage.init();
+document.addEventListener("DOMContentLoaded", () => Game.init());
+</script>
+</body>
+</html>
