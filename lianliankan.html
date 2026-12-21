@@ -1866,8 +1866,9 @@ class GameRenderer {
     const h = this.app.screen.height;
     let round = 0;
     const maxRounds = 12;
+    this._fireworkTimers = [];
     const fire = () => {
-      if (round >= maxRounds) return;
+      if (round >= maxRounds || this._destroyed) return;
       round++;
       const count = 5 + rand(4);
       for (let i = 0; i < count; i++) {
@@ -1876,7 +1877,8 @@ class GameRenderer {
         const color = THEME.fireworkColors[rand(THEME.fireworkColors.length)];
         this.spawnFirework(x, y, color);
       }
-      setTimeout(fire, 300 + rand(300));
+      const t = setTimeout(fire, 300 + rand(300));
+      this._fireworkTimers.push(t);
     };
     fire();
   }
@@ -2037,6 +2039,14 @@ class GameRenderer {
   }
 
   destroy() {
+    this._destroyed = true;
+    // Clear all pending firework timers
+    if (this._fireworkTimers) {
+      this._fireworkTimers.forEach(t => clearTimeout(t));
+      this._fireworkTimers = [];
+    }
+    // Clear all pending animations to prevent callbacks on destroyed objects
+    animations.length = 0;
     // Remove ticker callback with correct reference
     if (this._tickFn) {
       this.app.ticker.remove(this._tickFn);
