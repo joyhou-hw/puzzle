@@ -1,0 +1,2137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f0f4f8">
+<title>连连看 · WebGL</title>
+<script src="pixi.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f0f4f8; --surface: #ffffff; --surface-muted: #eef2f6;
+  --text: #1a2332; --text-muted: #6b7a8d; --border: rgba(26,35,50,0.10);
+  --brand: #5b8def; --brand-soft: rgba(91,141,239,0.10); --brand-text: #2d5cb8;
+  --accent: #a78bfa; --danger: #ef5b5b; --warning: #f0a020; --gold: #f0a020;
+  --shadow: 0 2px 12px rgba(100,120,140,0.15);
+  --shadow-lg: 0 8px 32px rgba(100,120,140,0.20);
+  --radius: 8px; --radius-card: 16px;
+  --font-sans: -apple-system, "SF Pro Text", "PingFang SC", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+html, body {
+  height: 100%; background: var(--bg); color: var(--text);
+  font: 14px/1.5 var(--font-sans); overflow: hidden; overscroll-behavior: none;
+}
+body { display: flex; flex-direction: column; }
+
+/* ---- Topbar ---- */
+.topbar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9fb 100%);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 6px rgba(100,120,140,0.08); z-index: 10;
+}
+.topbar .btn-back {
+  padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px;
+  cursor: pointer; white-space: nowrap; transition: all 0.15s; box-shadow: var(--shadow);
+}
+.topbar .btn-back:active { background: var(--brand-soft); color: var(--brand-text); }
+.topbar .title {
+  font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; letter-spacing: 1px;
+}
+.topbar .diff-label {
+  font-size: 11px; color: var(--text-muted); padding: 3px 10px;
+  background: var(--surface-muted); border-radius: 12px; white-space: nowrap; font-weight: 500;
+}
+.topbar .spacer { flex: 1 1 auto; }
+.topbar .btn-icon {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 16px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s;
+  box-shadow: var(--shadow);
+}
+.topbar .btn-icon:active { background: var(--brand-soft); color: var(--brand); }
+.topbar .score-text {
+  font-size: 18px; font-weight: 800; color: var(--brand); font-variant-numeric: tabular-nums;
+  cursor: pointer; user-select: none; padding: 4px 10px; border-radius: var(--radius);
+  background: var(--surface-muted); transition: all 0.15s; box-shadow: var(--shadow);
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+.topbar .score-text:active { background: var(--brand-soft); transform: scale(0.96); }
+.topbar .score-text .combo-badge {
+  font-size: 10px; font-weight: 700; color: var(--gold);
+  background: rgba(240,160,32,0.12); border-radius: 8px; padding: 1px 5px; min-width: 14px; text-align: center;
+}
+.topbar .btn-shuffle {
+  display: flex; align-items: center; gap: 4px;
+  padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; transition: all 0.15s; box-shadow: var(--shadow);
+}
+.topbar .btn-shuffle:active { background: var(--brand-soft); color: var(--brand); transform: scale(0.96); }
+.topbar .btn-shuffle .shuffle-icon { font-size: 15px; }
+
+/* ---- Game Container ---- */
+#game-container {
+  flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden;
+  background: linear-gradient(180deg, #eef2f6 0%, #e4eaf0 100%);
+}
+#game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+/* ---- Screens / Overlays ---- */
+.screen-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: linear-gradient(180deg, #eef2f6 0%, #e0e6ec 100%);
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 24px; gap: 20px; overflow-y: auto;
+}
+.screen-overlay.hidden { display: none; }
+.screen-title {
+  font-size: 36px; font-weight: 800; color: var(--brand);
+  text-shadow: 0 2px 16px rgba(91,141,239,0.20); letter-spacing: 4px;
+}
+.screen-subtitle { font-size: 12px; color: var(--text-muted); margin-top: -12px; letter-spacing: 2px; }
+.section { width: 100%; max-width: 380px; }
+.section-title { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+.diff-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.diff-card {
+  padding: 14px 8px; border-radius: var(--radius); border: 2px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; text-align: center; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.diff-card .dc-name { font-size: 15px; font-weight: 700; }
+.diff-card .dc-info { font-size: 10px; font-weight: 400; color: var(--text-muted); }
+.diff-card .dc-time { font-size: 10px; color: var(--brand); font-weight: 600; }
+.diff-card:active { transform: scale(0.96); }
+.diff-card.selected {
+  border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text);
+  box-shadow: 0 0 16px rgba(91,141,239,0.25);
+}
+.btn-primary {
+  padding: 14px 48px; border-radius: 28px; border: none;
+  background: linear-gradient(135deg, #5b8def, #7b6ef6); color: #fff; font: inherit;
+  font-size: 16px; font-weight: 700; cursor: pointer; transition: all 0.15s;
+  box-shadow: 0 4px 20px rgba(91,141,239,0.35);
+}
+.btn-primary:active { transform: scale(0.97); box-shadow: 0 2px 10px rgba(91,141,239,0.3); }
+.btn-secondary {
+  padding: 10px 32px; border-radius: 24px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+  cursor: pointer; transition: all 0.15s; box-shadow: var(--shadow);
+}
+.btn-secondary:active { background: var(--surface-muted); transform: scale(0.97); }
+
+/* ---- Modal ---- */
+.modal-mask {
+  position: fixed; inset: 0; z-index: 200; background: rgba(26,35,50,0.4);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s; backdrop-filter: blur(8px);
+}
+.modal-mask.show { opacity: 1; pointer-events: auto; }
+.modal-card {
+  background: var(--surface); border-radius: var(--radius-card); padding: 32px 28px;
+  max-width: 340px; width: 100%; text-align: center;
+  border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+}
+.modal-title { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+.modal-title.win { color: var(--gold); text-shadow: 0 2px 16px rgba(240,160,32,0.25); }
+.modal-title.lose { color: var(--danger); }
+.modal-stars { font-size: 28px; margin-bottom: 12px; letter-spacing: 4px; }
+.modal-stats { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.modal-stat-row { display: flex; justify-content: space-between; font-size: 14px; }
+.modal-stat-row .stat-label { color: var(--text-muted); }
+.modal-stat-row .stat-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ---- Pause Overlay ---- */
+.pause-overlay {
+  position: absolute; inset: 0; z-index: 50; background: rgba(255,255,255,0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  backdrop-filter: blur(8px); pointer-events: none; opacity: 0; transition: opacity 0.3s;
+}
+.pause-overlay.show { opacity: 1; pointer-events: auto; }
+.pause-icon { font-size: 48px; opacity: 0.4; }
+
+/* ---- Loading ---- */
+.loading { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.loading-spinner {
+  width: 40px; height: 40px; border: 3px solid var(--border);
+  border-top-color: var(--brand); border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 13px; color: var(--text-muted); }
+
+/* ---- Toast ---- */
+.toast {
+  position: fixed; bottom: 30%; left: 50%; transform: translateX(-50%);
+  z-index: 300; background: rgba(26,35,50,0.85); color: #fff; padding: 8px 20px;
+  border-radius: 20px; font-size: 13px; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s; white-space: nowrap; backdrop-filter: blur(8px);
+}
+.toast.show { opacity: 1; }
+
+/* ---- Easter egg flash ---- */
+.egg-flash {
+  position: fixed; inset: 0; z-index: 250; pointer-events: none;
+  background: radial-gradient(circle, rgba(91,141,239,0.15), transparent 70%);
+  opacity: 0; transition: opacity 0.3s;
+}
+.egg-flash.show { opacity: 1; }
+
+/* ---- Responsive ---- */
+@media (max-width: 380px) {
+  .topbar { padding: 6px 8px; gap: 6px; }
+  .topbar .score-text { font-size: 15px; padding: 3px 8px; }
+  .topbar .btn-shuffle { padding: 5px 8px; font-size: 11px; }
+  .topbar .title { font-size: 13px; }
+  .topbar .diff-label { font-size: 10px; padding: 2px 8px; }
+  .screen-title { font-size: 28px; }
+  .diff-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 320px) {
+  .diff-grid { grid-template-columns: 1fr; }
+}
+@media (min-width: 381px) and (max-width: 600px) {
+  .diff-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  .diff-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 901px) {
+  .diff-grid { grid-template-columns: repeat(6, 1fr); }
+  .section { max-width: 720px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .topbar { padding: 4px 12px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Topbar -->
+<div class="topbar" id="topbar" style="display:none">
+  <button class="btn-icon" id="btn-menu" title="返回菜单">☰</button>
+  <button class="btn-back" id="btn-back">←</button>
+  <div class="title">连连看</div>
+  <div class="diff-label" id="diff-label">—</div>
+  <div class="spacer"></div>
+  <div class="score-text" id="score-text">0<span class="combo-badge" id="combo-badge" style="display:none">×0</span></div>
+  <button class="btn-shuffle" id="btn-shuffle-top"><span class="shuffle-icon">🔄</span>洗牌</button>
+  <button class="btn-icon" id="btn-pause">⏸</button>
+</div>
+
+<!-- Game Canvas Container -->
+<div id="game-container">
+  <canvas id="game-canvas"></canvas>
+  <div class="pause-overlay" id="pause-overlay">
+    <div class="pause-icon">⏸</div>
+    <button class="btn-primary" id="btn-resume" style="padding:10px 36px;font-size:14px">继续游戏</button>
+  </div>
+</div>
+
+<!-- Difficulty Screen -->
+<div class="screen-overlay" id="difficulty-screen">
+  <div class="screen-title">连连看</div>
+  <div class="screen-subtitle">LIANLIANKAN · WebGL</div>
+
+  <div class="section">
+    <div class="section-title">选择难度</div>
+    <div class="diff-grid" id="diff-grid"></div>
+  </div>
+
+  <button class="btn-primary" id="btn-start">开始游戏</button>
+  <button class="btn-secondary" id="btn-continue" style="display:none">继续上次</button>
+</div>
+
+<!-- Loading Screen -->
+<div class="screen-overlay hidden" id="loading-screen">
+  <div class="loading">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">加载中…</div>
+  </div>
+</div>
+
+<!-- Complete Modal -->
+<div class="modal-mask" id="complete-modal">
+  <div class="modal-card">
+    <div class="modal-title win">🎉 通关！</div>
+    <div class="modal-stars" id="complete-stars">⭐⭐⭐</div>
+    <div class="modal-stats" id="complete-stats"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="btn-replay">再来一局</button>
+      <button class="btn-primary" id="btn-back-menu-win" style="padding:10px 28px;font-size:14px">返回菜单</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fail Modal -->
+<div class="modal-mask" id="fail-modal">
+  <div class="modal-card">
+    <div class="modal-title lose">游戏结束！</div>
+    <div class="modal-stats" id="fail-stats"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="btn-replay-fail">再来一局</button>
+      <button class="btn-primary" id="btn-back-menu-fail" style="padding:10px 28px;font-size:14px">返回菜单</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Easter Egg Flash -->
+<div class="egg-flash" id="egg-flash"></div>
+
+<script>
+(function() {
+'use strict';
+
+// ============================== SVG Character Avatars ==============================
+const AVATAR_SVGS = [
+  // 1. 罗小黑 - 黑猫
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g1" cx="50%" cy="40%"><stop offset="0%" stop-color="#3a3a3a"/><stop offset="100%" stop-color="#1a1a1a"/></radialGradient></defs><polygon points="25,28 32,8 42,26" fill="#1a1a1a"/><polygon points="58,26 68,8 75,28" fill="#1a1a1a"/><polygon points="28,26 34,14 40,25" fill="#ff9ac4" opacity="0.6"/><polygon points="60,25 66,14 72,26" fill="#ff9ac4" opacity="0.6"/><circle cx="50" cy="52" r="30" fill="url(#g1)"/><ellipse cx="38" cy="50" rx="7" ry="9" fill="#fff"/><ellipse cx="62" cy="50" rx="7" ry="9" fill="#fff"/><circle cx="38" cy="52" r="4" fill="#1a1a1a"/><circle cx="62" cy="52" r="4" fill="#1a1a1a"/><circle cx="39" cy="50" r="1.5" fill="#fff"/><circle cx="63" cy="50" r="1.5" fill="#fff"/><path d="M47,60 Q50,63 53,60" fill="#ff9ac4" stroke="none"/><path d="M50,63 Q46,67 43,65" stroke="#666" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M50,63 Q54,67 57,65" stroke="#666" stroke-width="1.2" fill="none" stroke-linecap="round"/><line x1="28" y1="56" x2="16" y2="54" stroke="#888" stroke-width="0.8"/><line x1="28" y1="60" x2="16" y2="62" stroke="#888" stroke-width="0.8"/><line x1="72" y1="56" x2="84" y2="54" stroke="#888" stroke-width="0.8"/><line x1="72" y1="60" x2="84" y2="62" stroke="#888" stroke-width="0.8"/></svg>`,
+  // 2. 狗哥 - 黄狗
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g2" cx="50%" cy="40%"><stop offset="0%" stop-color="#f5d061"/><stop offset="100%" stop-color="#e8a830"/></radialGradient></defs><ellipse cx="24" cy="38" rx="10" ry="16" fill="#d49520" transform="rotate(-15 24 38)"/><ellipse cx="76" cy="38" rx="10" ry="16" fill="#d49520" transform="rotate(15 76 38)"/><ellipse cx="50" cy="50" rx="28" ry="26" fill="url(#g2)"/><ellipse cx="50" cy="60" rx="16" ry="12" fill="#fbe9b0"/><circle cx="40" cy="46" r="4" fill="#1a1a1a"/><circle cx="60" cy="46" r="4" fill="#1a1a1a"/><circle cx="41" cy="45" r="1.2" fill="#fff"/><circle cx="61" cy="45" r="1.2" fill="#fff"/><ellipse cx="50" cy="56" rx="4" ry="3" fill="#3a2a1a"/><path d="M50,60 Q50,65 45,66" stroke="#8a6a30" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M50,60 Q50,65 55,66" stroke="#8a6a30" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`,
+  // 3. 老君 - 白须老者
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0e8d8"/><stop offset="100%" stop-color="#d8d0c0"/></linearGradient></defs><ellipse cx="50" cy="48" rx="30" ry="32" fill="#e8e8ec"/><ellipse cx="50" cy="52" rx="22" ry="24" fill="url(#g3)"/><path d="M34,58 Q38,78 50,82 Q62,78 66,58 Q60,72 50,74 Q40,72 34,58" fill="#f0f0f4"/><path d="M36,42 Q42,38 46,42" stroke="#ccc" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M54,42 Q58,38 64,42" stroke="#ccc" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M36,48 Q42,52 46,48" stroke="#555" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M54,48 Q58,52 64,48" stroke="#555" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M49,52 Q48,56 50,58" stroke="#c0a080" stroke-width="1" fill="none"/><circle cx="50" cy="20" r="6" fill="#e8e8ec"/><circle cx="50" cy="18" r="3" fill="#d0d0d8"/></svg>`,
+  // 4. 风息 - 木系精灵
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g4" cx="50%" cy="40%"><stop offset="0%" stop-color="#7dd87d"/><stop offset="100%" stop-color="#3a9a4a"/></radialGradient></defs><ellipse cx="24" cy="32" rx="8" ry="14" fill="#4ab85a" transform="rotate(-25 24 32)"/><ellipse cx="76" cy="32" rx="8" ry="14" fill="#4ab85a" transform="rotate(25 76 32)"/><ellipse cx="50" cy="50" rx="27" ry="28" fill="url(#g4)"/><path d="M50,22 Q44,12 50,8 Q56,12 50,22" fill="#2a8a3a"/><ellipse cx="38" cy="48" rx="5" ry="6" fill="#fff"/><ellipse cx="62" cy="48" rx="5" ry="6" fill="#fff"/><circle cx="38" cy="50" r="3" fill="#1a3a1a"/><circle cx="62" cy="50" r="3" fill="#1a3a1a"/><circle cx="39" cy="48" r="1" fill="#fff"/><circle cx="63" cy="48" r="1" fill="#fff"/><path d="M44,62 Q50,66 56,62" stroke="#1a5a2a" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M30,56 Q28,60 32,62" stroke="#2a8a3a" stroke-width="1.2" fill="none"/><path d="M70,56 Q72,60 68,62" stroke="#2a8a3a" stroke-width="1.2" fill="none"/></svg>`,
+  // 5. 天狼 - 灰狼
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g5" cx="50%" cy="40%"><stop offset="0%" stop-color="#a0a8b0"/><stop offset="100%" stop-color="#606878"/></radialGradient></defs><polygon points="22,30 28,10 38,28" fill="#707880"/><polygon points="62,28 72,10 78,30" fill="#707880"/><polygon points="26,28 30,16 34,27" fill="#909aa4"/><polygon points="66,27 70,16 74,28" fill="#909aa4"/><ellipse cx="50" cy="52" rx="27" ry="26" fill="url(#g5)"/><ellipse cx="50" cy="62" rx="14" ry="10" fill="#8a929c"/><path d="M34,48 L44,46 L42,54 Z" fill="#ffd700"/><path d="M56,54 L58,46 L66,48 Z" fill="#ffd700"/><ellipse cx="39" cy="50" rx="2.5" ry="3.5" fill="#1a1a1a"/><ellipse cx="61" cy="50" rx="2.5" ry="3.5" fill="#1a1a1a"/><ellipse cx="50" cy="58" rx="4" ry="3" fill="#2a2a2a"/><path d="M50,62 L50,67" stroke="#4a4a4a" stroke-width="1.5"/><path d="M50,67 Q46,70 44,68" stroke="#4a4a4a" stroke-width="1.2" fill="none"/><path d="M50,67 Q54,70 56,68" stroke="#4a4a4a" stroke-width="1.2" fill="none"/><polygon points="46,69 47,72 48,69" fill="#fff"/><polygon points="52,69 53,72 54,69" fill="#fff"/></svg>`,
+  // 6. 虚淮 - 白狐
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g6" cx="50%" cy="40%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#d8e0e8"/></radialGradient></defs><polygon points="24,28 30,6 40,26" fill="#e0e8f0"/><polygon points="60,26 70,6 76,28" fill="#e0e8f0"/><polygon points="28,26 32,14 37,25" fill="#b0c4d8"/><polygon points="63,25 68,14 72,26" fill="#b0c4d8"/><ellipse cx="50" cy="52" rx="26" ry="25" fill="url(#g6)"/><path d="M40,56 Q50,72 60,56 Q55,64 50,66 Q45,64 40,56" fill="#f0f4f8"/><ellipse cx="38" cy="50" rx="5" ry="4" fill="#5ba0e0"/><ellipse cx="62" cy="50" rx="5" ry="4" fill="#5ba0e0"/><ellipse cx="38" cy="50" rx="2.5" ry="3" fill="#1a1a1a"/><ellipse cx="62" cy="50" rx="2.5" ry="3" fill="#1a1a1a"/><circle cx="39" cy="49" r="0.8" fill="#fff"/><circle cx="63" cy="49" r="0.8" fill="#fff"/><ellipse cx="50" cy="58" rx="3" ry="2.5" fill="#4a4a4a"/><path d="M50,61 Q46,66 43,64" stroke="#888" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M50,61 Q54,66 57,64" stroke="#888" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>`,
+  // 7. 画虎 - 橙虎
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g7" cx="50%" cy="40%"><stop offset="0%" stop-color="#ffa848"/><stop offset="100%" stop-color="#d87810"/></radialGradient></defs><circle cx="28" cy="30" r="9" fill="#c86810"/><circle cx="72" cy="30" r="9" fill="#c86810"/><circle cx="28" cy="30" r="5" fill="#f5c060"/><circle cx="72" cy="30" r="5" fill="#f5c060"/><circle cx="50" cy="52" r="28" fill="url(#g7)"/><path d="M30,42 Q26,40 24,44" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M36,36 Q34,32 32,34" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M64,36 Q66,32 68,34" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M70,42 Q74,40 76,44" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M42,30 L40,22" stroke="#8a4a00" stroke-width="2" stroke-linecap="round"/><path d="M50,28 L50,20" stroke="#8a4a00" stroke-width="2" stroke-linecap="round"/><path d="M58,30 L60,22" stroke="#8a4a00" stroke-width="2" stroke-linecap="round"/><ellipse cx="50" cy="60" rx="14" ry="10" fill="#fbe0c0"/><circle cx="40" cy="48" r="4.5" fill="#1a1a1a"/><circle cx="60" cy="48" r="4.5" fill="#1a1a1a"/><circle cx="41" cy="47" r="1.5" fill="#fff"/><circle cx="61" cy="47" r="1.5" fill="#fff"/><path d="M46,56 L50,60 L54,56 Z" fill="#5a2a00"/><path d="M50,62 L50,66" stroke="#8a4a00" stroke-width="1.5"/><path d="M50,66 Q45,69 42,67" stroke="#8a4a00" stroke-width="1.2" fill="none"/><path d="M50,66 Q55,69 58,67" stroke="#8a4a00" stroke-width="1.2" fill="none"/></svg>`,
+  // 8. 颖 - 冰系少女
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g8" cx="50%" cy="40%"><stop offset="0%" stop-color="#d0ecff"/><stop offset="100%" stop-color="#80c4f0"/></radialGradient></defs><path d="M22,42 Q18,28 28,18 Q40,12 50,12 Q60,12 72,18 Q82,28 78,42 L78,68 Q74,72 72,66 L72,48 Q68,58 62,52 L62,40 Q56,36 50,36 Q44,36 38,40 L38,52 Q32,58 28,48 L28,66 Q26,72 22,68 Z" fill="#5aa0e0"/><ellipse cx="50" cy="52" rx="20" ry="22" fill="url(#g8)"/><path d="M30,40 Q35,28 50,26 Q65,28 70,40 Q60,34 50,34 Q40,34 30,40" fill="#5aa0e0"/><polygon points="50,30 47,36 50,34 53,36" fill="#a0d8ff" opacity="0.9"/><ellipse cx="42" cy="50" rx="4" ry="5" fill="#2a6ab0"/><ellipse cx="58" cy="50" rx="4" ry="5" fill="#2a6ab0"/><circle cx="42" cy="51" r="2" fill="#1a1a1a"/><circle cx="58" cy="51" r="2" fill="#1a1a1a"/><circle cx="43" cy="49" r="0.8" fill="#fff"/><circle cx="59" cy="49" r="0.8" fill="#fff"/><ellipse cx="36" cy="58" rx="4" ry="2.5" fill="#ffc0d0" opacity="0.5"/><ellipse cx="64" cy="58" rx="4" ry="2.5" fill="#ffc0d0" opacity="0.5"/><path d="M46,64 Q50,67 54,64" stroke="#5a8ac0" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>`,
+  // 9. 涂山/樊山 - 暗蓝紫狼
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g9" cx="50%" cy="40%"><stop offset="0%" stop-color="#4a5a6a"/><stop offset="100%" stop-color="#2a3a4a"/></radialGradient></defs><polygon points="22,30 28,8 40,28" fill="#3a4a5a"/><polygon points="60,28 72,8 78,30" fill="#3a4a5a"/><polygon points="27,28 31,14 35,27" fill="#5a6a7a"/><polygon points="65,27 69,14 73,28" fill="#5a6a7a"/><ellipse cx="50" cy="52" rx="27" ry="26" fill="url(#g9)"/><ellipse cx="50" cy="62" rx="13" ry="9" fill="#5a6a7a"/><ellipse cx="38" cy="49" rx="5" ry="4" fill="#9050d0"/><ellipse cx="62" cy="49" rx="5" ry="4" fill="#9050d0"/><circle cx="38" cy="50" r="2.5" fill="#1a1a2a"/><circle cx="62" cy="50" r="2.5" fill="#1a1a2a"/><ellipse cx="38" cy="49" rx="6" ry="5" fill="none" stroke="#b070e0" stroke-width="0.5" opacity="0.5"/><ellipse cx="62" cy="49" rx="6" ry="5" fill="none" stroke="#b070e0" stroke-width="0.5" opacity="0.5"/><ellipse cx="50" cy="58" rx="3.5" ry="2.5" fill="#1a1a2a"/><path d="M50,62 L50,67" stroke="#3a4a5a" stroke-width="1.5"/><path d="M50,67 Q45,70 43,68" stroke="#3a4a5a" stroke-width="1.2" fill="none"/><path d="M50,67 Q55,70 57,68" stroke="#3a4a5a" stroke-width="1.2" fill="none"/><path d="M50,36 Q46,33 46,37 Q50,35 54,37 Q54,33 50,36" fill="#9050d0" opacity="0.6"/></svg>`,
+  // 10. 鸣凤 - 凤凰
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g10" cx="50%" cy="40%"><stop offset="0%" stop-color="#ff8a40"/><stop offset="50%" stop-color="#e85020"/><stop offset="100%" stop-color="#c03010"/></radialGradient></defs><path d="M50,12 Q44,18 46,26 Q50,22 54,26 Q56,18 50,12" fill="#e85020"/><path d="M50,14 Q48,20 50,24 Q52,20 50,14" fill="#ffd060"/><circle cx="50" cy="52" r="26" fill="url(#g10)"/><path d="M24,48 Q18,50 22,56 Q26,54 28,52" fill="#d04010"/><path d="M76,48 Q82,50 78,56 Q74,54 72,52" fill="#d04010"/><circle cx="40" cy="48" r="4.5" fill="#ffd700"/><circle cx="60" cy="48" r="4.5" fill="#ffd700"/><circle cx="40" cy="49" r="2.5" fill="#1a1a1a"/><circle cx="60" cy="49" r="2.5" fill="#1a1a1a"/><circle cx="41" cy="48" r="0.8" fill="#fff"/><circle cx="61" cy="48" r="0.8" fill="#fff"/><path d="M44,58 L50,66 L56,58 Q53,60 50,60 Q47,60 44,58" fill="#ffc020"/><path d="M46,58 L50,64 L54,58" fill="#ffa010"/><path d="M34,56 Q32,60 35,62" stroke="#a03000" stroke-width="1.2" fill="none"/><path d="M66,56 Q68,60 65,62" stroke="#a03000" stroke-width="1.2" fill="none"/></svg>`,
+  // 11. 玄离 - 紫金雷电
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g11" cx="50%" cy="40%"><stop offset="0%" stop-color="#c090f0"/><stop offset="100%" stop-color="#7040b0"/></radialGradient></defs><path d="M34,28 Q30,16 28,10 Q36,18 38,28" fill="#9060d0"/><path d="M66,28 Q70,16 72,10 Q64,18 62,28" fill="#9060d0"/><ellipse cx="50" cy="52" rx="26" ry="26" fill="url(#g11)"/><path d="M30,44 L28,48 L32,48 L30,54" stroke="#ffd700" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M70,44 L72,48 L68,48 L70,54" stroke="#ffd700" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="38" cy="50" rx="5" ry="6" fill="#ffd700"/><ellipse cx="62" cy="50" rx="5" ry="6" fill="#ffd700"/><ellipse cx="38" cy="51" rx="2.5" ry="3.5" fill="#1a1a1a"/><ellipse cx="62" cy="51" rx="2.5" ry="3.5" fill="#1a1a1a"/><circle cx="39" cy="49" r="1" fill="#fff"/><circle cx="63" cy="49" r="1" fill="#fff"/><path d="M47,58 L50,62 L53,58" stroke="#503080" stroke-width="1.2" fill="none"/><path d="M44,64 Q50,68 56,64" stroke="#503080" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`,
+  // 12. 阿根 - 水系少年
+  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g12" cx="50%" cy="40%"><stop offset="0%" stop-color="#c0f0f0"/><stop offset="100%" stop-color="#50b0c8"/></radialGradient></defs><path d="M24,44 Q20,28 30,18 Q42,12 50,12 Q58,12 70,18 Q80,28 76,44 L74,60 Q72,56 70,50 L70,40 Q64,34 50,34 Q36,34 30,40 L30,50 Q28,56 26,60 Z" fill="#3a90b0"/><ellipse cx="50" cy="20" rx="3" ry="4" fill="#80d0f0" opacity="0.7"/><ellipse cx="50" cy="52" rx="20" ry="22" fill="url(#g12)"/><path d="M30,38 Q35,30 50,28 Q65,30 70,38 Q60,32 50,32 Q40,32 30,38" fill="#3a90b0"/><ellipse cx="42" cy="50" rx="4" ry="5" fill="#1a8aaa"/><ellipse cx="58" cy="50" rx="4" ry="5" fill="#1a8aaa"/><circle cx="42" cy="51" r="2" fill="#1a1a1a"/><circle cx="58" cy="51" r="2" fill="#1a1a1a"/><circle cx="43" cy="49" r="0.8" fill="#fff"/><circle cx="59" cy="49" r="0.8" fill="#fff"/><ellipse cx="36" cy="58" rx="3.5" ry="2" fill="#80d0d0" opacity="0.4"/><ellipse cx="64" cy="58" rx="3.5" ry="2" fill="#80d0d0" opacity="0.4"/><path d="M46,64 Q50,67 54,64" stroke="#3a8090" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>`,
+];
+
+const AVATAR_COLORS = [
+  0x3a3a3a, // 罗小黑
+  0xe8a830, // 狗哥
+  0xd8d0c0, // 老君
+  0x4ab85a, // 风息
+  0x707880, // 天狼
+  0xd8e0e8, // 虚淮
+  0xe88830, // 画虎
+  0x80c4f0, // 颖
+  0x3a4a5a, // 涂山
+  0xe85020, // 鸣凤
+  0x9050d0, // 玄离
+  0x50b0c8, // 阿根
+];
+
+// ============================== Difficulty Configs ==============================
+const DIFFICULTIES = [
+  { name: '入门', rows: 4, cols: 6, types: 6,  time: 300 },
+  { name: '简单', rows: 6, cols: 8, types: 8,  time: 300 },
+  { name: '中等', rows: 6, cols: 10, types: 10, time: 240 },
+  { name: '困难', rows: 8, cols: 10, types: 10, time: 240 },
+  { name: '专家', rows: 8, cols: 14, types: 14, time: 180 },
+  { name: '大师', rows: 10, cols: 14, types: 14, time: 180 },
+];
+
+const STORAGE_KEYS = {
+  PROGRESS: 'llk_progress_v1',
+  RECORDS: 'llk_records_v1',
+};
+
+const THEME = {
+  bg: 0xf0f4f8,
+  boardBg: 0x0a1628,
+  boardBg2: 0x1a2a48,
+  cellBg: 0xffffff,
+  cellBorder: 0xd0dae5,
+  cellRadius: 8,
+  selectedColor: 0xf0a020,
+  selectedGlow: 0xffd700,
+  hintColor: 0x48dbfb,
+  errorColor: 0xef5b5b,
+  starColors: [0x5b8def, 0xa78bfa, 0xf0a020, 0x48dbfb, 0xf06292],
+  bgParticleColors: [0x5b8def, 0xa78bfa, 0x48dbfb, 0xf0a020, 0xf06292],
+  fireworkColors: [0xff5577, 0x55ff77, 0x5577ff, 0xffff55, 0xff55ff, 0x55ffff, 0xffa500, 0xff55aa],
+};
+
+// ============================== Utilities ==============================
+const $ = id => document.getElementById(id);
+function rand(n) { return Math.floor(Math.random() * n); }
+function randFloat(n) { return Math.random() * n; }
+function shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function fmtTime(s) { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), ss = s % 60; return `${m}:${ss.toString().padStart(2, '0')}`; }
+function toast(msg, ms = 1600) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), ms); }
+
+// ============================== Easing ==============================
+const Easing = {
+  linear: t => t,
+  easeOutBack: t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
+  easeOutQuad: t => 1 - (1 - t) * (1 - t),
+  easeOutCubic: t => 1 - Math.pow(1 - t, 3),
+  easeInOutQuad: t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2,
+  easeOutElastic: t => t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI) / 3) + 1,
+};
+
+// ============================== Animation System ==============================
+const animations = [];
+function addAnim(opts) { opts.startTime = performance.now(); animations.push(opts); }
+function updateAnims() {
+  const now = performance.now();
+  for (let i = animations.length - 1; i >= 0; i--) {
+    const a = animations[i];
+    const t = clamp((now - a.startTime) / a.duration, 0, 1);
+    const eased = a.easing ? a.easing(t) : t;
+    a.onUpdate(eased);
+    if (t >= 1) { if (a.onComplete) a.onComplete(); animations.splice(i, 1); }
+  }
+}
+
+// ============================== SVG to Texture ==============================
+function svgToTexture(app, svgString, size) {
+  return new Promise((resolve, reject) => {
+    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(PIXI.Texture.from(canvas));
+    };
+    img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+    img.src = url;
+  });
+}
+
+// ============================== Lianliankan Logic ==============================
+const Logic = {
+  // Generate board: grid[row][col] = type (1-based) or 0 for empty
+  generateBoard(rows, cols, types) {
+    const total = rows * cols;
+    const perType = total / types; // guaranteed even
+    const tiles = [];
+    for (let t = 1; t <= types; t++) {
+      for (let i = 0; i < perType; i++) tiles.push(t);
+    }
+    const shuffled = shuffle(tiles);
+    const grid = [];
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      grid.push([]);
+      for (let c = 0; c < cols; c++) {
+        grid[r].push(shuffled[idx++]);
+      }
+    }
+    return grid;
+  },
+
+  // Check if two tiles can be connected with <= 2 turns
+  // Grid is expanded by 1 border on each side (value 0 = empty/passable)
+  // Returns the path as array of {r, c} points (in expanded coords), or null
+  findPath(grid, rows, cols, r1, c1, r2, c2) {
+    if (grid[r1][c1] !== grid[r2][c2] || grid[r1][c1] === 0) return null;
+    if (r1 === r2 && c1 === c2) return null;
+
+    // Expand grid: (rows+2) x (cols+2), border = 0 (passable)
+    const er = rows + 2, ec = cols + 2;
+    const eg = [];
+    for (let r = 0; r < er; r++) {
+      eg.push(new Array(ec).fill(0));
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        eg[r + 1][c + 1] = grid[r][c];
+      }
+    }
+    // Convert to expanded coords
+    const er1 = r1 + 1, ec1 = c1 + 1, er2 = r2 + 1, ec2 = c2 + 1;
+
+    // BFS with direction and turn count
+    // dir: 0=start, 1=up, 2=down, 3=left, 4=right
+    // We track visited[r][c][dir] = min turns to reach (r,c) with that dir
+    const vkey = (r, c, d) => `${r},${c},${d}`;
+    const dirs = [[-1, 0, 1], [1, 0, 2], [0, -1, 3], [0, 1, 4]];
+
+    // bestTurns[r][c][d] = min turns
+    const bestTurns = {};
+    // cameFrom[key] = { pr, pc, pd } - the previous node's (r, c, dir)
+    const cameFrom = {};
+
+    // Initialize: from start, try all 4 directions with 0 turns
+    const queue = [];
+    for (const [dr, dc, d] of dirs) {
+      const nr = er1 + dr, nc = ec1 + dc;
+      if (nr < 0 || nr >= er || nc < 0 || nc >= ec) continue;
+      // Direct connection check
+      if (nr === er2 && nc === ec2) {
+        return [{ r: er1, c: ec1 }, { r: er2, c: ec2 }];
+      }
+      if (eg[nr][nc] !== 0) continue;
+      const k = vkey(nr, nc, d);
+      if (bestTurns[k] === undefined) {
+        bestTurns[k] = 0;
+        cameFrom[k] = { pr: er1, pc: ec1, pd: 0 };
+        queue.push({ r: nr, c: nc, dir: d, turns: 0 });
+      }
+    }
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      const curKey = vkey(cur.r, cur.c, cur.dir);
+      // Skip if we already found a better path to this state
+      if (bestTurns[curKey] !== undefined && bestTurns[curKey] < cur.turns) continue;
+
+      for (const [dr, dc, d] of dirs) {
+        const nr = cur.r + dr, nc = cur.c + dc;
+        if (nr < 0 || nr >= er || nc < 0 || nc >= ec) continue;
+
+        const newTurns = (d === cur.dir) ? cur.turns : cur.turns + 1;
+        if (newTurns > 2) continue;
+
+        // Check if target is endpoint
+        if (nr === er2 && nc === ec2) {
+          // Reconstruct path
+          const path = [{ r: er2, c: ec2 }];
+          let traceR = cur.r, traceC = cur.c, traceD = cur.dir;
+          while (true) {
+            path.unshift({ r: traceR, c: traceC });
+            const tk = vkey(traceR, traceC, traceD);
+            const cf = cameFrom[tk];
+            if (!cf || cf.pd === 0) {
+              // Reached start
+              path.unshift({ r: er1, c: ec1 });
+              break;
+            }
+            traceR = cf.pr;
+            traceC = cf.pc;
+            traceD = cf.pd;
+          }
+          return path;
+        }
+
+        // Must be empty to pass through
+        if (eg[nr][nc] !== 0) continue;
+
+        const k = vkey(nr, nc, d);
+        if (bestTurns[k] === undefined || bestTurns[k] > newTurns) {
+          bestTurns[k] = newTurns;
+          cameFrom[k] = { pr: cur.r, pc: cur.c, pd: cur.dir };
+          queue.push({ r: nr, c: nc, dir: d, turns: newTurns });
+        }
+      }
+    }
+    return null;
+  },
+
+  // Check if any pair of tiles can be connected (deadlock detection)
+  hasSolvablePair(grid, rows, cols) {
+    // Collect tiles by type
+    const byType = {};
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const t = grid[r][c];
+        if (t === 0) continue;
+        if (!byType[t]) byType[t] = [];
+        byType[t].push({ r, c });
+      }
+    }
+    for (const t in byType) {
+      const tiles = byType[t];
+      for (let i = 0; i < tiles.length; i++) {
+        for (let j = i + 1; j < tiles.length; j++) {
+          if (this.findPath(grid, rows, cols, tiles[i].r, tiles[i].c, tiles[j].r, tiles[j].c)) {
+            return { a: tiles[i], b: tiles[j] };
+          }
+        }
+      }
+    }
+    return null;
+  },
+
+  // Find a hint pair
+  findHint(grid, rows, cols) {
+    return this.hasSolvablePair(grid, rows, cols);
+  },
+
+  // Shuffle remaining tiles, ensure solvable (up to 20 attempts)
+  shuffleBoard(grid, rows, cols) {
+    const positions = [];
+    const values = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c] !== 0) {
+          positions.push({ r, c });
+          values.push(grid[r][c]);
+        }
+      }
+    }
+    if (positions.length === 0) return true;
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const shuffled = shuffle(values);
+      const newGrid = grid.map(row => row.slice());
+      for (let i = 0; i < positions.length; i++) {
+        newGrid[positions[i].r][positions[i].c] = shuffled[i];
+      }
+      if (this.hasSolvablePair(newGrid, rows, cols)) {
+        // Apply shuffled grid
+        for (let i = 0; i < positions.length; i++) {
+          grid[positions[i].r][positions[i].c] = shuffled[i];
+        }
+        return true;
+      }
+    }
+    // If still no solvable, just shuffle anyway (rare case)
+    const shuffled = shuffle(values);
+    for (let i = 0; i < positions.length; i++) {
+      grid[positions[i].r][positions[i].c] = shuffled[i];
+    }
+    return false;
+  },
+
+  // Count remaining tiles
+  countRemaining(grid, rows, cols) {
+    let count = 0;
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++)
+        if (grid[r][c] !== 0) count++;
+    return count;
+  },
+};
+
+// ============================== Storage ==============================
+const Storage = {
+  saveProgress(state) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify({
+        diffIndex: state.diffIndex,
+        grid: state.grid,
+        score: state.score,
+        combo: state.combo,
+        maxCombo: state.maxCombo,
+        lastElimTime: state.lastElimTime,
+        elapsedTime: state.elapsedTime,
+        remainingTime: state.remainingTime,
+        hintsLeft: state.hintsLeft,
+        shufflesLeft: state.shufflesLeft,
+        bombsLeft: state.bombsLeft,
+        itemsUsed: state.itemsUsed,
+        pairsEliminated: state.pairsEliminated,
+        eggUsed: state.eggUsed,
+        updatedAt: Date.now(),
+      }));
+    } catch (e) { console.warn('Save failed:', e); }
+  },
+  loadProgress() {
+    try { const d = localStorage.getItem(STORAGE_KEYS.PROGRESS); return d ? JSON.parse(d) : null; }
+    catch (e) { return null; }
+  },
+  clearProgress() { try { localStorage.removeItem(STORAGE_KEYS.PROGRESS); } catch (e) {} },
+  saveRecord(record) {
+    const records = this.loadRecords();
+    records.push({ ...record, completedAt: Date.now() });
+    try { localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records)); } catch (e) {}
+  },
+  loadRecords() {
+    try { const d = localStorage.getItem(STORAGE_KEYS.RECORDS); return d ? JSON.parse(d) : []; }
+    catch (e) { return []; }
+  },
+  getBestRecord(diffIndex) {
+    const records = this.loadRecords().filter(r => r.diffIndex === diffIndex);
+    if (records.length === 0) return null;
+    return records.reduce((best, r) => r.score > best.score ? r : best);
+  },
+};
+
+// ============================== Game State ==============================
+class LianliankanGame {
+  constructor(diffIndex) {
+    this.diffIndex = diffIndex;
+    const diff = DIFFICULTIES[diffIndex];
+    this.rows = diff.rows;
+    this.cols = diff.cols;
+    this.types = diff.types;
+    this.totalTime = diff.time;
+    this.diffName = diff.name;
+
+    this.grid = [];
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.lastElimTime = 0;
+    this.elapsedTime = 0;
+    this.remainingTime = diff.time; // kept but no countdown
+    this.hintsLeft = 3;       // kept for storage compat, not used
+    this.shufflesLeft = 999;   // unlimited
+    this.bombsLeft = 1;       // kept for storage compat, not used
+    this.itemsUsed = 0;
+    this.pairsEliminated = 0;
+    this.eggUsed = false;     // kept for storage compat
+    this.isPaused = false;
+    this.isComplete = false;
+    this.isFailed = false;
+    this.blankClicks = 0;
+    this.blankClickTimer = null;
+  }
+
+  generate() {
+    this.grid = Logic.generateBoard(this.rows, this.cols, this.types);
+    // Ensure initial board is solvable
+    let attempts = 0;
+    while (!Logic.hasSolvablePair(this.grid, this.rows, this.cols) && attempts < 20) {
+      this.grid = Logic.generateBoard(this.rows, this.cols, this.types);
+      attempts++;
+    }
+  }
+
+  restore(data) {
+    Object.assign(this, data);
+    this.isPaused = false;
+    this.isComplete = false;
+    this.isFailed = false;
+  }
+
+  eliminate(r1, c1, r2, c2) {
+    const type = this.grid[r1][c1];
+    this.grid[r1][c1] = 0;
+    this.grid[r2][c2] = 0;
+    this.pairsEliminated++;
+
+    // Combo system: 3 second window
+    const now = performance.now();
+    if (this.lastElimTime > 0 && (now - this.lastElimTime) <= 3000) {
+      this.combo++;
+    } else {
+      this.combo = 1;
+    }
+    this.lastElimTime = now;
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+
+    // Score: base 100 + combo bonus
+    const baseScore = 100;
+    const comboBonus = this.combo > 1 ? (this.combo - 1) * 50 : 0;
+    this.score += baseScore + comboBonus;
+
+    return { type, combo: this.combo, score: baseScore + comboBonus };
+  }
+
+  useHint() {
+    // No longer used via UI button, but kept for compatibility
+    const pair = Logic.findHint(this.grid, this.rows, this.cols);
+    if (!pair) return null;
+    this.itemsUsed++;
+    this.score = Math.max(0, this.score - 50);
+    return pair;
+  }
+
+  useShuffle() {
+    // Unlimited shuffles, each costs 50 points
+    this.score = Math.max(0, this.score - 50);
+    Logic.shuffleBoard(this.grid, this.rows, this.cols);
+    return true;
+  }
+
+  useShuffleFree() {
+    // Free shuffle (easter egg), no score deduction
+    Logic.shuffleBoard(this.grid, this.rows, this.cols);
+    return true;
+  }
+
+  findHintPair() {
+    // Returns a hint pair without any cost
+    return Logic.findHint(this.grid, this.rows, this.cols);
+  }
+
+  useBomb() {
+    // No longer used via UI button, but kept for compatibility
+    const pair = Logic.findHint(this.grid, this.rows, this.cols);
+    if (!pair) return null;
+    this.itemsUsed++;
+    this.score = Math.max(0, this.score - 50);
+    return pair;
+  }
+
+  triggerEggHint() {
+    // Legacy easter egg removed; kept for storage compat
+    return null;
+  }
+
+  checkComplete() {
+    return Logic.countRemaining(this.grid, this.rows, this.cols) === 0;
+  }
+
+  checkDeadlock() {
+    if (Logic.countRemaining(this.grid, this.rows, this.cols) === 0) return false;
+    return !Logic.hasSolvablePair(this.grid, this.rows, this.cols);
+  }
+
+  getStars() {
+    // 1 star: complete
+    // 2 stars: complete + combo >= 10
+    // 3 stars: complete + combo >= 15 + no items used
+    if (this.itemsUsed === 0 && this.maxCombo >= 15) return 3;
+    if (this.maxCombo >= 10) return 2;
+    return 1;
+  }
+
+  getFinalScore() {
+    // No time bonus, just return score
+    return this.score;
+  }
+}
+
+// ============================== Game Renderer (PixiJS) ==============================
+class GameRenderer {
+  constructor(game, app) {
+    this.game = game;
+    this.app = app;
+    this.tiles = []; // tiles[r][c] = { container, sprite, bg, shadow, phase, selected, hintHighlight }
+    this.selected = null; // {r, c}
+    this.hintHighlight = null; // {a, b}
+    this.tileSize = 0;
+    this.offsetX = 0;
+    this.offsetY = 0;
+    this.textures = [];
+    this.time = 0;
+
+    // Layers
+    this.bgLayer = new PIXI.Container();
+    this.boardBgLayer = new PIXI.Container();
+    this.tileLayer = new PIXI.Container();
+    this.lineLayer = new PIXI.Container();
+    this.fxLayer = new PIXI.Container();
+
+    // Background elements
+    this.stars = [];
+    this.hexagons = [];
+    this.waves = [];
+    this.bubbles = [];
+    this.meteors = [];
+
+    app.stage.addChild(this.bgLayer, this.boardBgLayer, this.tileLayer, this.lineLayer, this.fxLayer);
+  }
+
+  async loadTextures() {
+    const size = 128;
+    this.textures = [];
+    for (let i = 0; i < AVATAR_SVGS.length; i++) {
+      const tex = await svgToTexture(this.app, AVATAR_SVGS[i], size);
+      this.textures.push(tex);
+    }
+  }
+
+  init() {
+    // Create background
+    this.createBackground();
+    // Create tiles
+    this.createTiles();
+    // Play entry animation
+    this.playEntryAnimation();
+    // Interaction
+    this.app.stage.eventMode = 'static';
+    this.app.stage.hitArea = this.app.screen;
+    this.app.stage.removeAllListeners();
+    this._tapHandler = (e) => this.handleTap(e.global.x, e.global.y);
+    this.app.stage.on('pointertap', this._tapHandler);
+    // Animation loop - store reference for proper removal
+    this._tickFn = () => this.tick();
+    this.app.ticker.add(this._tickFn);
+  }
+
+  playEntryAnimation() {
+    const { rows, cols } = this.game;
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = this.tiles[r] && this.tiles[r][c];
+        if (!tile) continue;
+        // Target position
+        const targetX = this.offsetX + (c + 0.5) * this.tileSize;
+        const targetY = this.offsetY + (r + 0.5) * this.tileSize;
+        // Random start from outside the screen
+        const side = rand(4);
+        let startX, startY;
+        if (side === 0) { startX = randFloat(w); startY = -this.tileSize * 2; }
+        else if (side === 1) { startX = w + this.tileSize * 2; startY = randFloat(h); }
+        else if (side === 2) { startX = randFloat(w); startY = h + this.tileSize * 2; }
+        else { startX = -this.tileSize * 2; startY = randFloat(h); }
+        const startRot = (randFloat(1) - 0.5) * Math.PI * 4;
+        const delay = (r + c) * 50;
+        const dur = 600;
+        tile.x = startX;
+        tile.y = startY;
+        tile.rotation = startRot;
+        tile.scale.set(0.3);
+        tile.alpha = 0;
+        setTimeout(() => {
+          if (!tile.parent) return;
+          addAnim({
+            duration: dur,
+            easing: Easing.easeOutBack,
+            onUpdate: (t) => {
+              tile.x = startX + (targetX - startX) * t;
+              tile.y = startY + (targetY - startY) * t;
+              tile.rotation = startRot * (1 - t);
+              tile.scale.set(0.3 + 0.7 * t);
+              tile.alpha = t;
+            },
+            onComplete: () => {
+              tile.x = targetX;
+              tile.y = targetY;
+              tile.rotation = 0;
+              tile.scale.set(1);
+              tile.alpha = 1;
+            },
+          });
+        }, delay);
+      }
+    }
+  }
+
+  createBackground() {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+
+    // Deep gradient background
+    const bgGfx = new PIXI.Graphics();
+    bgGfx.rect(0, 0, w, h).fill({ color: THEME.boardBg });
+    // Add gradient overlay using multiple rects
+    for (let i = 0; i < 20; i++) {
+      const ratio = i / 20;
+      const colorVal = this.lerpColor(THEME.boardBg, THEME.boardBg2, ratio);
+      bgGfx.rect(0, ratio * h, w, h / 20 + 1).fill({ color: colorVal, alpha: 0.5 });
+    }
+    this.bgLayer.addChild(bgGfx);
+    this.bgGfx = bgGfx;
+
+    // Stars
+    this.stars = [];
+    for (let i = 0; i < 80; i++) {
+      const star = new PIXI.Graphics();
+      const sz = randFloat(1.5) + 0.5;
+      const color = THEME.starColors[rand(THEME.starColors.length)];
+      star.circle(0, 0, sz).fill({ color: 0xffffff, alpha: randFloat(0.6) + 0.3 });
+      star.x = randFloat(w);
+      star.y = randFloat(h);
+      star._phase = randFloat(Math.PI * 2);
+      star._speed = randFloat(0.5) + 0.3;
+      this.bgLayer.addChild(star);
+      this.stars.push(star);
+    }
+
+    // Floating hexagon fragments
+    this.hexagons = [];
+    for (let i = 0; i < 12; i++) {
+      const hex = new PIXI.Graphics();
+      const size = randFloat(15) + 10;
+      const color = THEME.bgParticleColors[rand(THEME.bgParticleColors.length)];
+      this.drawHexagon(hex, 0, 0, size);
+      hex.fill({ color, alpha: 0.12 });
+      hex.stroke({ width: 1.5, color, alpha: 0.3 });
+      hex.x = randFloat(w);
+      hex.y = randFloat(h);
+      hex._phase = randFloat(Math.PI * 2);
+      hex._speedX = (randFloat(0.3) - 0.15) * 20;
+      hex._speedY = (randFloat(0.3) - 0.15) * 20;
+      hex._rotSpeed = (randFloat(0.3) - 0.15) * 0.5;
+      this.bgLayer.addChild(hex);
+      this.hexagons.push(hex);
+    }
+
+    // Ocean waves
+    this.waves = [];
+    for (let i = 0; i < 5; i++) {
+      const wave = new PIXI.Graphics();
+      wave._baseY = h * 0.7 + i * 30;
+      wave._amp = 15 + i * 5;
+      wave._freq = 0.008 + i * 0.002;
+      wave._speed = 0.3 + i * 0.1;
+      wave._color = THEME.bgParticleColors[i % THEME.bgParticleColors.length];
+      this.bgLayer.addChild(wave);
+      this.waves.push(wave);
+    }
+
+    // Bubbles
+    this.bubbles = [];
+    for (let i = 0; i < 15; i++) {
+      const bubble = new PIXI.Graphics();
+      const sz = randFloat(4) + 2;
+      bubble.circle(0, 0, sz).fill({ color: 0xffffff, alpha: 0.15 });
+      bubble.circle(-sz * 0.3, -sz * 0.3, sz * 0.3).fill({ color: 0xffffff, alpha: 0.3 });
+      bubble.x = randFloat(w);
+      bubble.y = randFloat(h);
+      bubble._speed = randFloat(20) + 10;
+      bubble._drift = (randFloat(0.5) - 0.25) * 10;
+      bubble._size = sz;
+      this.bgLayer.addChild(bubble);
+      this.bubbles.push(bubble);
+    }
+
+    // Meteor system (spawned periodically)
+    this.meteors = [];
+    this._meteorTimer = 0;
+  }
+
+  drawHexagon(gfx, x, y, size) {
+    const points = [];
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 3) * i - Math.PI / 6;
+      points.push(x + Math.cos(angle) * size, y + Math.sin(angle) * size);
+    }
+    gfx.poly(points);
+  }
+
+  lerpColor(c1, c2, t) {
+    const r1 = (c1 >> 16) & 0xff, g1 = (c1 >> 8) & 0xff, b1 = c1 & 0xff;
+    const r2 = (c2 >> 16) & 0xff, g2 = (c2 >> 8) & 0xff, b2 = c2 & 0xff;
+    const r = Math.round(r1 + (r2 - r1) * t);
+    const g = Math.round(g1 + (g2 - g1) * t);
+    const b = Math.round(b1 + (b2 - b1) * t);
+    return (r << 16) | (g << 8) | b;
+  }
+
+  createTiles() {
+    const { rows, cols, grid } = this.game;
+    this.tiles = [];
+    for (let r = 0; r < rows; r++) {
+      this.tiles.push([]);
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c] !== 0) {
+          const tile = this.createTile(r, c, grid[r][c]);
+          this.tiles[r].push(tile);
+        } else {
+          this.tiles[r].push(null);
+        }
+      }
+    }
+    this.resize();
+  }
+
+  createTile(r, c, type) {
+    const container = new PIXI.Container();
+    const typeIdx = (type - 1) % AVATAR_COLORS.length;
+    const color = AVATAR_COLORS[typeIdx];
+
+    // Shadow
+    const shadow = new PIXI.Graphics();
+    shadow.ellipse(0, 0, this.tileSize * 0.35, this.tileSize * 0.12);
+    shadow.fill({ color: 0x000000, alpha: 0.2 });
+    container.addChild(shadow);
+
+    // Tile background (rounded rect)
+    const bg = new PIXI.Graphics();
+    const half = this.tileSize * 0.42;
+    bg.roundRect(-half, -half, half * 2, half * 2, THEME.cellRadius);
+    bg.fill({ color: 0xffffff, alpha: 0.95 });
+    bg.stroke({ width: 2, color: this.lightenColor(color, 0.3), alpha: 0.8 });
+    container.addChild(bg);
+
+    // Bottom water reflection highlight
+    const reflect = new PIXI.Graphics();
+    reflect.roundRect(-half * 0.85, half * 0.3, half * 1.7, half * 0.35, 4);
+    reflect.fill({ color: color, alpha: 0.12 });
+    container.addChild(reflect);
+
+    // Avatar sprite
+    const sprite = new PIXI.Sprite(this.textures[typeIdx]);
+    const spSize = this.tileSize * 0.65;
+    sprite.width = spSize;
+    sprite.height = spSize;
+    sprite.anchor.set(0.5);
+    sprite.x = 0;
+    sprite.y = -this.tileSize * 0.02;
+    container.addChild(sprite);
+
+    // Selected glow (initially hidden)
+    const glow = new PIXI.Graphics();
+    glow.roundRect(-half - 3, -half - 3, half * 2 + 6, half * 2 + 6, THEME.cellRadius + 3);
+    glow.stroke({ width: 3, color: THEME.selectedGlow, alpha: 0 });
+    container.addChild(glow);
+
+    container._shadow = shadow;
+    container._bg = bg;
+    container._sprite = sprite;
+    container._glow = glow;
+    container._color = color;
+    container._type = type;
+    container._row = r;
+    container._col = c;
+    container._phase = randFloat(Math.PI * 2);
+    container._floatAmp = randFloat(2) + 3;
+    container._floatSpeed = randFloat(0.5) + 0.25;
+    container._rotAmp = randFloat(0.03);
+    container._rotSpeed = randFloat(0.5) + 0.3;
+    container._selected = false;
+    container._hintHighlight = false;
+    container._baseScale = 1;
+    container._eliminating = false;
+
+    this.tileLayer.addChild(container);
+    return container;
+  }
+
+  lightenColor(color, amount) {
+    const r = Math.min(255, ((color >> 16) & 0xff) + Math.round(255 * amount));
+    const g = Math.min(255, ((color >> 8) & 0xff) + Math.round(255 * amount));
+    const b = Math.min(255, (color & 0xff) + Math.round(255 * amount));
+    return (r << 16) | (g << 8) | b;
+  }
+
+  resize() {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const { rows, cols } = this.game;
+
+    // Calculate tile size to fit in canvas with padding
+    const padX = 20, padY = 20;
+    const maxTileW = (w - padX * 2) / cols;
+    const maxTileH = (h - padY * 2) / rows;
+    this.tileSize = Math.min(maxTileW, maxTileH, 72);
+    this.tileSize = Math.max(this.tileSize, 24);
+
+    const gridW = this.tileSize * cols;
+    const gridH = this.tileSize * rows;
+    this.offsetX = (w - gridW) / 2;
+    this.offsetY = (h - gridH) / 2;
+
+    // Reposition tiles
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = this.tiles[r] && this.tiles[r][c];
+        if (tile) {
+          this.updateTilePosition(tile, r, c);
+          this.updateTileSize(tile);
+        }
+      }
+    }
+
+    // Resize background
+    if (this.bgGfx) {
+      this.bgGfx.clear();
+      this.bgGfx.rect(0, 0, w, h).fill({ color: THEME.boardBg });
+      for (let i = 0; i < 20; i++) {
+        const ratio = i / 20;
+        const colorVal = this.lerpColor(THEME.boardBg, THEME.boardBg2, ratio);
+        this.bgGfx.rect(0, ratio * h, w, h / 20 + 1).fill({ color: colorVal, alpha: 0.5 });
+      }
+    }
+  }
+
+  updateTilePosition(tile, r, c) {
+    tile.x = this.offsetX + (c + 0.5) * this.tileSize;
+    tile.y = this.offsetY + (r + 0.5) * this.tileSize;
+  }
+
+  updateTileSize(tile) {
+    const half = this.tileSize * 0.42;
+    // Redraw background
+    tile._bg.clear();
+    tile._bg.roundRect(-half, -half, half * 2, half * 2, THEME.cellRadius);
+    tile._bg.fill({ color: 0xffffff, alpha: 0.95 });
+    tile._bg.stroke({ width: 2, color: this.lightenColor(tile._color, 0.3), alpha: 0.8 });
+
+    // Redraw glow
+    tile._glow.clear();
+    tile._glow.roundRect(-half - 3, -half - 3, half * 2 + 6, half * 2 + 6, THEME.cellRadius + 3);
+    const glowAlpha = tile._selected ? 0.9 : (tile._hintHighlight ? 0.6 : 0);
+    tile._glow.stroke({ width: 3, color: tile._selected ? THEME.selectedGlow : THEME.hintColor, alpha: glowAlpha });
+
+    // Redraw shadow
+    tile._shadow.clear();
+    tile._shadow.ellipse(0, 0, this.tileSize * 0.35, this.tileSize * 0.12);
+    tile._shadow.fill({ color: 0x000000, alpha: 0.2 });
+
+    // Redraw reflection
+    if (tile.children[2]) {
+      tile.children[2].clear();
+      tile.children[2].roundRect(-half * 0.85, half * 0.3, half * 1.7, half * 0.35, 4);
+      tile.children[2].fill({ color: tile._color, alpha: 0.12 });
+    }
+
+    // Resize sprite
+    const spSize = this.tileSize * 0.65;
+    tile._sprite.width = spSize;
+    tile._sprite.height = spSize;
+  }
+
+  getTileAtPoint(x, y) {
+    const { rows, cols } = this.game;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = this.tiles[r] && this.tiles[r][c];
+        if (!tile || tile._eliminating) continue;
+        const dx = Math.abs(x - tile.x);
+        const dy = Math.abs(y - tile.y);
+        const half = this.tileSize * 0.45;
+        if (dx <= half && dy <= half) {
+          return { r, c, tile };
+        }
+      }
+    }
+    return null;
+  }
+
+  handleTap(x, y) {
+    if (!this.game || this.game.isPaused || this.game.isComplete || this.game.isFailed) return;
+
+    const hit = this.getTileAtPoint(x, y);
+    if (!hit) {
+      return;
+    }
+
+    // Clear hint highlight
+    this.clearHintHighlight();
+
+    const { r, c, tile } = hit;
+
+    if (!this.selected) {
+      // First selection
+      this.selected = { r, c };
+      tile._selected = true;
+      this.updateTileSize(tile);
+    } else {
+      if (this.selected.r === r && this.selected.c === c) {
+        // Deselect
+        tile._selected = false;
+        this.updateTileSize(tile);
+        this.selected = null;
+        return;
+      }
+
+      const prevTile = this.tiles[this.selected.r][this.selected.c];
+      const game = this.game;
+
+      // Check if same type
+      if (game.grid[r][c] === game.grid[this.selected.r][this.selected.c]) {
+        // Check path
+        const path = Logic.findPath(game.grid, game.rows, game.cols, this.selected.r, this.selected.c, r, c);
+        if (path) {
+          // Success! Draw connection line and eliminate
+          this.drawConnection(path, AVATAR_COLORS[(game.grid[r][c] - 1) % AVATAR_COLORS.length]);
+          const prevR = this.selected.r, prevC = this.selected.c;
+          const result = game.eliminate(prevR, prevC, r, c);
+
+          // Eliminate animation
+          this.eliminateTile(prevTile, result);
+          this.eliminateTile(tile, result);
+
+          // Clear selection
+          if (prevTile) { prevTile._selected = false; this.updateTileSize(prevTile); }
+          this.selected = null;
+
+          // Update UI
+          if (this.onUpdate) this.onUpdate();
+
+          // Check complete
+          if (game.checkComplete()) {
+            game.isComplete = true;
+            if (this.onComplete) this.onComplete();
+          } else if (game.checkDeadlock()) {
+            // Auto shuffle
+            toast('无解！自动洗牌');
+            setTimeout(() => {
+              game.useShuffleAuto();
+              this.refreshTiles();
+              if (this.onUpdate) this.onUpdate();
+            }, 500);
+          }
+
+          // Combo storm
+          if (result.combo >= 5) {
+            this.triggerComboStorm();
+          }
+          return;
+        }
+      }
+
+      // Failed match
+      this.showError(prevTile);
+      this.showError(tile);
+
+      // Reset combo
+      game.combo = 0;
+      if (this.onUpdate) this.onUpdate();
+
+      // Deselect previous, select new
+      if (prevTile) { prevTile._selected = false; this.updateTileSize(prevTile); }
+      this.selected = { r, c };
+      tile._selected = true;
+      this.updateTileSize(tile);
+    }
+  }
+
+  drawConnection(path, color) {
+    // Convert expanded coords to screen coords
+    const points = path.map(p => ({
+      x: this.offsetX + (p.c - 0.5) * this.tileSize,
+      y: this.offsetY + (p.r - 0.5) * this.tileSize,
+    }));
+
+    // Three-layer line
+    const lineContainer = new PIXI.Container();
+
+    const drawLine = (width, alpha, lineColor) => {
+      const g = new PIXI.Graphics();
+      for (let i = 0; i < points.length - 1; i++) {
+        g.moveTo(points[i].x, points[i].y);
+        g.lineTo(points[i + 1].x, points[i + 1].y);
+      }
+      g.stroke({ width, color: lineColor, alpha, cap: 'round', join: 'round' });
+      return g;
+    };
+
+    const outerLine = drawLine(8, 0.3, color);
+    const mainLine = drawLine(4, 0.9, color);
+    const highlight = drawLine(2, 0.8, 0xffffff);
+
+    lineContainer.addChild(outerLine);
+    lineContainer.addChild(mainLine);
+    lineContainer.addChild(highlight);
+    this.lineLayer.addChild(lineContainer);
+
+    // Animate: draw in (200ms), then shrink and disappear (300ms)
+    lineContainer.alpha = 0;
+    addAnim({
+      duration: 200,
+      easing: Easing.easeOutQuad,
+      onUpdate: (t) => {
+        lineContainer.alpha = t;
+        // Progressive draw: mask points
+        const totalSegs = points.length - 1;
+        const visibleSegs = Math.ceil(totalSegs * t);
+        outerLine.clear();
+        mainLine.clear();
+        highlight.clear();
+        const drawPartial = (g, width, alpha, lineColor) => {
+          for (let i = 0; i < visibleSegs; i++) {
+            let endT = 1;
+            if (i === visibleSegs - 1) endT = (totalSegs * t) - (visibleSegs - 1);
+            const p0 = points[i];
+            const p1 = points[i + 1];
+            const px = p0.x + (p1.x - p0.x) * endT;
+            const py = p0.y + (p1.y - p0.y) * endT;
+            g.moveTo(p0.x, p0.y);
+            g.lineTo(px, py);
+            g.stroke({ width, color: lineColor, alpha, cap: 'round', join: 'round' });
+          }
+        };
+        drawPartial(outerLine, 8, 0.3, color);
+        drawPartial(mainLine, 4, 0.9, color);
+        drawPartial(highlight, 2, 0.8, 0xffffff);
+      },
+      onComplete: () => {
+        addAnim({
+          duration: 300,
+          easing: Easing.easeInOutQuad,
+          onUpdate: (t) => {
+            // Fade out from both ends toward center
+            const fade = 1 - t;
+            lineContainer.alpha = fade;
+          },
+          onComplete: () => {
+            this.lineLayer.removeChild(lineContainer);
+            lineContainer.destroy();
+          },
+        });
+      },
+    });
+  }
+
+  eliminateTile(tile, result) {
+    if (!tile) return;
+    tile._eliminating = true;
+    tile._selected = false;
+
+    const startX = tile.x, startY = tile.y;
+    const startScale = tile.scale.x;
+    const color = tile._color;
+
+    // Burst particles
+    this.spawnParticles(startX, startY, color, 14);
+
+    // Ripple effect
+    this.spawnRipple(startX, startY, color);
+
+    // Shrink and fade
+    addAnim({
+      duration: 300,
+      easing: Easing.easeOutCubic,
+      onUpdate: (t) => {
+        tile.scale.set(startScale * (1 - t));
+        tile.alpha = 1 - t;
+        tile.rotation = t * 0.5;
+      },
+      onComplete: () => {
+        if (tile.parent) tile.parent.removeChild(tile);
+        tile.destroy();
+        const r = tile._row, c = tile._col;
+        if (this.tiles[r] && this.tiles[r][c]) this.tiles[r][c] = null;
+      },
+    });
+  }
+
+  spawnParticles(x, y, color, count) {
+    const particles = [];
+    for (let i = 0; i < count; i++) {
+      const p = new PIXI.Graphics();
+      const sz = randFloat(3) + 2;
+      // Star shape
+      const points = [];
+      for (let j = 0; j < 5; j++) {
+        const a1 = (Math.PI * 2 / 5) * j - Math.PI / 2;
+        const a2 = a1 + Math.PI / 5;
+        points.push(Math.cos(a1) * sz, Math.sin(a1) * sz);
+        points.push(Math.cos(a2) * sz * 0.4, Math.sin(a2) * sz * 0.4);
+      }
+      p.poly(points);
+      p.fill({ color, alpha: 1 });
+      p.x = x; p.y = y;
+      const angle = (Math.PI * 2 / count) * i + randFloat(0.3);
+      const speed = randFloat(80) + 40;
+      p._vx = Math.cos(angle) * speed;
+      p._vy = Math.sin(angle) * speed;
+      p._life = 1;
+      p._rotSpeed = (randFloat(0.5) - 0.25) * 10;
+      this.fxLayer.addChild(p);
+      particles.push(p);
+    }
+
+    addAnim({
+      duration: 600,
+      easing: Easing.easeOutQuad,
+      onUpdate: (t) => {
+        const dt = 0.016; // approx
+        for (const p of particles) {
+          p.x += p._vx * dt;
+          p.y += p._vy * dt;
+          p._vy += 200 * dt; // gravity
+          p._vx *= 0.96;
+          p.rotation += p._rotSpeed * dt;
+          p.alpha = 1 - t;
+          p.scale.set(1 - t * 0.5);
+        }
+      },
+      onComplete: () => {
+        for (const p of particles) {
+          if (p.parent) p.parent.removeChild(p);
+          p.destroy();
+        }
+      },
+    });
+  }
+
+  spawnRipple(x, y, color) {
+    const ripple = new PIXI.Graphics();
+    ripple.x = x; ripple.y = y;
+    this.fxLayer.addChild(ripple);
+
+    addAnim({
+      duration: 500,
+      easing: Easing.easeOutQuad,
+      onUpdate: (t) => {
+        const radius = t * this.tileSize * 0.8;
+        const alpha = (1 - t) * 0.6;
+        ripple.clear();
+        ripple.circle(0, 0, radius);
+        ripple.stroke({ width: 2, color, alpha });
+      },
+      onComplete: () => {
+        if (ripple.parent) ripple.parent.removeChild(ripple);
+        ripple.destroy();
+      },
+    });
+  }
+
+  showError(tile) {
+    if (!tile) return;
+    const startX = tile.x;
+    // Shake animation
+    addAnim({
+      duration: 300,
+      easing: Easing.linear,
+      onUpdate: (t) => {
+        tile.x = startX + Math.sin(t * Math.PI * 6) * 4;
+      },
+      onComplete: () => { tile.x = startX; },
+    });
+
+    // Red X flash
+    const xMark = new PIXI.Graphics();
+    const sz = this.tileSize * 0.3;
+    xMark.moveTo(-sz, -sz).lineTo(sz, sz)
+          .moveTo(sz, -sz).lineTo(-sz, sz);
+    xMark.stroke({ width: 4, color: THEME.errorColor, alpha: 0.9, cap: 'round' });
+    xMark.x = tile.x; xMark.y = tile.y;
+    this.fxLayer.addChild(xMark);
+
+    addAnim({
+      duration: 400,
+      easing: Easing.easeOutQuad,
+      onUpdate: (t) => {
+        xMark.alpha = Math.sin(t * Math.PI);
+        xMark.scale.set(0.5 + t * 0.5);
+      },
+      onComplete: () => {
+        if (xMark.parent) xMark.parent.removeChild(xMark);
+        xMark.destroy();
+      },
+    });
+  }
+
+  showHint(pair) {
+    this.clearHintHighlight();
+    const tileA = this.tiles[pair.a.r][pair.a.c];
+    const tileB = this.tiles[pair.b.r][pair.b.c];
+    if (tileA) { tileA._hintHighlight = true; this.updateTileSize(tileA); }
+    if (tileB) { tileB._hintHighlight = true; this.updateTileSize(tileB); }
+    this.hintHighlight = { a: pair.a, b: pair.b, tiles: [tileA, tileB] };
+
+    // Auto clear after 2 seconds
+    setTimeout(() => this.clearHintHighlight(), 2000);
+  }
+
+  clearHintHighlight() {
+    if (this.hintHighlight) {
+      for (const t of this.hintHighlight.tiles) {
+        if (t) { t._hintHighlight = false; this.updateTileSize(t); }
+      }
+      this.hintHighlight = null;
+    }
+  }
+
+  refreshTiles() {
+    // After shuffle, update tile sprites to match new grid with animation
+    const { rows, cols, grid } = this.game;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        let tile = this.tiles[r] && this.tiles[r][c];
+        if (grid[r][c] !== 0 && !tile) {
+          // Create new tile
+          tile = this.createTile(r, c, grid[r][c]);
+          this.tiles[r][c] = tile;
+        } else if (grid[r][c] === 0 && tile) {
+          // Remove tile
+          if (tile.parent) tile.parent.removeChild(tile);
+          tile.destroy();
+          this.tiles[r][c] = null;
+        } else if (tile && grid[r][c] !== 0) {
+          // Update type if changed
+          const newType = grid[r][c];
+          if (tile._type !== newType) {
+            const typeIdx = (newType - 1) % AVATAR_COLORS.length;
+            tile._type = newType;
+            tile._color = AVATAR_COLORS[typeIdx];
+            tile._sprite.texture = this.textures[typeIdx];
+            this.updateTileSize(tile);
+          }
+        }
+      }
+    }
+    // Play shuffle animation
+    this.playShuffleAnimation();
+  }
+
+  playShuffleAnimation() {
+    const { rows, cols } = this.game;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = this.tiles[r] && this.tiles[r][c];
+        if (!tile || tile._eliminating) continue;
+        const delay = (r + c) * 30;
+        const baseScale = tile._baseScale || 1;
+        setTimeout(() => {
+          if (!tile.parent) return;
+          const startScale = tile.scale.x;
+          // Shrink and rotate
+          addAnim({
+            duration: 250,
+            easing: Easing.easeInOutQuad,
+            onUpdate: (t) => {
+              const s = startScale * (1 - t * 0.7);
+              tile.scale.set(s);
+              tile.rotation = t * Math.PI;
+            },
+            onComplete: () => {
+              // Scale back and straighten
+              addAnim({
+                duration: 300,
+                easing: Easing.easeOutBack,
+                onUpdate: (t) => {
+                  const s = startScale * 0.3 + startScale * 0.7 * t;
+                  tile.scale.set(s);
+                  tile.rotation = Math.PI * (1 - t);
+                },
+                onComplete: () => {
+                  tile.scale.set(baseScale);
+                  tile.rotation = 0;
+                },
+              });
+            },
+          });
+        }, delay);
+      }
+    }
+  }
+
+  triggerComboStorm() {
+    toast('连击风暴！×' + this.game.combo);
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    // Full screen particle burst
+    for (let i = 0; i < 30; i++) {
+      const x = randFloat(w);
+      const y = randFloat(h);
+      const color = THEME.starColors[rand(THEME.starColors.length)];
+      this.spawnParticles(x, y, color, 8);
+    }
+  }
+
+  triggerFireworks() {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    let round = 0;
+    const maxRounds = 12;
+    const fire = () => {
+      if (round >= maxRounds) return;
+      round++;
+      const count = 5 + rand(4);
+      for (let i = 0; i < count; i++) {
+        const x = randFloat(w * 0.8) + w * 0.1;
+        const y = randFloat(h * 0.5) + h * 0.1;
+        const color = THEME.fireworkColors[rand(THEME.fireworkColors.length)];
+        this.spawnFirework(x, y, color);
+      }
+      setTimeout(fire, 300 + rand(300));
+    };
+    fire();
+  }
+
+  spawnFirework(x, y, color) {
+    const particles = [];
+    const count = 16;
+    for (let i = 0; i < count; i++) {
+      const p = new PIXI.Graphics();
+      p.circle(0, 0, randFloat(2) + 1.5);
+      p.fill({ color, alpha: 1 });
+      p.x = x; p.y = y;
+      const angle = (Math.PI * 2 / count) * i;
+      const speed = randFloat(60) + 40;
+      p._vx = Math.cos(angle) * speed;
+      p._vy = Math.sin(angle) * speed;
+      p._life = 1;
+      this.fxLayer.addChild(p);
+      particles.push(p);
+    }
+
+    addAnim({
+      duration: 800,
+      easing: Easing.easeOutQuad,
+      onUpdate: (t) => {
+        const dt = 0.016;
+        for (const p of particles) {
+          p.x += p._vx * dt;
+          p.y += p._vy * dt;
+          p._vy += 80 * dt;
+          p._vx *= 0.98;
+          p.alpha = 1 - t;
+        }
+      },
+      onComplete: () => {
+        for (const p of particles) {
+          if (p.parent) p.parent.removeChild(p);
+          p.destroy();
+        }
+      },
+    });
+  }
+
+  spawnMeteor() {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const meteor = new PIXI.Graphics();
+    const len = randFloat(40) + 20;
+    meteor.moveTo(0, 0).lineTo(len, len * 0.3);
+    meteor.stroke({ width: 2, color: 0xffffff, alpha: 0.8, cap: 'round' });
+    meteor.circle(0, 0, 2).fill({ color: 0xffffff, alpha: 1 });
+    meteor.x = randFloat(w * 0.5);
+    meteor.y = randFloat(h * 0.3);
+    meteor._vx = randFloat(200) + 150;
+    meteor._vy = randFloat(100) + 50;
+    meteor._life = 1;
+    this.bgLayer.addChild(meteor);
+    this.meteors.push(meteor);
+  }
+
+  tick() {
+    this.time += 0.016;
+    const dt = 0.016;
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+
+    // Animate stars
+    for (const star of this.stars) {
+      star.alpha = 0.3 + Math.sin(this.time * star._speed + star._phase) * 0.3 + 0.3;
+    }
+
+    // Animate hexagons
+    for (const hex of this.hexagons) {
+      hex.x += hex._speedX * dt;
+      hex.y += hex._speedY * dt;
+      hex.rotation += hex._rotSpeed * dt;
+      if (hex.x < -50) hex.x = w + 50;
+      if (hex.x > w + 50) hex.x = -50;
+      if (hex.y < -50) hex.y = h + 50;
+      if (hex.y > h + 50) hex.y = -50;
+    }
+
+    // Animate waves
+    for (const wave of this.waves) {
+      wave.clear();
+      wave.moveTo(0, wave._baseY);
+      for (let x = 0; x <= w; x += 4) {
+        const y = wave._baseY + Math.sin(x * wave._freq + this.time * wave._speed) * wave._amp;
+        wave.lineTo(x, y);
+      }
+      wave.lineTo(w, h);
+      wave.lineTo(0, h);
+      wave.closePath();
+      wave.fill({ color: wave._color, alpha: 0.06 });
+      wave.stroke({ width: 1, color: wave._color, alpha: 0.15 });
+    }
+
+    // Animate bubbles
+    for (const bubble of this.bubbles) {
+      bubble.y -= bubble._speed * dt;
+      bubble.x += Math.sin(this.time * 2 + bubble._size) * bubble._drift * dt;
+      if (bubble.y < -20) {
+        bubble.y = h + 20;
+        bubble.x = randFloat(w);
+      }
+    }
+
+    // Spawn meteors
+    this._meteorTimer += dt;
+    if (this._meteorTimer > 3 + randFloat(4)) {
+      this._meteorTimer = 0;
+      this.spawnMeteor();
+    }
+    // Animate meteors
+    for (let i = this.meteors.length - 1; i >= 0; i--) {
+      const m = this.meteors[i];
+      m.x += m._vx * dt;
+      m.y += m._vy * dt;
+      m._life -= dt * 0.5;
+      m.alpha = m._life;
+      if (m._life <= 0 || m.x > w + 100 || m.y > h + 100) {
+        if (m.parent) m.parent.removeChild(m);
+        m.destroy();
+        this.meteors.splice(i, 1);
+      }
+    }
+
+    // Animate tiles (floating effect)
+    const { rows, cols } = this.game;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = this.tiles[r] && this.tiles[r][c];
+        if (!tile || tile._eliminating) continue;
+        const floatY = Math.sin(this.time * tile._floatSpeed + tile._phase) * tile._floatAmp;
+        const rot = Math.sin(this.time * tile._rotSpeed + tile._phase) * tile._rotAmp;
+        const baseX = this.offsetX + (c + 0.5) * this.tileSize;
+        const baseY = this.offsetY + (r + 0.5) * this.tileSize;
+        if (tile._selected) {
+          tile.y = baseY + Math.sin(this.time * tile._floatSpeed * 1.5 + tile._phase) * 10;
+          tile.x = baseX;
+          tile.scale.set(1.1);
+          tile.rotation = rot * 2;
+        } else {
+          tile.y = baseY + floatY;
+          tile.x = baseX;
+          tile.scale.set(1);
+          tile.rotation = rot;
+        }
+        // Shadow size based on float height
+        const floatRatio = (floatY + tile._floatAmp) / (tile._floatAmp * 2); // 0 to 1
+        tile._shadow.scale.set(1 + floatRatio * 0.3, 1 + floatRatio * 0.2);
+        tile._shadow.alpha = 0.2 - floatRatio * 0.08;
+      }
+    }
+
+    // Update animations
+    updateAnims();
+  }
+
+  destroy() {
+    // Remove ticker callback with correct reference
+    if (this._tickFn) {
+      this.app.ticker.remove(this._tickFn);
+      this._tickFn = null;
+    }
+    // Remove tap handler
+    if (this._tapHandler) {
+      this.app.stage.off('pointertap', this._tapHandler);
+      this._tapHandler = null;
+    }
+    this.app.stage.removeAllListeners();
+    // Destroy all layers and their children
+    this.bgLayer.destroy({ children: true });
+    this.boardBgLayer.destroy({ children: true });
+    this.tileLayer.destroy({ children: true });
+    this.lineLayer.destroy({ children: true });
+    this.fxLayer.destroy({ children: true });
+    // Clear references
+    this.tiles = [];
+    this.stars = [];
+    this.hexagons = [];
+    this.waves = [];
+    this.bubbles = [];
+    this.meteors = [];
+    this.selected = null;
+    this.hintHighlight = null;
+  }
+}
+
+// ============================== App Controller ==============================
+class App {
+  constructor() {
+    this.game = null;
+    this.renderer = null;
+    this.pixiApp = null;
+    this.timerInterval = null;
+    this.selectedDiff = 0;
+    this.savedProgress = null;
+    this.ro = null;
+
+    this.init();
+  }
+
+  async init() {
+    this.setupDifficultyScreen();
+    this.setupButtons();
+    await this.initPixi();
+    this.setupResizeObserver();
+    this.checkSavedProgress();
+  }
+
+  async initPixi() {
+    const canvas = $('game-canvas');
+    const container = $('game-container');
+    let w = container.clientWidth;
+    let h = container.clientHeight;
+    if (w === 0 || h === 0) {
+      void container.offsetHeight;
+      w = container.clientWidth || window.innerWidth;
+      h = container.clientHeight || window.innerHeight;
+    }
+    this.pixiApp = new PIXI.Application();
+    await this.pixiApp.init({
+      canvas, width: w, height: h,
+      backgroundAlpha: 0, antialias: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+    });
+  }
+
+  setupResizeObserver() {
+    const container = $('game-container');
+    this.ro = new ResizeObserver(() => {
+      if (this.pixiApp && container.clientWidth > 0 && container.clientHeight > 0) {
+        this.pixiApp.renderer.resize(container.clientWidth, container.clientHeight);
+        if (this.renderer) this.renderer.resize();
+      }
+    });
+    this.ro.observe(container);
+  }
+
+  setupDifficultyScreen() {
+    const grid = $('diff-grid');
+    grid.innerHTML = '';
+    DIFFICULTIES.forEach((d, i) => {
+      const card = document.createElement('button');
+      card.className = 'diff-card' + (i === 0 ? ' selected' : '');
+      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.rows}×${d.cols} · ${d.types}种</span><span class="dc-time">${d.rows}×${d.cols}</span>`;
+      card.onclick = () => {
+        document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        this.selectedDiff = i;
+      };
+      grid.appendChild(card);
+    });
+    this.selectedDiff = 0;
+  }
+
+  setupButtons() {
+    $('btn-start').onclick = () => this.startNewGame(this.selectedDiff);
+    $('btn-continue').onclick = () => this.continueGame();
+    $('btn-menu').onclick = () => window.location.href = 'menu.html';
+    $('btn-back').onclick = () => this.backToDifficulty();
+    $('btn-pause').onclick = () => this.togglePause();
+    $('btn-resume').onclick = () => this.togglePause();
+
+    // Score text click - easter egg
+    $('score-text').onclick = () => this.onScoreClick();
+    // Top shuffle button
+    $('btn-shuffle-top').onclick = () => this.useShuffle();
+
+    // Modal buttons
+    $('btn-replay').onclick = () => { this.hideModal('complete-modal'); this.startNewGame(this.game.diffIndex); };
+    $('btn-back-menu-win').onclick = () => { this.hideModal('complete-modal'); window.location.href = 'menu.html'; };
+    $('btn-replay-fail').onclick = () => { this.hideModal('fail-modal'); this.startNewGame(this.game.diffIndex); };
+    $('btn-back-menu-fail').onclick = () => { this.hideModal('fail-modal'); window.location.href = 'menu.html'; };
+  }
+
+  checkSavedProgress() {
+    this.savedProgress = Storage.loadProgress();
+    if (this.savedProgress && this.savedProgress.grid) {
+      $('btn-continue').style.display = '';
+    }
+  }
+
+  backToDifficulty() {
+    if (this.timerInterval) { clearInterval(this.timerInterval); this.timerInterval = null; }
+    if (this.game) {
+      Storage.saveProgress(this.game);
+    }
+    if (this.renderer) {
+      this.renderer.destroy();
+      this.renderer = null;
+    }
+    this.game = null;
+    $('topbar').style.display = 'none';
+    $('difficulty-screen').classList.remove('hidden');
+    this.checkSavedProgress();
+  }
+
+  startNewGame(diffIndex) {
+    $('difficulty-screen').classList.add('hidden');
+    $('loading-screen').classList.remove('hidden');
+    Storage.clearProgress();
+    setTimeout(async () => {
+      this.game = new LianliankanGame(diffIndex);
+      this.game.generate();
+      await this.startGame();
+    }, 50);
+  }
+
+  continueGame() {
+    if (!this.savedProgress) return;
+    $('difficulty-screen').classList.add('hidden');
+    $('loading-screen').classList.remove('hidden');
+    setTimeout(async () => {
+      this.game = new LianliankanGame(this.savedProgress.diffIndex);
+      this.game.restore(this.savedProgress);
+      await this.startGame();
+    }, 50);
+  }
+
+  async startGame() {
+    $('loading-screen').classList.remove('hidden');
+    $('topbar').style.display = 'none';
+
+    // Destroy previous renderer if exists (e.g., replay from modal)
+    if (this.renderer) {
+      this.renderer.destroy();
+      this.renderer = null;
+    }
+
+    // Let DOM update so loading screen is visible
+    await new Promise(r => requestAnimationFrame(r));
+
+    const diff = DIFFICULTIES[this.game.diffIndex];
+    $('diff-label').textContent = diff.name;
+
+    // Create renderer and load textures while loading screen is visible
+    this.renderer = new GameRenderer(this.game, this.pixiApp);
+    await this.renderer.loadTextures();
+    this.renderer.init();
+    this.renderer.onUpdate = () => this.updateUI();
+    this.renderer.onComplete = () => this.handleComplete();
+
+    // Now hide loading and show game UI
+    $('loading-screen').classList.add('hidden');
+    $('topbar').style.display = '';
+
+    requestAnimationFrame(() => {
+      if (this.renderer) this.renderer.resize();
+    });
+
+    this.updateUI();
+    this.startTimer();
+    Storage.saveProgress(this.game);
+  }
+
+  startTimer() {
+    if (this.timerInterval) clearInterval(this.timerInterval);
+    this._lastTick = performance.now();
+    this.timerInterval = setInterval(() => {
+      if (this.game.isPaused || this.game.isComplete || this.game.isFailed) return;
+      const now = performance.now();
+      const dt = (now - this._lastTick) / 1000;
+      this._lastTick = now;
+      this.game.elapsedTime += dt;
+      // No countdown - remainingTime stays unchanged
+      // Reset combo if timeout (3 second window)
+      if (this.game.combo > 0 && (now - this.game.lastElimTime) > 3000) {
+        this.game.combo = 0;
+      }
+      this.updateCombo();
+      // Save progress every 5 seconds
+      if (Math.floor(this.game.elapsedTime) % 5 === 0) {
+        Storage.saveProgress(this.game);
+      }
+    }, 200);
+  }
+
+  updateCombo() {
+    const el = $('combo-badge');
+    if (this.game.combo > 0) {
+      el.textContent = '×' + this.game.combo;
+      el.style.display = '';
+    } else {
+      el.style.display = 'none';
+    }
+  }
+
+  updateUI() {
+    $('score-text').childNodes[0].nodeValue = this.game.score;
+    this.updateCombo();
+    Storage.saveProgress(this.game);
+  }
+
+  togglePause() {
+    if (this.game.isComplete || this.game.isFailed) return;
+    this.game.isPaused = !this.game.isPaused;
+    $('pause-overlay').classList.toggle('show', this.game.isPaused);
+    if (this.game.isPaused) {
+      this._lastTick = performance.now();
+    } else {
+      this._lastTick = performance.now();
+    }
+  }
+
+  useHint() {
+    // Hint button removed from UI; kept for compatibility
+  }
+
+  useShuffle() {
+    if (this.game.isPaused) return;
+    if (this.game.useShuffle()) {
+      this.renderer.refreshTiles();
+      this.updateUI();
+      toast('洗牌完成 (-50分)');
+    }
+  }
+
+  useBomb() {
+    // Bomb button removed from UI; kept for compatibility
+  }
+
+  onScoreClick() {
+    // Easter egg: click score text
+    // 3 clicks -> fireworks + free shuffle
+    // 4 clicks -> fireworks + hint highlight
+    this.scoreClicks = (this.scoreClicks || 0) + 1;
+    clearTimeout(this.scoreClickTimer);
+    this.scoreClickTimer = setTimeout(() => { this.scoreClicks = 0; }, 1500);
+
+    if (this.scoreClicks === 3) {
+      // Trigger: fireworks + free shuffle
+      this.renderer.triggerFireworks();
+      this.game.useShuffleFree();
+      this.renderer.refreshTiles();
+      this.updateUI();
+      toast('彩蛋触发！免费洗牌');
+    }
+    if (this.scoreClicks === 4) {
+      // Trigger: fireworks + hint highlight
+      this.renderer.triggerFireworks();
+      const pair = this.game.findHintPair();
+      if (pair) {
+        this.renderer.showHint(pair);
+        $('egg-flash').classList.add('show');
+        setTimeout(() => $('egg-flash').classList.remove('show'), 600);
+        toast('彩蛋触发！高亮提示');
+      } else {
+        toast('彩蛋触发！但没有可消除的对');
+      }
+      this.scoreClicks = 0; // Reset after 4
+    }
+  }
+
+  handleComplete() {
+    if (this.timerInterval) { clearInterval(this.timerInterval); this.timerInterval = null; }
+    const finalScore = this.game.getFinalScore();
+    const stars = this.game.getStars();
+
+    // Trigger fireworks
+    this.renderer.triggerFireworks();
+
+    // Save record
+    Storage.saveRecord({
+      diffIndex: this.game.diffIndex,
+      score: finalScore,
+      stars,
+      time: this.game.elapsedTime,
+      maxCombo: this.game.maxCombo,
+      pairs: this.game.pairsEliminated,
+    });
+    Storage.clearProgress();
+
+    // Show modal
+    const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+    $('complete-stars').textContent = starStr;
+    $('complete-stats').innerHTML = `
+      <div class="modal-stat-row"><span class="stat-label">用时</span><span class="stat-value">${fmtTime(this.game.elapsedTime)}</span></div>
+      <div class="modal-stat-row"><span class="stat-label">分数</span><span class="stat-value">${finalScore}</span></div>
+      <div class="modal-stat-row"><span class="stat-label">最高连击</span><span class="stat-value">×${this.game.maxCombo}</span></div>
+      <div class="modal-stat-row"><span class="stat-label">消除对数</span><span class="stat-value">${this.game.pairsEliminated}</span></div>
+    `;
+    setTimeout(() => $('complete-modal').classList.add('show'), 800);
+  }
+
+  handleFail() {
+    if (this.timerInterval) { clearInterval(this.timerInterval); this.timerInterval = null; }
+    const remaining = Logic.countRemaining(this.game.grid, this.game.rows, this.game.cols);
+    Storage.clearProgress();
+    $('fail-stats').innerHTML = `
+      <div class="modal-stat-row"><span class="stat-label">剩余方块</span><span class="stat-value">${remaining}</span></div>
+      <div class="modal-stat-row"><span class="stat-label">已消除对数</span><span class="stat-value">${this.game.pairsEliminated}</span></div>
+      <div class="modal-stat-row"><span class="stat-label">分数</span><span class="stat-value">${this.game.score}</span></div>
+      <div class="modal-stat-row"><span class="stat-label">最高连击</span><span class="stat-value">×${this.game.maxCombo}</span></div>
+    `;
+    $('fail-modal').classList.add('show');
+  }
+
+  hideModal(id) {
+    $(id).classList.remove('show');
+  }
+}
+
+// Add useShuffleAuto to game prototype (free shuffle on deadlock)
+LianliankanGame.prototype.useShuffleAuto = function() {
+  Logic.shuffleBoard(this.grid, this.rows, this.cols);
+};
+
+// ============================== Boot ==============================
+window.addEventListener('DOMContentLoaded', () => {
+  new App();
+});
+
+})();
+</script>
+</body>
+</html>

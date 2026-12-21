@@ -1,0 +1,1898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f0f4f8">
+<title>数独 · WebGL</title>
+<script src="pixi.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f0f4f8; --surface: #ffffff; --surface-muted: #eef2f6;
+  --text: #1a2332; --text-muted: #6b7a8d; --border: rgba(26,35,50,0.10);
+  --brand: #5b8def; --brand-soft: rgba(91,141,239,0.10); --brand-text: #2d5cb8;
+  --accent: #a78bfa; --danger: #ef5b5b; --warning: #f0a020; --gold: #f0a020;
+  --shadow: 0 2px 12px rgba(100,120,140,0.15);
+  --shadow-lg: 0 8px 32px rgba(100,120,140,0.20);
+  --radius: 8px; --radius-card: 16px;
+  --font-sans: -apple-system, "SF Pro Text", "PingFang SC", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+html, body {
+  height: 100%; background: var(--bg); color: var(--text);
+  font: 14px/1.5 var(--font-sans); overflow: hidden; overscroll-behavior: none;
+}
+body { display: flex; flex-direction: column; }
+
+/* ---- Topbar ---- */
+.topbar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9fb 100%);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 6px rgba(100,120,140,0.08); z-index: 10;
+}
+.topbar .btn-back {
+  padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px;
+  cursor: pointer; white-space: nowrap; transition: all 0.15s; box-shadow: var(--shadow);
+}
+.topbar .btn-back:active { background: var(--brand-soft); color: var(--brand-text); }
+.topbar .timer {
+  font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--brand); min-width: 56px; text-align: center;
+}
+.topbar .diff-label {
+  font-size: 11px; color: var(--text-muted); padding: 3px 10px;
+  background: var(--surface-muted); border-radius: 12px; white-space: nowrap; font-weight: 500;
+}
+.topbar .spacer { flex: 1 1 auto; }
+.topbar .btn-icon {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 16px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s;
+  box-shadow: var(--shadow);
+}
+.topbar .btn-icon:active { background: var(--brand-soft); color: var(--brand); }
+
+/* ---- Game Container ---- */
+#game-container {
+  flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden;
+  background: linear-gradient(180deg, #eef2f6 0%, #e4eaf0 100%);
+}
+#game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+/* ---- Toolbar ---- */
+.toolbar {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+  gap: 8px; padding: 6px 12px; background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.tool-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 16px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface-muted); color: var(--text); font: inherit; font-size: 11px;
+  cursor: pointer; transition: all 0.15s; min-width: 56px; box-shadow: var(--shadow);
+}
+.tool-btn:active { background: var(--brand-soft); transform: scale(0.96); }
+.tool-btn .tool-icon { font-size: 18px; line-height: 1; }
+.tool-btn .tool-label { font-size: 10px; color: var(--text-muted); }
+.tool-btn.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-text); }
+.tool-btn.active .tool-label { color: var(--brand); }
+.tool-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ---- Number Pad ---- */
+.number-pad {
+  flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px;
+  padding: 6px 8px; padding-bottom: max(6px, env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--border); justify-content: center;
+}
+.num-btn {
+  flex: 1 1 0; min-width: 30px; max-width: 64px; height: 44px;
+  border-radius: 12px; border: 1px solid var(--border);
+  background: linear-gradient(180deg, #ffffff, #f0f4f8); color: var(--text); font: inherit;
+  cursor: pointer; transition: all 0.12s; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: relative; overflow: hidden;
+}
+.num-btn:active { background: var(--brand-soft); transform: scale(0.93); border-color: var(--brand); }
+.num-btn .num-symbol { font-size: 18px; font-weight: 700; line-height: 1.2; }
+.num-btn .num-count { font-size: 8px; color: var(--text-muted); line-height: 1; }
+.num-btn.done { opacity: 0.25; }
+.num-btn.note-mode .num-symbol { font-size: 14px; }
+
+/* ---- Screens / Overlays ---- */
+.screen-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: linear-gradient(180deg, #eef2f6 0%, #e0e6ec 100%);
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 24px; gap: 20px; overflow-y: auto;
+}
+.screen-overlay.hidden { display: none; }
+.screen-title {
+  font-size: 36px; font-weight: 800; color: var(--brand);
+  text-shadow: 0 2px 16px rgba(91,141,239,0.20); letter-spacing: 4px;
+}
+.screen-subtitle { font-size: 12px; color: var(--text-muted); margin-top: -12px; letter-spacing: 2px; }
+.section { width: 100%; max-width: 360px; }
+.section-title { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+.option-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.option-grid.four { grid-template-columns: repeat(2, 1fr); }
+.option-btn {
+  padding: 14px 8px; border-radius: var(--radius); border: 2px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; text-align: center; box-shadow: var(--shadow);
+}
+.option-btn .opt-desc { display: block; font-size: 10px; font-weight: 400; color: var(--text-muted); margin-top: 2px; }
+.option-btn:active { transform: scale(0.96); }
+.option-btn.selected {
+  border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text);
+  box-shadow: 0 0 16px rgba(91,141,239,0.25);
+}
+.btn-primary {
+  padding: 14px 48px; border-radius: 28px; border: none;
+  background: linear-gradient(135deg, #5b8def, #7b6ef6); color: #fff; font: inherit;
+  font-size: 16px; font-weight: 700; cursor: pointer; transition: all 0.15s;
+  box-shadow: 0 4px 20px rgba(91,141,239,0.35);
+}
+.btn-primary:active { transform: scale(0.97); box-shadow: 0 2px 10px rgba(91,141,239,0.3); }
+.btn-secondary {
+  padding: 10px 32px; border-radius: 24px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+  cursor: pointer; transition: all 0.15s; box-shadow: var(--shadow);
+}
+.btn-secondary:active { background: var(--surface-muted); transform: scale(0.97); }
+
+/* ---- Modal ---- */
+.modal-mask {
+  position: fixed; inset: 0; z-index: 200; background: rgba(26,35,50,0.4);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s; backdrop-filter: blur(8px);
+}
+.modal-mask.show { opacity: 1; pointer-events: auto; }
+.modal-card {
+  background: var(--surface); border-radius: var(--radius-card); padding: 32px 28px;
+  max-width: 320px; width: 100%; text-align: center;
+  border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+}
+.modal-title { font-size: 22px; font-weight: 700; margin-bottom: 16px; }
+.modal-title.win { color: var(--gold); text-shadow: 0 2px 16px rgba(240,160,32,0.25); }
+.modal-stats { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.modal-stat-row { display: flex; justify-content: space-between; font-size: 14px; }
+.modal-stat-row .stat-label { color: var(--text-muted); }
+.modal-stat-row .stat-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ---- Pause Overlay ---- */
+.pause-overlay {
+  position: absolute; inset: 0; z-index: 50; background: rgba(255,255,255,0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  backdrop-filter: blur(8px); pointer-events: none; opacity: 0; transition: opacity 0.3s;
+}
+.pause-overlay.show { opacity: 1; pointer-events: auto; }
+.pause-icon { font-size: 48px; opacity: 0.4; }
+
+/* ---- Loading ---- */
+.loading { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.loading-spinner {
+  width: 40px; height: 40px; border: 3px solid var(--border);
+  border-top-color: var(--brand); border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 13px; color: var(--text-muted); }
+
+/* ---- Settings ---- */
+.settings-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.settings-row:last-child { border-bottom: none; }
+.settings-row .setting-label { font-size: 14px; }
+.toggle-switch {
+  width: 44px; height: 24px; border-radius: 12px; background: #d0d8e0;
+  position: relative; cursor: pointer; transition: background 0.2s;
+}
+.toggle-switch.on { background: var(--brand); }
+.toggle-switch::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px;
+  border-radius: 50%; background: #fff; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+.toggle-switch.on::after { transform: translateX(20px); }
+
+/* ---- Toast ---- */
+.toast {
+  position: fixed; bottom: 30%; left: 50%; transform: translateX(-50%);
+  z-index: 300; background: rgba(26,35,50,0.85); color: #fff; padding: 8px 20px;
+  border-radius: 20px; font-size: 13px; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s; white-space: nowrap; backdrop-filter: blur(8px);
+}
+.toast.show { opacity: 1; }
+
+/* ---- Easter egg flash ---- */
+.egg-flash {
+  position: fixed; inset: 0; z-index: 250; pointer-events: none;
+  background: radial-gradient(circle, rgba(91,141,239,0.15), transparent 70%);
+  opacity: 0; transition: opacity 0.3s;
+}
+.egg-flash.show { opacity: 1; }
+
+/* ---- Responsive ---- */
+@media (max-width: 380px) {
+  .num-btn { height: 36px; min-width: 28px; }
+  .num-btn .num-symbol { font-size: 15px; }
+  .num-btn .num-count { font-size: 7px; }
+  .tool-btn { padding: 4px 10px; min-width: 44px; }
+  .tool-btn .tool-icon { font-size: 16px; }
+  .tool-btn .tool-label { font-size: 9px; }
+  .topbar { padding: 6px 8px; gap: 6px; }
+  .topbar .timer { font-size: 16px; }
+  .topbar .diff-label { font-size: 10px; padding: 2px 8px; }
+}
+@media (max-width: 320px) {
+  .num-btn { height: 32px; min-width: 24px; gap: 2px; }
+  .num-btn .num-symbol { font-size: 14px; }
+  .number-pad { padding: 4px 4px; gap: 2px; }
+  .toolbar { padding: 4px 6px; gap: 4px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .topbar { padding: 4px 12px; }
+  .toolbar { padding: 4px 12px; }
+  .num-btn { height: 32px; }
+  .number-pad { padding: 4px 8px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Topbar -->
+<div class="topbar" id="topbar" style="display:none">
+  <button class="btn-icon" id="btn-menu" title="返回菜单">☰</button>
+  <button class="btn-back" id="btn-back">← 返回</button>
+  <div class="timer" id="timer">0:00</div>
+  <div class="diff-label" id="diff-label">—</div>
+  <div class="spacer"></div>
+  <button class="btn-icon" id="btn-pause">⏸</button>
+  <button class="btn-icon" id="btn-settings">⚙</button>
+</div>
+
+<!-- Game Canvas Container -->
+<div id="game-container">
+  <canvas id="game-canvas"></canvas>
+  <div class="pause-overlay" id="pause-overlay">
+    <div class="pause-icon">⏸</div>
+    <button class="btn-primary" id="btn-resume" style="padding:10px 36px;font-size:14px">继续游戏</button>
+  </div>
+</div>
+
+<!-- Toolbar -->
+<div class="toolbar" id="toolbar" style="display:none">
+  <button class="tool-btn" id="btn-undo">
+    <span class="tool-icon">↶</span><span class="tool-label">撤销</span>
+  </button>
+  <button class="tool-btn" id="btn-note">
+    <span class="tool-icon">✎</span><span class="tool-label">笔记</span>
+  </button>
+  <button class="tool-btn" id="btn-erase">
+    <span class="tool-icon">⌫</span><span class="tool-label">清除</span>
+  </button>
+</div>
+
+<!-- Number Pad -->
+<div class="number-pad" id="number-pad" style="display:none"></div>
+
+<!-- Difficulty Screen -->
+<div class="screen-overlay" id="difficulty-screen">
+  <div class="screen-title">数 独</div>
+  <div class="screen-subtitle">SUDOKU · WebGL</div>
+
+  <div class="section">
+    <div class="section-title">网格大小</div>
+    <div class="option-grid" id="grid-options">
+      <button class="option-btn" data-size="4">4×4<span class="opt-desc">入门</span></button>
+      <button class="option-btn" data-size="6">6×6<span class="opt-desc">简单</span></button>
+      <button class="option-btn" data-size="8">8×8<span class="opt-desc">中等</span></button>
+      <button class="option-btn selected" data-size="9">9×9<span class="opt-desc">标准</span></button>
+      <button class="option-btn" data-size="12">12×12<span class="opt-desc">专家</span></button>
+      <button class="option-btn" data-size="16">16×16<span class="opt-desc">大师</span></button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">难度</div>
+    <div class="option-grid four" id="diff-options">
+      <button class="option-btn selected" data-diff="easy">简单</button>
+      <button class="option-btn" data-diff="medium">中等</button>
+      <button class="option-btn" data-diff="hard">困难</button>
+      <button class="option-btn" data-diff="expert">专家</button>
+    </div>
+  </div>
+
+  <button class="btn-primary" id="btn-start">开始游戏</button>
+  <button class="btn-secondary" id="btn-continue" style="display:none">继续上次</button>
+</div>
+
+<!-- Loading Screen -->
+<div class="screen-overlay hidden" id="loading-screen">
+  <div class="loading">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">生成谜题中…</div>
+  </div>
+</div>
+
+<!-- Complete Modal -->
+<div class="modal-mask" id="complete-modal">
+  <div class="modal-card">
+    <div class="modal-title win">🎉 通关！</div>
+    <div class="modal-stats" id="complete-stats"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="btn-new-game">换一题</button>
+      <button class="btn-primary" id="btn-back-diff" style="padding:10px 28px;font-size:14px">返回</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-mask" id="settings-modal">
+  <div class="modal-card" style="max-width:300px">
+    <div class="modal-title" style="font-size:18px">设置</div>
+    <div class="settings-row">
+      <span class="setting-label">自动检查冲突</span>
+      <div class="toggle-switch on" data-setting="autoCheck"></div>
+    </div>
+    <div class="settings-row">
+      <span class="setting-label">高亮相同数字</span>
+      <div class="toggle-switch on" data-setting="highlightSame"></div>
+    </div>
+    <div class="settings-row">
+      <span class="setting-label">高亮行列宫</span>
+      <div class="toggle-switch on" data-setting="highlightUnits"></div>
+    </div>
+    <div class="settings-row">
+      <span class="setting-label">粒子特效</span>
+      <div class="toggle-switch on" data-setting="particles"></div>
+    </div>
+    <div style="margin-top:16px">
+      <button class="btn-primary" id="btn-close-settings" style="padding:10px 32px;font-size:14px">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Easter Egg Flash -->
+<div class="egg-flash" id="egg-flash"></div>
+
+<script>
+(function() {
+'use strict';
+
+// ============================== Constants ==============================
+const GRID_CONFIGS = {
+  4:  { size: 4,  boxRows: 2, boxCols: 2 },
+  6:  { size: 6,  boxRows: 2, boxCols: 3 },
+  8:  { size: 8,  boxRows: 2, boxCols: 4 },
+  9:  { size: 9,  boxRows: 3, boxCols: 3 },
+  12: { size: 12, boxRows: 3, boxCols: 4 },
+  16: { size: 16, boxRows: 4, boxCols: 4 },
+};
+const DIFFICULTY_CONFIGS = {
+  easy:   { label: '简单', range: [0.50, 0.60] },
+  medium: { label: '中等', range: [0.35, 0.45] },
+  hard:   { label: '困难', range: [0.25, 0.35] },
+  expert: { label: '专家', range: [0.18, 0.25] },
+};
+const SYMBOLS = ['1','2','3','4','5','6','7','8','9','A','B','C','D','E','F','G'];
+const STORAGE_KEYS = { PROGRESS: 'sudoku_progress_v1', RECORDS: 'sudoku_records_v1', SETTINGS: 'sudoku_settings_v1' };
+
+// Light theme colors for WebGL rendering
+const THEME = {
+  bg: 0xeef2f6, gridBg: 0xffffff,
+  cellLight: 0xfafcfe, cellDark: 0xeef2f7, // alternating cell backgrounds
+  cellBorder: 0xd0dae5, cellRadius: 5,
+  gridThin: 0xd8dfe6, gridThick: 0xa0b0c4, gridBorder: 0x7888a0,
+  givenText: 0x1a2332, userText: 0x5b8def, conflictText: 0xef5b5b, conflictTextGiven: 0xb03030, noteText: 0x8090a0,
+  selectedBg: 0x5b8def, selectedAlpha: 0.22, sameValBg: 0x5b8def, sameValAlpha: 0.12,
+  unitBg: 0x5b8def, unitAlpha: 0.06,
+  conflictBg: 0xef5b5b, conflictAlpha: 0.15, conflictBgGiven: 0xf0a020, conflictAlphaGiven: 0.12,
+  starColors: [0x5b8def, 0xa78bfa, 0xf0a020, 0x48dbfb, 0xf06292],
+  burstCorrect: 0x5b8def, burstConflict: 0xef5b5b, burstGold: 0xf0a020,
+  bgParticleColors: [0x5b8def, 0xa78bfa, 0x48dbfb, 0xf0a020, 0xf06292],
+};
+
+// Easter egg: tap these sequences on the number pad to auto-fill the selected cell
+const EASTER_EGGS = {
+  '521': { name: '521', color: 0xf06292 },
+  '729': { name: '729', color: 0xa78bfa },
+  '623': { name: '623', color: 0x48dbfb },
+};
+const EGG_TIMEOUT = 2000; // ms between taps to complete sequence
+
+// ============================== Utilities ==============================
+const $ = id => document.getElementById(id);
+function rand(n) { return Math.floor(Math.random() * n); }
+function shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function fmtTime(s) { const m = Math.floor(s / 60), ss = s % 60; return `${m}:${ss.toString().padStart(2, '0')}`; }
+function toast(msg, ms = 1600) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), ms); }
+
+// ============================== Easing ==============================
+const Easing = {
+  linear: t => t,
+  easeOutBack: t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
+  easeOutQuad: t => 1 - (1 - t) * (1 - t),
+  easeOutCubic: t => 1 - Math.pow(1 - t, 3),
+  easeInOutQuad: t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2,
+};
+
+// ============================== Animation System ==============================
+const animations = [];
+function addAnim(opts) { opts.startTime = performance.now(); animations.push(opts); }
+function updateAnims() {
+  const now = performance.now();
+  for (let i = animations.length - 1; i >= 0; i--) {
+    const a = animations[i];
+    const t = clamp((now - a.startTime) / a.duration, 0, 1);
+    const eased = a.easing ? a.easing(t) : t;
+    a.onUpdate(eased);
+    if (t >= 1) { if (a.onComplete) a.onComplete(); animations.splice(i, 1); }
+  }
+}
+
+// ============================== Sudoku Logic ==============================
+const Logic = {
+  isValid(grid, row, col, num, size, boxRows, boxCols) {
+    for (let i = 0; i < size; i++) {
+      if (grid[row][i] === num || grid[i][col] === num) return false;
+    }
+    const br = Math.floor(row / boxRows) * boxRows, bc = Math.floor(col / boxCols) * boxCols;
+    for (let r = br; r < br + boxRows; r++)
+      for (let c = bc; c < bc + boxCols; c++)
+        if (grid[r][c] === num) return false;
+    return true;
+  },
+
+  solve(grid, size, boxRows, boxCols) {
+    const empty = this._findEmpty(grid, size, boxRows, boxCols);
+    if (!empty) return true;
+    const [row, col] = empty;
+    const nums = shuffle(Array.from({ length: size }, (_, i) => i + 1));
+    for (const num of nums) {
+      if (this.isValid(grid, row, col, num, size, boxRows, boxCols)) {
+        grid[row][col] = num;
+        if (this.solve(grid, size, boxRows, boxCols)) return true;
+        grid[row][col] = 0;
+      }
+    }
+    return false;
+  },
+
+  _findEmpty(grid, size, boxRows, boxCols) {
+    // MRV: find cell with fewest candidates
+    let best = null, bestCount = Infinity;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (grid[r][c] === 0) {
+          let count = 0;
+          for (let n = 1; n <= size; n++) if (this.isValid(grid, r, c, n, size, boxRows, boxCols)) count++;
+          if (count < bestCount) { bestCount = count; best = [r, c]; if (count <= 1) return best; }
+        }
+      }
+    }
+    return best;
+  },
+
+  countSolutions(grid, size, boxRows, boxCols, limit = 2) {
+    const g = grid.map(r => r.slice());
+    let count = 0;
+    const self = this;
+    function backtrack() {
+      if (count >= limit) return;
+      const empty = self._findEmpty(g, size, boxRows, boxCols);
+      if (!empty) { count++; return; }
+      const [row, col] = empty;
+      for (let num = 1; num <= size; num++) {
+        if (self.isValid(g, row, col, num, size, boxRows, boxCols)) {
+          g[row][col] = num;
+          backtrack();
+          g[row][col] = 0;
+          if (count >= limit) return;
+        }
+      }
+    }
+    backtrack();
+    return count;
+  },
+
+  generate(size, boxRows, boxCols, fillRatioRange) {
+    // Step 1: Generate full solution (retry if solve fails due to diagonal pre-fill conflicts)
+    let solution, solveOK = false;
+    for (let attempt = 0; attempt < 20 && !solveOK; attempt++) {
+      solution = Array.from({ length: size }, () => Array(size).fill(0));
+      // Fill diagonal boxes first for speed
+      const boxes = Math.max(boxRows, boxCols);
+      for (let b = 0; b < size; b += boxes) {
+        const nums = shuffle(Array.from({ length: size }, (_, i) => i + 1));
+        let idx = 0;
+        const br = Math.floor(b / boxRows) * boxRows;
+        const bc = Math.floor(b / boxCols) * boxCols;
+        for (let r = br; r < br + boxRows && r < size; r++)
+          for (let c = bc; c < bc + boxCols && c < size; c++)
+            solution[r][c] = nums[idx++];
+      }
+      solveOK = this.solve(solution, size, boxRows, boxCols);
+    }
+    // Fallback: if all attempts failed, solve from empty grid (guaranteed to work)
+    if (!solveOK) {
+      solution = Array.from({ length: size }, () => Array(size).fill(0));
+      this.solve(solution, size, boxRows, boxCols);
+    }
+
+    // Step 2: Dig holes
+    const puzzle = solution.map(r => r.slice());
+    const totalCells = size * size;
+    const [minFill, maxFill] = fillRatioRange;
+    const targetGivens = Math.round(totalCells * (minFill + Math.random() * (maxFill - minFill)));
+    const targetHoles = totalCells - targetGivens;
+
+    // For large grids, skip uniqueness check for performance (still high quality)
+    const checkUnique = size <= 9;
+    const positions = shuffle(Array.from({ length: totalCells }, (_, i) => i));
+    let holesDug = 0;
+    for (const pos of positions) {
+      if (holesDug >= targetHoles) break;
+      const r = Math.floor(pos / size), c = pos % size;
+      if (puzzle[r][c] === 0) continue;
+      const backup = puzzle[r][c];
+      puzzle[r][c] = 0;
+      if (checkUnique) {
+        if (this.countSolutions(puzzle, size, boxRows, boxCols, 2) !== 1) {
+          puzzle[r][c] = backup;
+          continue;
+        }
+      }
+      holesDug++;
+    }
+    return { solution, puzzle };
+  },
+
+  getConflicts(current, size, boxRows, boxCols) {
+    const conflicts = new Set();
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (current[r][c] === 0) continue;
+        const val = current[r][c];
+        // Row
+        for (let i = 0; i < size; i++) if (i !== c && current[r][i] === val) { conflicts.add(r * size + c); break; }
+        if (conflicts.has(r * size + c)) continue;
+        // Col
+        for (let i = 0; i < size; i++) if (i !== r && current[i][c] === val) { conflicts.add(r * size + c); break; }
+        if (conflicts.has(r * size + c)) continue;
+        // Box
+        const br = Math.floor(r / boxRows) * boxRows, bc = Math.floor(c / boxCols) * boxCols;
+        for (let rr = br; rr < br + boxRows; rr++) {
+          for (let cc = bc; cc < bc + boxCols; cc++) {
+            if ((rr !== r || cc !== c) && current[rr][cc] === val) { conflicts.add(r * size + c); break; }
+          }
+          if (conflicts.has(r * size + c)) break;
+        }
+      }
+    }
+    return conflicts;
+  },
+
+  isComplete(current, size, boxRows, boxCols) {
+    for (let r = 0; r < size; r++)
+      for (let c = 0; c < size; c++)
+        if (current[r][c] === 0) return false;
+    return this.getConflicts(current, size, boxRows, boxCols).size === 0;
+  },
+};
+
+// ============================== Storage ==============================
+const Storage = {
+  saveProgress(state) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify({
+        config: state.config, solution: state.solution, puzzle: state.puzzle,
+        current: state.current, notes: state.notes, given: state.given,
+        elapsedTime: state.elapsedTime, mistakes: state.mistakes,
+        hintsUsed: state.hintsUsed, history: state.history, updatedAt: Date.now(),
+      }));
+    } catch (e) { console.warn('Save failed:', e); }
+  },
+  loadProgress() {
+    try { const d = localStorage.getItem(STORAGE_KEYS.PROGRESS); return d ? JSON.parse(d) : null; }
+    catch (e) { return null; }
+  },
+  clearProgress() { try { localStorage.removeItem(STORAGE_KEYS.PROGRESS); } catch (e) {} },
+  saveRecord(record) {
+    const records = this.loadRecords();
+    records.push({ ...record, completedAt: Date.now() });
+    try { localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records)); } catch (e) {}
+  },
+  loadRecords() {
+    try { const d = localStorage.getItem(STORAGE_KEYS.RECORDS); return d ? JSON.parse(d) : []; }
+    catch (e) { return []; }
+  },
+  loadSettings() {
+    try { const d = localStorage.getItem(STORAGE_KEYS.SETTINGS); return d ? JSON.parse(d) : null; }
+    catch (e) { return null; }
+  },
+  saveSettings(settings) {
+    try { localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings)); } catch (e) {}
+  },
+};
+
+// ============================== Game State ==============================
+class SudokuGame {
+  constructor(config) {
+    this.config = config; // { size, difficulty }
+    const gc = GRID_CONFIGS[config.size];
+    this.size = gc.size; this.boxRows = gc.boxRows; this.boxCols = gc.boxCols;
+    this.symbols = SYMBOLS.slice(0, this.size);
+    this.solution = []; this.puzzle = []; this.current = [];
+    this.notes = []; this.given = [];
+    this.selected = null; this.mistakes = 0; this.hintsUsed = 0;
+    this.elapsedTime = 0; this.isPaused = false; this.isComplete = false;
+    this.noteMode = false; this.history = [];
+    this.eggSequence = ''; this.eggLastTap = 0;
+  }
+
+  generate() {
+    const diff = DIFFICULTY_CONFIGS[this.config.difficulty];
+    const { solution, puzzle } = Logic.generate(this.size, this.boxRows, this.boxCols, diff.range);
+    this.solution = solution;
+    this.puzzle = puzzle;
+    this.current = puzzle.map(r => r.slice());
+    this.given = puzzle.map(r => r.map(v => v !== 0));
+    this.notes = Array.from({ length: this.size }, () =>
+      Array.from({ length: this.size }, () => Array(this.size).fill(false)));
+  }
+
+  restore(data) {
+    Object.assign(this, data);
+    this.symbols = SYMBOLS.slice(0, this.size);
+  }
+
+  fill(row, col, value) {
+    if (this.given[row][col] || this.isComplete) return false;
+    const oldValue = this.current[row][col];
+    const oldNotes = this.notes[row][col].slice();
+    this.current[row][col] = value;
+    this.notes[row][col].fill(false);
+    this.history.push({ type: 'fill', row, col, oldValue, newValue: value, oldNotes, newNotes: Array(this.size).fill(false) });
+    return true;
+  }
+
+  erase(row, col) {
+    if (this.given[row][col] || this.isComplete) return false;
+    const oldValue = this.current[row][col];
+    const oldNotes = this.notes[row][col].slice();
+    if (oldValue === 0 && oldNotes.every(n => !n)) return false;
+    this.current[row][col] = 0;
+    this.notes[row][col].fill(false);
+    this.history.push({ type: 'erase', row, col, oldValue, newValue: 0, oldNotes, newNotes: Array(this.size).fill(false) });
+    return true;
+  }
+
+  toggleNote(row, col, value) {
+    if (this.given[row][col] || this.current[row][col] !== 0 || this.isComplete) return false;
+    const oldNotes = this.notes[row][col].slice();
+    this.notes[row][col][value - 1] = !this.notes[row][col][value - 1];
+    this.history.push({ type: 'note', row, col, oldValue: 0, newValue: 0, oldNotes, newNotes: this.notes[row][col].slice() });
+    return true;
+  }
+
+  undo() {
+    if (this.history.length === 0) return null;
+    const entry = this.history.pop();
+    this.current[entry.row][entry.col] = entry.oldValue;
+    this.notes[entry.row][entry.col] = entry.oldNotes;
+    return entry;
+  }
+
+  useHint() {
+    // Find empty cell (prefer selected)
+    let target = null;
+    if (this.selected && !this.given[this.selected.row][this.selected.col] && this.current[this.selected.row][this.selected.col] === 0) {
+      target = this.selected;
+    } else {
+      const empties = [];
+      for (let r = 0; r < this.size; r++)
+        for (let c = 0; c < this.size; c++)
+          if (!this.given[r][c] && this.current[r][c] === 0) empties.push({ row: r, col: c });
+      if (empties.length === 0) return null;
+      target = empties[rand(empties.length)];
+    }
+    const correct = this.solution[target.row][target.col];
+    this.fill(target.row, target.col, correct);
+    this.hintsUsed++;
+    this.notes[target.row][target.col].fill(false);
+    return target;
+  }
+
+  select(row, col) {
+    if (this.selected && this.selected.row === row && this.selected.col === col) {
+      this.selected = null;
+    } else {
+      this.selected = { row, col };
+    }
+  }
+
+  getConflictSet() {
+    return Logic.getConflicts(this.current, this.size, this.boxRows, this.boxCols);
+  }
+
+  checkComplete() {
+    return Logic.isComplete(this.current, this.size, this.boxRows, this.boxCols);
+  }
+
+  getSymbolCount(value) {
+    let count = 0;
+    for (let r = 0; r < this.size; r++)
+      for (let c = 0; c < this.size; c++)
+        if (this.current[r][c] === value) count++;
+    return this.size - count; // remaining
+  }
+
+  isGiven(row, col) { return this.given[row][col]; }
+}
+
+// ============================== Rendering ==============================
+class GameRenderer {
+  constructor(game, app) {
+    this.game = game; this.app = app;
+    this.bgImageLayer = new PIXI.Container();
+    this.bgLayer = new PIXI.Container();
+    this.gridLayer = new PIXI.Container();
+    this.cellLayer = new PIXI.Container();
+    this.fxLayer = new PIXI.Container();
+    this.uiLayer = new PIXI.Container();
+    app.stage.addChild(this.bgImageLayer, this.bgLayer, this.gridLayer, this.cellLayer, this.fxLayer, this.uiLayer);
+
+    this.cells = []; this.cellSize = 0; this.gridSize = 0;
+    this.offsetX = 0; this.offsetY = 0;
+    this.particles = []; this.bgParticles = [];
+    this.settings = Storage.loadSettings() || { autoCheck: true, highlightSame: true, highlightUnits: true, particles: true };
+    this._pulsePhase = 0;
+    this.bgImageSprite = null;
+  }
+
+  init() {
+    this.calcLayout();
+    this.drawGrid();
+    this.createCells();
+    this.initBackground();
+    this.loadBackgroundImage();
+    this.updateAll();
+    // Interaction
+    this.app.stage.eventMode = 'static';
+    this.app.stage.hitArea = this.app.screen;
+    this.app.stage.removeAllListeners();
+    this.app.stage.on('pointertap', (e) => this.handleTap(e.global.x, e.global.y));
+    // Animation loop
+    this.app.ticker.add(() => this.tick());
+  }
+
+  loadBackgroundImage() {
+    this.bgImageLayer.removeChildren();
+    this.bgImageSprite = null;
+    // Pick a random image from 1..600
+    const imgNum = 1 + Math.floor(Math.random() * 600);
+    const imgPath = `images/level-${imgNum}.jpg`;
+    const texture = PIXI.Assets.cache.get(imgPath);
+    if (texture) {
+      this.setupBgImage(texture);
+    } else {
+      PIXI.Assets.load(imgPath).then(tex => {
+        this.setupBgImage(tex);
+      }).catch(() => {
+        // Image failed to load, skip background image
+      });
+    }
+  }
+
+  setupBgImage(texture) {
+    const sprite = new PIXI.Sprite(texture);
+    const sw = this.app.screen.width, sh = this.app.screen.height;
+    const iw = texture.width, ih = texture.height;
+    // Cover the screen
+    const scale = Math.max(sw / iw, sh / ih);
+    sprite.scale.set(scale);
+    sprite.x = (sw - iw * scale) / 2;
+    sprite.y = (sh - ih * scale) / 2;
+    // Heavy blur + darken to create a dreamy background
+    const blurFilter = new PIXI.BlurFilter({ strength: 15, quality: 4 });
+    sprite.filters = [blurFilter];
+    sprite.alpha = 0.15;
+    this.bgImageLayer.addChild(sprite);
+    this.bgImageSprite = sprite;
+  }
+
+  calcLayout() {
+    const w = this.app.screen.width, h = this.app.screen.height;
+    // Reserve padding; the container is already flex-sized to exclude topbar/toolbar/number-pad
+    const padding = 16;
+    const avail = Math.min(w - padding, h - padding);
+    this.gridSize = Math.max(80, Math.floor(avail));
+    this.cellSize = this.gridSize / this.game.size;
+    this.offsetX = Math.floor((w - this.gridSize) / 2);
+    this.offsetY = Math.floor((h - this.gridSize) / 2);
+  }
+
+  drawGrid() {
+    this.gridLayer.removeChildren();
+    const g = new PIXI.Graphics();
+    const s = this.game.size, cs = this.cellSize;
+    const ox = this.offsetX, oy = this.offsetY, gs = this.gridSize;
+    const br = this.game.boxRows, bc = this.game.boxCols;
+    // Board background with rounded corners and drop shadow
+    g.beginFill(0x000000, 0.06); g.roundRect(ox - 2, oy, gs + 8, gs + 8, 14); g.endFill();
+    g.beginFill(THEME.gridBg, 1); g.roundRect(ox - 4, oy - 4, gs + 8, gs + 8, 12); g.endFill();
+    // Alternating box backgrounds (checkerboard pattern)
+    for (let br2 = 0; br2 < s; br2 += br) {
+      for (let bc2 = 0; bc2 < s; bc2 += bc) {
+        const boxIdx = Math.floor(br2 / br) + Math.floor(bc2 / bc);
+        if (boxIdx % 2 === 1) {
+          g.beginFill(THEME.cellDark, 0.5);
+          g.roundRect(ox + bc2 * cs + 1, oy + br2 * cs + 1, bc * cs - 2, br * cs - 2, 3);
+          g.endFill();
+        }
+      }
+    }
+    // Thin lines
+    g.lineStyle(1, THEME.gridThin, 0.6);
+    for (let i = 1; i < s; i++) {
+      if (i % bc === 0 || i % br === 0) continue;
+      g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs);
+      g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs);
+    }
+    // Box lines (thick)
+    g.lineStyle(2, THEME.gridThick, 0.8);
+    for (let i = 0; i <= s; i += bc) { g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs); }
+    for (let i = 0; i <= s; i += br) { g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs); }
+    // Outer border
+    g.lineStyle(2.5, THEME.gridBorder, 1);
+    g.roundRect(ox, oy, gs, gs, 6);
+    this.gridLayer.addChild(g);
+  }
+
+  createCells() {
+    this.cellLayer.removeChildren();
+    this.cells = [];
+    this.starLayer = new PIXI.Container();
+    this.cellLayer.addChild(this.starLayer);
+    this.cellStars = [];
+    const s = this.game.size, cs = this.cellSize;
+    const fontSize = Math.max(12, Math.floor(cs * 0.48));
+    const noteFontSize = Math.max(7, Math.floor(cs * 0.16));
+    for (let r = 0; r < s; r++) {
+      this.cells[r] = [];
+      for (let c = 0; c < s; c++) {
+        const container = new PIXI.Container();
+        container.x = this.offsetX + c * cs;
+        container.y = this.offsetY + r * cs;
+        // Background
+        const bg = new PIXI.Graphics();
+        container.addChild(bg);
+        // Main text
+        const text = new PIXI.Text({ text: '', style: {
+          fontFamily: 'SF Pro Display, PingFang SC, sans-serif', fontSize, fill: THEME.givenText,
+          fontWeight: 'bold', align: 'center',
+        }});
+        text.anchor.set(0.5); text.x = cs / 2; text.y = cs / 2;
+        container.addChild(text);
+        // Notes container
+        const noteCont = new PIXI.Container();
+        container.addChild(noteCont);
+        this.cellLayer.addChild(container);
+        this.cells[r][c] = { container, bg, text, noteCont, noteFontSize, value: 0, animScale: 1 };
+        // Create star sprites for given cells
+        if (this.game.given[r][c]) {
+          this.createStarForCell(r, c);
+        }
+      }
+    }
+  }
+
+  createStarForCell(r, c) {
+    const cs = this.cellSize;
+    const cx = this.offsetX + c * cs + cs / 2;
+    const cy = this.offsetY + r * cs + cs / 2;
+    // Create 1-3 small twinkling stars around the number
+    const starCount = 1 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < starCount; i++) {
+      const star = new PIXI.Graphics();
+      const color = THEME.starColors[rand(THEME.starColors.length)];
+      const size = 1.5 + Math.random() * 1.5;
+      this.drawStar(star, 0, 0, size, color);
+      // Position around the cell, offset from center
+      const angle = Math.random() * Math.PI * 2;
+      const dist = cs * (0.2 + Math.random() * 0.15);
+      star.x = cx + Math.cos(angle) * dist;
+      star.y = cy + Math.sin(angle) * dist;
+      star._baseAlpha = 0.3 + Math.random() * 0.4;
+      star._phase = Math.random() * Math.PI * 2;
+      star._speed = 0.5 + Math.random() * 1.5;
+      star._twinkleSpeed = 0.001 + Math.random() * 0.002;
+      this.starLayer.addChild(star);
+      this.cellStars.push(star);
+    }
+  }
+
+  drawStar(g, x, y, size, color) {
+    g.beginFill(color, 1);
+    // Draw a 4-point star shape
+    const s = size;
+    g.moveTo(x, y - s * 1.5);
+    g.lineTo(x + s * 0.4, y - s * 0.4);
+    g.lineTo(x + s * 1.5, y);
+    g.lineTo(x + s * 0.4, y + s * 0.4);
+    g.lineTo(x, y + s * 1.5);
+    g.lineTo(x - s * 0.4, y + s * 0.4);
+    g.lineTo(x - s * 1.5, y);
+    g.lineTo(x - s * 0.4, y - s * 0.4);
+    g.closePath();
+    g.endFill();
+  }
+
+  updateAll() {
+    const conflicts = this.settings.autoCheck ? this.game.getConflictSet() : new Set();
+    const sel = this.game.selected;
+    const selVal = sel ? this.game.current[sel.row][sel.col] : 0;
+    for (let r = 0; r < this.game.size; r++)
+      for (let c = 0; c < this.game.size; c++)
+        this.updateCell(r, c, conflicts, sel, selVal);
+  }
+
+  updateCell(r, c, conflicts, sel, selVal) {
+    const cell = this.cells[r][c];
+    const cs = this.cellSize;
+    const val = this.game.current[r][c];
+    const given = this.game.given[r][c];
+    const key = r * this.game.size + c;
+    const isConflict = conflicts.has(key);
+    const isSelected = sel && sel.row === r && sel.col === c;
+    const isInUnit = sel && !isSelected && (
+      sel.row === r || sel.col === c ||
+      (Math.floor(sel.row / this.game.boxRows) === Math.floor(r / this.game.boxRows) &&
+       Math.floor(sel.col / this.game.boxCols) === Math.floor(c / this.game.boxCols))
+    );
+    const hasSameValue = sel && selVal !== 0 && val === selVal && !isSelected;
+
+    // Background
+    cell.bg.clear();
+    let bgColor = 0x000000, bgAlpha = 0;
+    if (isConflict) {
+      if (given) {
+        // Given number in conflict: subtle warning background, keep dark text
+        bgColor = THEME.conflictBgGiven; bgAlpha = THEME.conflictAlphaGiven;
+      } else {
+        // User number in conflict: strong red background
+        bgColor = THEME.conflictBg; bgAlpha = THEME.conflictAlpha;
+      }
+    }
+    else if (isSelected) { bgColor = THEME.selectedBg; bgAlpha = THEME.selectedAlpha; }
+    else if (hasSameValue && this.settings.highlightSame) { bgColor = THEME.sameValBg; bgAlpha = THEME.sameValAlpha; }
+    else if (isInUnit && this.settings.highlightUnits) { bgColor = THEME.unitBg; bgAlpha = THEME.unitAlpha; }
+    if (bgAlpha > 0) {
+      cell.bg.beginFill(bgColor, bgAlpha);
+      cell.bg.drawRoundedRect(1, 1, cs - 2, cs - 2, THEME.cellRadius);
+      cell.bg.endFill();
+    }
+
+    // Text
+    if (val !== 0) {
+      cell.text.text = this.game.symbols[val - 1];
+      cell.text.style.fill = isConflict
+        ? (given ? THEME.conflictTextGiven : THEME.conflictText)
+        : (given ? THEME.givenText : THEME.userText);
+      cell.text.visible = true;
+      cell.noteCont.removeChildren();
+    } else {
+      cell.text.visible = false;
+      // Notes
+      cell.noteCont.removeChildren();
+      const notes = this.game.notes[r][c];
+      const hasNotes = notes.some(n => n);
+      if (hasNotes) {
+        const nrs = this.game.boxRows, ncs = this.game.boxCols;
+        const noteW = cs / ncs, noteH = cs / nrs;
+        const nfs = cell.noteFontSize;
+        for (let i = 0; i < this.game.size; i++) {
+          if (!notes[i]) continue;
+          const nr = Math.floor(i / ncs), nc = i % ncs;
+          const t = new PIXI.Text({ text: this.game.symbols[i], style: {
+            fontFamily: 'SF Pro Display, sans-serif', fontSize: nfs, fill: THEME.noteText, align: 'center',
+          }});
+          t.anchor.set(0.5);
+          t.x = nc * noteW + noteW / 2;
+          t.y = nr * noteH + noteH / 2;
+          cell.noteCont.addChild(t);
+        }
+      }
+    }
+  }
+
+  // ---- Interaction ----
+  handleTap(x, y) {
+    if (this.game.isPaused || this.game.isComplete) return;
+    const col = Math.floor((x - this.offsetX) / this.cellSize);
+    const row = Math.floor((y - this.offsetY) / this.cellSize);
+    if (row >= 0 && row < this.game.size && col >= 0 && col < this.game.size) {
+      if (App.instance && App.instance.onCellTap) App.instance.onCellTap(row, col);
+    }
+  }
+
+  // ---- Particles ----
+  burst(x, y, color, count) {
+    if (!this.settings.particles) return;
+    for (let i = 0; i < count; i++) {
+      const p = new PIXI.Graphics();
+      const size = 2 + Math.random() * 2.5;
+      // Draw a small star/diamond shape for more sparkle
+      p.beginFill(color, 0.9);
+      p.moveTo(0, -size);
+      p.lineTo(size * 0.4, -size * 0.4);
+      p.lineTo(size, 0);
+      p.lineTo(size * 0.4, size * 0.4);
+      p.lineTo(0, size);
+      p.lineTo(-size * 0.4, size * 0.4);
+      p.lineTo(-size, 0);
+      p.lineTo(-size * 0.4, -size * 0.4);
+      p.closePath();
+      p.endFill();
+      p.x = x; p.y = y;
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+      const speed = 2 + Math.random() * 4;
+      p._vx = Math.cos(angle) * speed;
+      p._vy = Math.sin(angle) * speed;
+      p._life = 1.0;
+      p._decay = 0.015 + Math.random() * 0.02;
+      p._rotation = 0;
+      p._rotSpeed = (Math.random() - 0.5) * 0.3;
+      this.fxLayer.addChild(p);
+      this.particles.push(p);
+    }
+  }
+
+  // Enhanced ring burst for fill animation
+  ringBurst(x, y, color, count, radius) {
+    if (!this.settings.particles) return;
+    for (let i = 0; i < count; i++) {
+      const p = new PIXI.Graphics();
+      const size = 1.5 + Math.random() * 2;
+      p.beginFill(color, 0.85); p.drawCircle(0, 0, size); p.endFill();
+      const angle = (Math.PI * 2 * i) / count;
+      const r = radius * (0.5 + Math.random() * 0.5);
+      p.x = x + Math.cos(angle) * r;
+      p.y = y + Math.sin(angle) * r;
+      // Move outward
+      p._vx = Math.cos(angle) * (1 + Math.random() * 2);
+      p._vy = Math.sin(angle) * (1 + Math.random() * 2);
+      p._life = 0.8;
+      p._decay = 0.02 + Math.random() * 0.02;
+      p._rotation = 0; p._rotSpeed = 0;
+      this.fxLayer.addChild(p);
+      this.particles.push(p);
+    }
+  }
+
+  // Light beam effect for fill
+  lightBeam(x, y, color) {
+    if (!this.settings.particles) return;
+    const beam = new PIXI.Graphics();
+    this.fxLayer.addChild(beam);
+    const cs = this.cellSize;
+    addAnim({
+      duration: 400, easing: Easing.easeOutCubic,
+      onUpdate: t => {
+        beam.clear();
+        const h = cs * 1.5 * t;
+        beam.beginFill(color, (1 - t) * 0.3);
+        beam.drawRect(x - cs * 0.3, y - h / 2, cs * 0.6, h);
+        beam.endFill();
+      },
+      onComplete: () => { this.fxLayer.removeChild(beam); beam.destroy(); },
+    });
+  }
+
+  conflictBurst(x, y) { this.burst(x, y, THEME.burstConflict, 10); }
+  correctBurst(x, y) {
+    this.burst(x, y, THEME.burstCorrect, 14);
+    this.ringBurst(x, y, THEME.burstCorrect, 8, this.cellSize * 0.4);
+  }
+  goldBurst(x, y) { this.burst(x, y, THEME.burstGold, 18); }
+
+  sweepLine(isRow, index, color) {
+    if (!this.settings.particles) return;
+    const cs = this.cellSize, s = this.game.size;
+    const startX = this.offsetX + (isRow ? 0 : index * cs) + cs / 2;
+    const startY = this.offsetY + (isRow ? index * cs : 0) + cs / 2;
+    const endX = this.offsetX + (isRow ? s * cs : index * cs) + cs / 2;
+    const endY = this.offsetY + (isRow ? index * cs : s * cs) + cs / 2;
+    const steps = s * 2;
+    for (let i = 0; i < steps; i++) {
+      const t = i / steps;
+      const px = startX + (endX - startX) * t;
+      const py = startY + (endY - startY) * t;
+      const p = new PIXI.Graphics();
+      p.beginFill(color, 0.7); p.drawCircle(0, 0, 2 + Math.random()); p.endFill();
+      p.x = px; p.y = py;
+      p._vx = (Math.random() - 0.5) * 1; p._vy = (Math.random() - 0.5) * 1;
+      p._life = 0.8; p._decay = 0.025;
+      p._rotation = 0; p._rotSpeed = 0;
+      this.fxLayer.addChild(p);
+      this.particles.push(p);
+    }
+  }
+
+  fireworks() {
+    if (!this.settings.particles) return;
+    const w = this.app.screen.width, h = this.app.screen.height;
+    const colors = [THEME.burstGold, THEME.burstCorrect, 0x48dbfb, THEME.burstConflict, 0xa78bfa, 0xf06292];
+    let count = 0;
+    const launch = () => {
+      if (count >= 8) return;
+      count++;
+      const cx = w * (0.15 + Math.random() * 0.7);
+      const cy = h * (0.15 + Math.random() * 0.5);
+      const color = colors[rand(colors.length)];
+      this.burst(cx, cy, color, 24);
+      this.ringBurst(cx, cy, color, 12, 30);
+      setTimeout(launch, 150 + Math.random() * 250);
+    };
+    launch();
+  }
+
+  // ---- Animations ----
+  animateFill(row, col, isCorrect) {
+    const cell = this.cells[row][col];
+    const cx = cell.container.x + this.cellSize / 2;
+    const cy = cell.container.y + this.cellSize / 2;
+    // Scale pop with bounce
+    cell.container.scale.set(0.2);
+    addAnim({
+      duration: 300, easing: Easing.easeOutBack,
+      onUpdate: t => { cell.container.scale.set(0.2 + 0.8 * t); },
+      onComplete: () => { cell.container.scale.set(1); },
+    });
+    // Expanding ring pulse
+    const ring = new PIXI.Graphics();
+    this.fxLayer.addChild(ring);
+    addAnim({
+      duration: 500, easing: Easing.easeOutCubic,
+      onUpdate: t => {
+        ring.clear();
+        const radius = this.cellSize * 0.2 + this.cellSize * 0.6 * t;
+        const alpha = (1 - t) * 0.4;
+        ring.beginFill(isCorrect ? THEME.burstCorrect : THEME.burstConflict, alpha);
+        ring.drawCircle(cx, cy, radius);
+        ring.endFill();
+      },
+      onComplete: () => { this.fxLayer.removeChild(ring); ring.destroy(); },
+    });
+    if (isCorrect) {
+      this.correctBurst(cx, cy);
+      this.lightBeam(cx, cy, THEME.burstCorrect);
+    } else {
+      this.conflictBurst(cx, cy);
+      // Shake effect
+      const origX = cell.container.x;
+      addAnim({
+        duration: 300, easing: Easing.linear,
+        onUpdate: t => {
+          const shake = Math.sin(t * Math.PI * 6) * (1 - t) * 4;
+          cell.container.x = origX + shake;
+        },
+        onComplete: () => { cell.container.x = origX; },
+      });
+    }
+  }
+
+  animateErase(row, col) {
+    const cell = this.cells[row][col];
+    const cx = cell.container.x + this.cellSize / 2;
+    const cy = cell.container.y + this.cellSize / 2;
+    // Fade out + shrink
+    cell.container.scale.set(1.2);
+    addAnim({
+      duration: 250, easing: Easing.easeOutQuad,
+      onUpdate: t => { cell.container.scale.set(1.2 - 0.2 * t); cell.container.alpha = 1 - t * 0.5; },
+      onComplete: () => { cell.container.scale.set(1); cell.container.alpha = 1; },
+    });
+    // Dissolve particles
+    if (this.settings.particles) {
+      for (let i = 0; i < 6; i++) {
+        const p = new PIXI.Graphics();
+        p.beginFill(THEME.noteText, 0.5); p.drawCircle(0, 0, 1.5); p.endFill();
+        p.x = cx + (Math.random() - 0.5) * this.cellSize * 0.6;
+        p.y = cy + (Math.random() - 0.5) * this.cellSize * 0.6;
+        p._vx = (Math.random() - 0.5) * 1;
+        p._vy = -1 - Math.random();
+        p._life = 0.6; p._decay = 0.03;
+        p._rotation = 0; p._rotSpeed = 0;
+        this.fxLayer.addChild(p);
+        this.particles.push(p);
+      }
+    }
+  }
+
+  animateHint(row, col) {
+    const cell = this.cells[row][col];
+    const cx = cell.container.x + this.cellSize / 2;
+    const cy = cell.container.y + this.cellSize / 2;
+    // Gold glow ring expanding
+    const ring = new PIXI.Graphics();
+    this.fxLayer.addChild(ring);
+    addAnim({
+      duration: 700, easing: Easing.easeOutCubic,
+      onUpdate: t => {
+        ring.clear();
+        const radius = this.cellSize * 0.3 + this.cellSize * 0.6 * t;
+        ring.beginFill(THEME.burstGold, (1 - t) * 0.5);
+        ring.drawCircle(cx, cy, radius);
+        ring.endFill();
+      },
+      onComplete: () => { this.fxLayer.removeChild(ring); ring.destroy(); },
+    });
+    cell.container.scale.set(0.2);
+    addAnim({
+      duration: 450, easing: Easing.easeOutBack,
+      onUpdate: t => { cell.container.scale.set(0.2 + 0.8 * t); },
+      onComplete: () => { cell.container.scale.set(1); },
+    });
+    this.goldBurst(cx, cy);
+    this.lightBeam(cx, cy, THEME.burstGold);
+  }
+
+  // Visual feedback when collecting easter egg digits from the board
+  animateEggCollect(row, col, value) {
+    const cell = this.cells[row][col];
+    const cx = cell.container.x + this.cellSize / 2;
+    const cy = cell.container.y + this.cellSize / 2;
+    // Brief pulse scale
+    cell.container.scale.set(1.15);
+    addAnim({
+      duration: 200, easing: Easing.easeOutQuad,
+      onUpdate: t => { cell.container.scale.set(1.15 - 0.15 * t); },
+      onComplete: () => { cell.container.scale.set(1); },
+    });
+    // Small sparkle particles
+    if (this.settings.particles) {
+      for (let i = 0; i < 5; i++) {
+        const p = new PIXI.Graphics();
+        const color = THEME.starColors[value % THEME.starColors.length];
+        const size = 1.5 + Math.random() * 1.5;
+        p.beginFill(color, 0.8);
+        p.moveTo(0, -size); p.lineTo(size * 0.4, -size * 0.4); p.lineTo(size, 0);
+        p.lineTo(size * 0.4, size * 0.4); p.lineTo(0, size); p.lineTo(-size * 0.4, size * 0.4);
+        p.lineTo(-size, 0); p.lineTo(-size * 0.4, -size * 0.4); p.closePath(); p.endFill();
+        p.x = cx; p.y = cy;
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 0.5 + Math.random() * 1.5;
+        p._vx = Math.cos(angle) * speed;
+        p._vy = Math.sin(angle) * speed;
+        p._life = 0.6; p._decay = 0.03;
+        p._rotation = 0; p._rotSpeed = (Math.random() - 0.5) * 0.3;
+        this.fxLayer.addChild(p);
+        this.particles.push(p);
+      }
+    }
+  }
+
+  animateCompleteRow(isRow, index) {
+    this.sweepLine(isRow, index, THEME.burstGold);
+  }
+
+  animateCompleteBox(boxR, boxC) {
+    const cs = this.cellSize;
+    const cx = this.offsetX + (boxC * this.game.boxCols + this.game.boxCols / 2) * cs;
+    const cy = this.offsetY + (boxR * this.game.boxRows + this.game.boxRows / 2) * cs;
+    const ring = new PIXI.Graphics();
+    this.fxLayer.addChild(ring);
+    addAnim({
+      duration: 500, easing: Easing.easeOutCubic,
+      onUpdate: t => {
+        ring.clear();
+        const radius = cs * 0.5 + cs * 2 * t;
+        ring.beginFill(THEME.burstGold, (1 - t) * 0.3);
+        ring.drawCircle(cx, cy, radius);
+        ring.endFill();
+      },
+      onComplete: () => { this.fxLayer.removeChild(ring); ring.destroy(); },
+    });
+    this.goldBurst(cx, cy);
+  }
+
+  // ---- Background ----
+  initBackground() {
+    this.bgLayer.removeChildren();
+    this.bgParticles = [];
+    const w = this.app.screen.width, h = this.app.screen.height;
+    const count = 30;
+    const colors = THEME.bgParticleColors;
+    for (let i = 0; i < count; i++) {
+      const g = new PIXI.Graphics();
+      const color = colors[rand(colors.length)];
+      const size = 1 + Math.random() * 2.5;
+      // Draw small star shape
+      g.beginFill(color, 0.04 + Math.random() * 0.06);
+      g.moveTo(0, -size); g.lineTo(size * 0.4, -size * 0.4); g.lineTo(size, 0);
+      g.lineTo(size * 0.4, size * 0.4); g.lineTo(0, size); g.lineTo(-size * 0.4, size * 0.4);
+      g.lineTo(-size, 0); g.lineTo(-size * 0.4, -size * 0.4); g.closePath(); g.endFill();
+      g.x = Math.random() * w;
+      g.y = Math.random() * h;
+      this.bgLayer.addChild(g);
+      this.bgParticles.push({
+        g, vx: (Math.random() - 0.5) * 0.12, vy: (Math.random() - 0.5) * 0.12,
+        baseAlpha: 0.03 + Math.random() * 0.06, phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  // ---- Tick ----
+  tick() {
+    const delta = this.app.ticker.deltaMS;
+    // Update particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p._vx * delta * 0.06;
+      p.y += p._vy * delta * 0.06;
+      p._vy += 0.05 * delta * 0.06;
+      p._life -= p._decay * delta * 0.06;
+      p.alpha = Math.max(0, p._life);
+      p.scale.set(Math.max(0.01, p._life));
+      if (p._rotSpeed) p.rotation += p._rotSpeed * delta * 0.06;
+      if (p._life <= 0) {
+        this.fxLayer.removeChild(p);
+        p.destroy({ children: true });
+        this.particles.splice(i, 1);
+      }
+    }
+    // Update background
+    const w = this.app.screen.width, h = this.app.screen.height;
+    this._pulsePhase += delta * 0.001;
+    for (const bp of this.bgParticles) {
+      bp.g.x += bp.vx * delta * 0.06;
+      bp.g.y += bp.vy * delta * 0.06;
+      if (bp.g.x < 0) bp.g.x = w; if (bp.g.x > w) bp.g.x = 0;
+      if (bp.g.y < 0) bp.g.y = h; if (bp.g.y > h) bp.g.y = 0;
+      bp.g.alpha = bp.baseAlpha * (0.5 + 0.5 * Math.sin(this._pulsePhase + bp.phase));
+    }
+    // Update star twinkles
+    if (this.cellStars) {
+      for (const star of this.cellStars) {
+        star.alpha = star._baseAlpha * (0.3 + 0.7 * Math.abs(Math.sin(this._pulsePhase * star._speed + star._phase)));
+        star.scale.set(0.7 + 0.3 * Math.abs(Math.sin(this._pulsePhase * star._speed + star._phase)));
+      }
+    }
+    // Update animations
+    updateAnims();
+  }
+
+  // ---- Resize ----
+  resize() {
+    const container = $('game-container');
+    const w = container.clientWidth, h = container.clientHeight;
+    this.app.renderer.resize(w, h);
+    this.calcLayout();
+    this.drawGrid();
+    // Reposition cells
+    for (let r = 0; r < this.game.size; r++) {
+      for (let c = 0; c < this.game.size; c++) {
+        const cell = this.cells[r][c];
+        cell.container.x = this.offsetX + c * this.cellSize;
+        cell.container.y = this.offsetY + r * this.cellSize;
+        // Update font size
+        const fontSize = Math.max(12, Math.floor(this.cellSize * 0.48));
+        cell.text.style.fontSize = fontSize;
+        cell.noteFontSize = Math.max(7, Math.floor(this.cellSize * 0.16));
+      }
+    }
+    // Recreate stars
+    if (this.starLayer) { this.starLayer.removeChildren(); this.cellStars = []; }
+    for (let r = 0; r < this.game.size; r++)
+      for (let c = 0; c < this.game.size; c++)
+        if (this.game.given[r][c]) this.createStarForCell(r, c);
+    // Reposition background image
+    if (this.bgImageSprite && this.bgImageSprite.texture) {
+      const tex = this.bgImageSprite.texture;
+      const iw = tex.width, ih = tex.height;
+      const scale = Math.max(w / iw, h / ih);
+      this.bgImageSprite.scale.set(scale);
+      this.bgImageSprite.x = (w - iw * scale) / 2;
+      this.bgImageSprite.y = (h - ih * scale) / 2;
+    }
+    this.initBackground();
+    this.updateAll();
+  }
+
+  // ---- Selected pulse ----
+  pulseSelected() {
+    // Pulse effect is handled in updateCell via background color
+    // Additional glow ring could be added here
+  }
+}
+
+// ============================== App (Controller) ==============================
+class App {
+  constructor() {
+    this.game = null;
+    this.renderer = null;
+    this.pixiApp = null;
+    this.timerInterval = null;
+    this.selectedSize = 9;
+    this.selectedDiff = 'easy';
+    this.savedProgress = null;
+    App.instance = this;
+  }
+
+  async init() {
+    // Check saved progress
+    this.savedProgress = Storage.loadProgress();
+    if (this.savedProgress) $('btn-continue').style.display = '';
+
+    // Setup difficulty screen
+    this.setupDifficultyScreen();
+
+    // Settings
+    this.setupSettings();
+
+    // Init PixiJS
+    await this.initPixi();
+
+    // Setup other buttons
+    $('btn-back').onclick = () => this.backToDifficulty();
+    $('btn-menu').onclick = () => { window.location.href = 'menu.html'; };
+    $('btn-pause').onclick = () => this.togglePause();
+    $('btn-resume').onclick = () => this.togglePause();
+    $('btn-undo').onclick = () => this.undo();
+    $('btn-note').onclick = () => this.toggleNoteMode();
+    $('btn-erase').onclick = () => this.erase();
+
+    // Resize handler - use ResizeObserver on the game container for reliable detection
+    const resizeObserver = new ResizeObserver(() => {
+      if (this.renderer) this.renderer.resize();
+    });
+    resizeObserver.observe($('game-container'));
+    // Fallback: also listen to window resize
+    window.addEventListener('resize', () => {
+      if (this.renderer) this.renderer.resize();
+    });
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => { if (this.renderer) this.renderer.resize(); }, 100);
+    });
+  }
+
+  async initPixi() {
+    const canvas = $('game-canvas');
+    const container = $('game-container');
+    // Ensure container has dimensions; if not, force a recalculation
+    let w = container.clientWidth;
+    let h = container.clientHeight;
+    if (w === 0 || h === 0) {
+      // Force layout by reading offsetParent
+      void container.offsetHeight;
+      w = container.clientWidth || window.innerWidth;
+      h = container.clientHeight || window.innerHeight;
+    }
+    this.pixiApp = new PIXI.Application();
+    await this.pixiApp.init({
+      canvas, width: w, height: h,
+      backgroundAlpha: 0, antialias: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+    });
+  }
+
+  setupDifficultyScreen() {
+    document.querySelectorAll('#grid-options .option-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#grid-options .option-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        this.selectedSize = parseInt(btn.dataset.size);
+      };
+    });
+    document.querySelectorAll('#diff-options .option-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#diff-options .option-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        this.selectedDiff = btn.dataset.diff;
+      };
+    });
+    $('btn-start').onclick = () => this.startNewGame({ size: this.selectedSize, difficulty: this.selectedDiff });
+    $('btn-continue').onclick = () => this.continueGame();
+  }
+
+  setupSettings() {
+    $('btn-settings').onclick = () => $('settings-modal').classList.add('show');
+    $('btn-close-settings').onclick = () => $('settings-modal').classList.remove('show');
+    document.querySelectorAll('.toggle-switch').forEach(t => {
+      const key = t.dataset.setting;
+      if (this.renderer && this.renderer.settings[key] !== undefined) {
+        t.classList.toggle('on', this.renderer.settings[key]);
+      }
+      t.onclick = () => {
+        t.classList.toggle('on');
+        const val = t.classList.contains('on');
+        if (this.renderer) { this.renderer.settings[key] = val; this.renderer.updateAll(); }
+        const settings = Storage.loadSettings() || {};
+        settings[key] = val;
+        Storage.saveSettings(settings);
+      };
+    });
+  }
+
+  startNewGame(config) {
+    $('difficulty-screen').classList.add('hidden');
+    $('loading-screen').classList.remove('hidden');
+    // Allow UI to update before heavy computation
+    setTimeout(() => {
+      this.game = new SudokuGame(config);
+      this.game.generate();
+      this.startGame();
+    }, 50);
+  }
+
+  continueGame() {
+    if (!this.savedProgress) return;
+    $('difficulty-screen').classList.add('hidden');
+    $('loading-screen').classList.remove('hidden');
+    setTimeout(() => {
+      this.game = new SudokuGame(this.savedProgress.config);
+      this.game.restore(this.savedProgress);
+      this.startGame();
+    }, 50);
+  }
+
+  startGame() {
+    $('loading-screen').classList.add('hidden');
+    $('topbar').style.display = '';
+    $('toolbar').style.display = '';
+    $('number-pad').style.display = '';
+
+    // Update diff label
+    const gc = GRID_CONFIGS[this.game.size];
+    const dl = DIFFICULTY_CONFIGS[this.game.config.difficulty];
+    $('diff-label').textContent = `${gc.size}×${gc.size} · ${dl.label}`;
+
+    // Init renderer
+    this.renderer = new GameRenderer(this.game, this.pixiApp);
+    this.renderer.init();
+    // Trigger resize after layout settles (topbar/toolbar/number-pad just became visible)
+    requestAnimationFrame(() => {
+      if (this.renderer) this.renderer.resize();
+    });
+
+    // Update settings toggles
+    const settings = this.renderer.settings;
+    document.querySelectorAll('.toggle-switch').forEach(t => {
+      t.classList.toggle('on', settings[t.dataset.setting] !== false);
+    });
+
+    // Update UI
+    this.updateNumberPad();
+    this.updateToolbar();
+    this.updateTimer();
+
+    // Start timer
+    this.startTimer();
+
+    // Save initial progress
+    Storage.saveProgress(this.game);
+  }
+
+  startTimer() {
+    if (this.timerInterval) clearInterval(this.timerInterval);
+    this.timerInterval = setInterval(() => {
+      if (this.game && !this.game.isPaused && !this.game.isComplete) {
+        this.game.elapsedTime++;
+        this.updateTimer();
+      }
+    }, 1000);
+  }
+
+  updateTimer() {
+    if (this.game) $('timer').textContent = fmtTime(this.game.elapsedTime);
+  }
+
+  updateNumberPad() {
+    const pad = $('number-pad');
+    pad.innerHTML = '';
+    const noteMode = this.game.noteMode;
+    for (let i = 0; i < this.game.size; i++) {
+      const remaining = this.game.getSymbolCount(i + 1);
+      const btn = document.createElement('button');
+      btn.className = 'num-btn' + (noteMode ? ' note-mode' : '') + (remaining === 0 ? ' done' : '');
+      btn.innerHTML = `<span class="num-symbol">${this.game.symbols[i]}</span><span class="num-count">${remaining}</span>`;
+      btn.onclick = () => this.onNumberPress(i + 1);
+      if (remaining === 0 && !noteMode) btn.disabled = true;
+      pad.appendChild(btn);
+    }
+  }
+
+  updateToolbar() {
+    $('btn-undo').disabled = this.game.history.length === 0;
+    $('btn-note').classList.toggle('active', this.game.noteMode);
+  }
+
+  // ---- Game Actions ----
+  onCellTap(row, col) {
+    const tappedValue = this.game.current[row][col];
+    const hasSelected = this.game.selected && !this.game.given[this.game.selected.row][this.game.selected.col]
+      && this.game.current[this.game.selected.row][this.game.selected.col] === 0;
+
+    if (hasSelected && tappedValue !== 0) {
+      // Tapping a numbered cell while an empty cell is selected: collect for easter egg
+      const now = Date.now();
+      if (now - this.game.eggLastTap > EGG_TIMEOUT) {
+        this.game.eggSequence = '';
+      }
+      this.game.eggLastTap = now;
+      this.game.eggSequence += tappedValue.toString();
+
+      // Visual feedback: brief highlight on the tapped numbered cell
+      this.renderer.animateEggCollect(row, col, tappedValue);
+
+      // Check if current sequence matches any easter egg
+      let matched = false;
+      for (const [seq, egg] of Object.entries(EASTER_EGGS)) {
+        if (this.game.eggSequence.endsWith(seq)) {
+          this.triggerEasterEgg(egg);
+          this.game.eggSequence = '';
+          matched = true;
+          break;
+        }
+      }
+      if (matched) return;
+
+      // Keep only last 3 digits for matching
+      if (this.game.eggSequence.length > 3) {
+        this.game.eggSequence = this.game.eggSequence.slice(-3);
+      }
+      // Don't change selection when collecting egg sequence
+      this.renderer.updateAll();
+      return;
+    }
+
+    // Normal selection
+    this.game.select(row, col);
+    this.renderer.updateAll();
+  }
+
+  onNumberPress(value) {
+    if (!this.game.selected) { toast('请先选择一个格子'); return; }
+    const { row, col } = this.game.selected;
+    if (this.game.given[row][col]) { toast('该格不可修改'); return; }
+    if (this.game.isComplete) return;
+
+    if (this.game.noteMode) {
+      this.game.toggleNote(row, col, value);
+    } else {
+      const hadValue = this.game.current[row][col] !== 0;
+      this.game.fill(row, col, value);
+      // Check if correct (matches solution)
+      const isCorrect = this.game.current[row][col] === this.game.solution[row][col];
+      if (!hadValue) {
+        this.renderer.animateFill(row, col, isCorrect);
+        if (!isCorrect) this.game.mistakes++;
+      } else {
+        // Replacing a value - also animate
+        this.renderer.animateFill(row, col, isCorrect);
+      }
+      // Check for line/box completion
+      this.checkCompletions(row, col);
+      // Check win
+      if (this.game.checkComplete()) {
+        this.onComplete();
+      }
+    }
+    this.renderer.updateAll();
+    this.updateNumberPad();
+    this.updateToolbar();
+    Storage.saveProgress(this.game);
+  }
+
+  triggerEasterEgg(egg) {
+    if (!this.game.selected) return;
+    const { row, col } = this.game.selected;
+    if (this.game.given[row][col] || this.game.current[row][col] !== 0) {
+      toast('需要在空格上使用~');
+      return;
+    }
+    // Fill with correct answer
+    const correct = this.game.solution[row][col];
+    this.game.fill(row, col, correct);
+    this.game.hintsUsed++;
+    this.renderer.animateHint(row, col);
+    // Flash effect
+    const flash = $('egg-flash');
+    flash.style.background = `radial-gradient(circle, rgba(${(egg.color >> 16 & 0xFF)},${(egg.color >> 8 & 0xFF)},${(egg.color & 0xFF)},0.15), transparent 70%)`;
+    flash.classList.add('show');
+    setTimeout(() => flash.classList.remove('show'), 600);
+    // Special colored burst
+    const cell = this.renderer.cells[row][col];
+    const cx = cell.container.x + this.renderer.cellSize / 2;
+    const cy = cell.container.y + this.renderer.cellSize / 2;
+    this.renderer.burst(cx, cy, egg.color, 20);
+    this.renderer.ringBurst(cx, cy, egg.color, 12, 30);
+
+    // Check completions
+    this.checkCompletions(row, col);
+    if (this.game.checkComplete()) {
+      this.onComplete();
+    }
+    this.renderer.updateAll();
+    this.updateNumberPad();
+    this.updateToolbar();
+    Storage.saveProgress(this.game);
+    toast('✨ 彩蛋触发！');
+  }
+
+  erase() {
+    if (!this.game.selected) return;
+    const { row, col } = this.game.selected;
+    if (this.game.erase(row, col)) {
+      this.renderer.animateErase(row, col);
+      this.renderer.updateAll();
+      this.updateNumberPad();
+      this.updateToolbar();
+      Storage.saveProgress(this.game);
+    }
+  }
+
+  undo() {
+    const entry = this.game.undo();
+    if (entry) {
+      this.renderer.updateAll();
+      this.updateNumberPad();
+      this.updateToolbar();
+      Storage.saveProgress(this.game);
+    }
+  }
+
+  toggleNoteMode() {
+    this.game.noteMode = !this.game.noteMode;
+    this.updateNumberPad();
+    this.updateToolbar();
+  }
+
+  useHint() {
+    const result = this.game.useHint();
+    if (result) {
+      this.renderer.animateHint(result.row, result.col);
+      // Check completions
+      this.checkCompletions(result.row, result.col);
+      if (this.game.checkComplete()) {
+        this.onComplete();
+      }
+      this.renderer.updateAll();
+      this.updateNumberPad();
+      this.updateToolbar();
+      Storage.saveProgress(this.game);
+    } else {
+      toast('没有可填的格子');
+    }
+  }
+
+  checkCompletions(row, col) {
+    // Check if row is complete
+    let rowComplete = true;
+    for (let c = 0; c < this.game.size; c++) {
+      if (this.game.current[row][c] === 0) { rowComplete = false; break; }
+    }
+    if (rowComplete) this.renderer.animateCompleteRow(true, row);
+
+    // Check if column is complete
+    let colComplete = true;
+    for (let r = 0; r < this.game.size; r++) {
+      if (this.game.current[r][col] === 0) { colComplete = false; break; }
+    }
+    if (colComplete) this.renderer.animateCompleteRow(false, col);
+
+    // Check if box is complete
+    const br = Math.floor(row / this.game.boxRows);
+    const bc = Math.floor(col / this.game.boxCols);
+    let boxComplete = true;
+    for (let r = br * this.game.boxRows; r < (br + 1) * this.game.boxRows; r++) {
+      for (let c = bc * this.game.boxCols; c < (bc + 1) * this.game.boxCols; c++) {
+        if (this.game.current[r][c] === 0) { boxComplete = false; break; }
+      }
+      if (!boxComplete) break;
+    }
+    if (boxComplete) this.renderer.animateCompleteBox(br, bc);
+  }
+
+  togglePause() {
+    if (!this.game || this.game.isComplete) return;
+    this.game.isPaused = !this.game.isPaused;
+    $('pause-overlay').classList.toggle('show', this.game.isPaused);
+    if (this.game.isPaused) {
+      this.renderer.cellLayer.visible = false;
+      this.renderer.gridLayer.visible = false;
+    } else {
+      this.renderer.cellLayer.visible = true;
+      this.renderer.gridLayer.visible = true;
+    }
+  }
+
+  onComplete() {
+    this.game.isComplete = true;
+    Storage.clearProgress();
+    // Save record
+    const gc = GRID_CONFIGS[this.game.size];
+    Storage.saveRecord({
+      gridSize: this.game.size, difficulty: this.game.config.difficulty,
+      time: this.game.elapsedTime, mistakes: this.game.mistakes, hintsUsed: this.game.hintsUsed,
+    });
+    // Fireworks
+    this.renderer.fireworks();
+    // Show complete modal
+    setTimeout(() => {
+      const stats = $('complete-stats');
+      const diff = DIFFICULTY_CONFIGS[this.game.config.difficulty];
+      stats.innerHTML = `
+        <div class="modal-stat-row"><span class="stat-label">用时</span><span class="stat-value">${fmtTime(this.game.elapsedTime)}</span></div>
+        <div class="modal-stat-row"><span class="stat-label">难度</span><span class="stat-value">${gc.size}×${gc.size} ${diff.label}</span></div>
+        <div class="modal-stat-row"><span class="stat-label">错误</span><span class="stat-value">${this.game.mistakes}</span></div>
+        <div class="modal-stat-row"><span class="stat-label">彩蛋提示</span><span class="stat-value">${this.game.hintsUsed}</span></div>
+      `;
+      $('complete-modal').classList.add('show');
+    }, 1000);
+  }
+
+  backToDifficulty() {
+    if (this.game && !this.game.isComplete) {
+      Storage.saveProgress(this.game);
+      this.savedProgress = Storage.loadProgress();
+    }
+    if (this.timerInterval) { clearInterval(this.timerInterval); this.timerInterval = null; }
+    $('topbar').style.display = 'none';
+    $('toolbar').style.display = 'none';
+    $('number-pad').style.display = 'none';
+    $('complete-modal').classList.remove('show');
+    $('pause-overlay').classList.remove('show');
+    $('difficulty-screen').classList.remove('hidden');
+    $('btn-continue').style.display = this.savedProgress ? '' : 'none';
+
+    // Clear renderer
+    if (this.renderer) {
+      this.renderer.bgImageLayer.removeChildren();
+      this.renderer.bgLayer.removeChildren();
+      this.renderer.gridLayer.removeChildren();
+      this.renderer.cellLayer.removeChildren();
+      this.renderer.fxLayer.removeChildren();
+      this.renderer.cellStars = [];
+      this.renderer.bgImageSprite = null;
+      this.renderer = null;
+    }
+    this.game = null;
+  }
+
+  // Called when "换一题" is clicked
+  newGame() {
+    $('complete-modal').classList.remove('show');
+    this.backToDifficulty();
+  }
+}
+
+// Wire up complete modal buttons
+$('btn-new-game').onclick = () => { if (App.instance) App.instance.newGame(); };
+$('btn-back-diff').onclick = () => { if (App.instance) App.instance.backToDifficulty(); };
+
+// ============================== Start ==============================
+window.addEventListener('DOMContentLoaded', () => {
+  const app = new App();
+  app.init().catch(err => {
+    console.error('App init failed:', err);
+    toast('初始化失败，请刷新页面');
+  });
+});
+
+})();
+</script>
+</body>
+</html>
