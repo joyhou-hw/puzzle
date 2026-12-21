@@ -42,12 +42,6 @@ body { display: flex; flex-direction: column; }
 .topbar .title {
   font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; letter-spacing: 1px;
 }
-.topbar .timer {
-  font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums;
-  color: var(--brand); min-width: 56px; text-align: center;
-}
-.topbar .timer.warn { color: var(--danger); animation: pulse 0.6s ease infinite alternate; }
-@keyframes pulse { from { opacity: 1; } to { opacity: 0.5; } }
 .topbar .diff-label {
   font-size: 11px; color: var(--text-muted); padding: 3px 10px;
   background: var(--surface-muted); border-radius: 12px; white-space: nowrap; font-weight: 500;
@@ -60,6 +54,25 @@ body { display: flex; flex-direction: column; }
   box-shadow: var(--shadow);
 }
 .topbar .btn-icon:active { background: var(--brand-soft); color: var(--brand); }
+.topbar .score-text {
+  font-size: 18px; font-weight: 800; color: var(--brand); font-variant-numeric: tabular-nums;
+  cursor: pointer; user-select: none; padding: 4px 10px; border-radius: var(--radius);
+  background: var(--surface-muted); transition: all 0.15s; box-shadow: var(--shadow);
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+.topbar .score-text:active { background: var(--brand-soft); transform: scale(0.96); }
+.topbar .score-text .combo-badge {
+  font-size: 10px; font-weight: 700; color: var(--gold);
+  background: rgba(240,160,32,0.12); border-radius: 8px; padding: 1px 5px; min-width: 14px; text-align: center;
+}
+.topbar .btn-shuffle {
+  display: flex; align-items: center; gap: 4px;
+  padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; transition: all 0.15s; box-shadow: var(--shadow);
+}
+.topbar .btn-shuffle:active { background: var(--brand-soft); color: var(--brand); transform: scale(0.96); }
+.topbar .btn-shuffle .shuffle-icon { font-size: 15px; }
 
 /* ---- Game Container ---- */
 #game-container {
@@ -67,35 +80,6 @@ body { display: flex; flex-direction: column; }
   background: linear-gradient(180deg, #eef2f6 0%, #e4eaf0 100%);
 }
 #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-
-/* ---- Toolbar / Item Bar ---- */
-.itembar {
-  flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
-  gap: 8px; padding: 6px 12px; background: var(--surface);
-  border-top: 1px solid var(--border); padding-bottom: max(6px, env(safe-area-inset-bottom));
-}
-.item-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 6px 14px; border-radius: var(--radius); border: 1px solid var(--border);
-  background: var(--surface-muted); color: var(--text); font: inherit; font-size: 11px;
-  cursor: pointer; transition: all 0.15s; min-width: 52px; box-shadow: var(--shadow);
-}
-.item-btn:active { background: var(--brand-soft); transform: scale(0.96); }
-.item-btn .item-icon { font-size: 20px; line-height: 1; }
-.item-btn .item-label { font-size: 10px; color: var(--text-muted); }
-.item-btn .item-count {
-  font-size: 10px; font-weight: 700; color: var(--brand);
-  background: var(--brand-soft); border-radius: 8px; padding: 0 6px; min-width: 16px; text-align: center;
-}
-.item-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.item-divider { width: 1px; height: 28px; background: var(--border); margin: 0 4px; }
-.score-display {
-  display: flex; flex-direction: column; align-items: center; gap: 0;
-  padding: 4px 12px; border-radius: var(--radius); background: var(--surface-muted);
-}
-.score-display .score-val { font-size: 18px; font-weight: 800; color: var(--brand); font-variant-numeric: tabular-nums; line-height: 1.2; }
-.score-display .combo-val { font-size: 10px; color: var(--text-muted); }
-.score-display .combo-val.active { color: var(--gold); font-weight: 700; }
 
 /* ---- Screens / Overlays ---- */
 .screen-overlay {
@@ -200,20 +184,15 @@ body { display: flex; flex-direction: column; }
 
 /* ---- Responsive ---- */
 @media (max-width: 380px) {
-  .item-btn { padding: 4px 8px; min-width: 44px; }
-  .item-btn .item-icon { font-size: 18px; }
-  .item-btn .item-label { font-size: 9px; }
   .topbar { padding: 6px 8px; gap: 6px; }
-  .topbar .timer { font-size: 16px; }
+  .topbar .score-text { font-size: 15px; padding: 3px 8px; }
+  .topbar .btn-shuffle { padding: 5px 8px; font-size: 11px; }
   .topbar .title { font-size: 13px; }
   .topbar .diff-label { font-size: 10px; padding: 2px 8px; }
-  .score-display .score-val { font-size: 15px; }
   .screen-title { font-size: 28px; }
   .diff-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 320px) {
-  .item-btn { padding: 4px 6px; min-width: 38px; gap: 1px; }
-  .item-btn .item-icon { font-size: 16px; }
   .diff-grid { grid-template-columns: 1fr; }
 }
 @media (min-width: 381px) and (max-width: 600px) {
@@ -228,7 +207,6 @@ body { display: flex; flex-direction: column; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .topbar { padding: 4px 12px; }
-  .itembar { padding: 4px 12px; }
 }
 </style>
 </head>
@@ -239,9 +217,10 @@ body { display: flex; flex-direction: column; }
   <button class="btn-icon" id="btn-menu" title="返回菜单">☰</button>
   <button class="btn-back" id="btn-back">←</button>
   <div class="title">连连看</div>
-  <div class="timer" id="timer">0:00</div>
   <div class="diff-label" id="diff-label">—</div>
   <div class="spacer"></div>
+  <div class="score-text" id="score-text">0<span class="combo-badge" id="combo-badge" style="display:none">×0</span></div>
+  <button class="btn-shuffle" id="btn-shuffle-top"><span class="shuffle-icon">🔄</span>洗牌</button>
   <button class="btn-icon" id="btn-pause">⏸</button>
 </div>
 
@@ -251,30 +230,6 @@ body { display: flex; flex-direction: column; }
   <div class="pause-overlay" id="pause-overlay">
     <div class="pause-icon">⏸</div>
     <button class="btn-primary" id="btn-resume" style="padding:10px 36px;font-size:14px">继续游戏</button>
-  </div>
-</div>
-
-<!-- Item Bar -->
-<div class="itembar" id="itembar" style="display:none">
-  <button class="item-btn" id="btn-hint">
-    <span class="item-icon">💡</span>
-    <span class="item-label">提示</span>
-    <span class="item-count" id="hint-count">3</span>
-  </button>
-  <button class="item-btn" id="btn-shuffle">
-    <span class="item-icon">🔄</span>
-    <span class="item-label">洗牌</span>
-    <span class="item-count" id="shuffle-count">2</span>
-  </button>
-  <button class="item-btn" id="btn-bomb">
-    <span class="item-icon">💣</span>
-    <span class="item-label">炸弹</span>
-    <span class="item-count" id="bomb-count">1</span>
-  </button>
-  <div class="item-divider"></div>
-  <div class="score-display">
-    <span class="score-val" id="score-val">0</span>
-    <span class="combo-val" id="combo-val">连击 ×0</span>
   </div>
 </div>
 
@@ -316,7 +271,7 @@ body { display: flex; flex-direction: column; }
 <!-- Fail Modal -->
 <div class="modal-mask" id="fail-modal">
   <div class="modal-card">
-    <div class="modal-title lose">⏰ 时间到！</div>
+    <div class="modal-title lose">游戏结束！</div>
     <div class="modal-stats" id="fail-stats"></div>
     <div class="modal-actions">
       <button class="btn-secondary" id="btn-replay-fail">再来一局</button>
@@ -718,13 +673,13 @@ class LianliankanGame {
     this.maxCombo = 0;
     this.lastElimTime = 0;
     this.elapsedTime = 0;
-    this.remainingTime = diff.time;
-    this.hintsLeft = 3;
-    this.shufflesLeft = 2;
-    this.bombsLeft = 1;
+    this.remainingTime = diff.time; // kept but no countdown
+    this.hintsLeft = 3;       // kept for storage compat, not used
+    this.shufflesLeft = 999;   // unlimited
+    this.bombsLeft = 1;       // kept for storage compat, not used
     this.itemsUsed = 0;
     this.pairsEliminated = 0;
-    this.eggUsed = false;
+    this.eggUsed = false;     // kept for storage compat
     this.isPaused = false;
     this.isComplete = false;
     this.isFailed = false;
@@ -774,41 +729,44 @@ class LianliankanGame {
   }
 
   useHint() {
-    if (this.hintsLeft <= 0) return null;
+    // No longer used via UI button, but kept for compatibility
     const pair = Logic.findHint(this.grid, this.rows, this.cols);
     if (!pair) return null;
-    this.hintsLeft--;
     this.itemsUsed++;
     this.score = Math.max(0, this.score - 50);
     return pair;
   }
 
   useShuffle() {
-    if (this.shufflesLeft <= 0) return false;
-    this.shufflesLeft--;
-    this.itemsUsed++;
+    // Unlimited shuffles, each costs 50 points
     this.score = Math.max(0, this.score - 50);
     Logic.shuffleBoard(this.grid, this.rows, this.cols);
     return true;
   }
 
+  useShuffleFree() {
+    // Free shuffle (easter egg), no score deduction
+    Logic.shuffleBoard(this.grid, this.rows, this.cols);
+    return true;
+  }
+
+  findHintPair() {
+    // Returns a hint pair without any cost
+    return Logic.findHint(this.grid, this.rows, this.cols);
+  }
+
   useBomb() {
-    if (this.bombsLeft <= 0) return null;
+    // No longer used via UI button, but kept for compatibility
     const pair = Logic.findHint(this.grid, this.rows, this.cols);
     if (!pair) return null;
-    this.bombsLeft--;
     this.itemsUsed++;
     this.score = Math.max(0, this.score - 50);
-    // Don't eliminate here, let caller do it with animation
     return pair;
   }
 
   triggerEggHint() {
-    if (this.eggUsed) return null;
-    const pair = Logic.findHint(this.grid, this.rows, this.cols);
-    if (!pair) return null;
-    this.eggUsed = true;
-    return pair;
+    // Legacy easter egg removed; kept for storage compat
+    return null;
   }
 
   checkComplete() {
@@ -822,17 +780,16 @@ class LianliankanGame {
 
   getStars() {
     // 1 star: complete
-    // 2 stars: complete + remaining time >= 30%
-    // 3 stars: complete + remaining time >= 50% + no items used
-    const timeRatio = this.remainingTime / this.totalTime;
-    if (this.itemsUsed === 0 && timeRatio >= 0.5) return 3;
-    if (timeRatio >= 0.3) return 2;
+    // 2 stars: complete + combo >= 10
+    // 3 stars: complete + combo >= 15 + no items used
+    if (this.itemsUsed === 0 && this.maxCombo >= 15) return 3;
+    if (this.maxCombo >= 10) return 2;
     return 1;
   }
 
   getFinalScore() {
-    // Add time bonus
-    return this.score + Math.max(0, this.remainingTime) * 10;
+    // No time bonus, just return score
+    return this.score;
   }
 }
 
@@ -881,6 +838,8 @@ class GameRenderer {
     this.createBackground();
     // Create tiles
     this.createTiles();
+    // Play entry animation
+    this.playEntryAnimation();
     // Interaction
     this.app.stage.eventMode = 'static';
     this.app.stage.hitArea = this.app.screen;
@@ -890,6 +849,57 @@ class GameRenderer {
     // Animation loop - store reference for proper removal
     this._tickFn = () => this.tick();
     this.app.ticker.add(this._tickFn);
+  }
+
+  playEntryAnimation() {
+    const { rows, cols } = this.game;
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = this.tiles[r] && this.tiles[r][c];
+        if (!tile) continue;
+        // Target position
+        const targetX = this.offsetX + (c + 0.5) * this.tileSize;
+        const targetY = this.offsetY + (r + 0.5) * this.tileSize;
+        // Random start from outside the screen
+        const side = rand(4);
+        let startX, startY;
+        if (side === 0) { startX = randFloat(w); startY = -this.tileSize * 2; }
+        else if (side === 1) { startX = w + this.tileSize * 2; startY = randFloat(h); }
+        else if (side === 2) { startX = randFloat(w); startY = h + this.tileSize * 2; }
+        else { startX = -this.tileSize * 2; startY = randFloat(h); }
+        const startRot = (randFloat(1) - 0.5) * Math.PI * 4;
+        const delay = (r + c) * 50;
+        const dur = 600;
+        tile.x = startX;
+        tile.y = startY;
+        tile.rotation = startRot;
+        tile.scale.set(0.3);
+        tile.alpha = 0;
+        setTimeout(() => {
+          if (!tile.parent) return;
+          addAnim({
+            duration: dur,
+            easing: Easing.easeOutBack,
+            onUpdate: (t) => {
+              tile.x = startX + (targetX - startX) * t;
+              tile.y = startY + (targetY - startY) * t;
+              tile.rotation = startRot * (1 - t);
+              tile.scale.set(0.3 + 0.7 * t);
+              tile.alpha = t;
+            },
+            onComplete: () => {
+              tile.x = targetX;
+              tile.y = targetY;
+              tile.rotation = 0;
+              tile.scale.set(1);
+              tile.alpha = 1;
+            },
+          });
+        }, delay);
+      }
+    }
   }
 
   createBackground() {
@@ -1180,24 +1190,8 @@ class GameRenderer {
 
     const hit = this.getTileAtPoint(x, y);
     if (!hit) {
-      // Blank click - easter egg
-      this.game.blankClicks++;
-      clearTimeout(this.game.blankClickTimer);
-      this.game.blankClickTimer = setTimeout(() => { this.game.blankClicks = 0; }, 1500);
-      if (this.game.blankClicks >= 3) {
-        this.game.blankClicks = 0;
-        const pair = this.game.triggerEggHint();
-        if (pair) {
-          this.showHint(pair);
-          $('egg-flash').classList.add('show');
-          setTimeout(() => $('egg-flash').classList.remove('show'), 600);
-          toast('彩蛋触发！免费提示');
-        }
-      }
       return;
     }
-
-    this.game.blankClicks = 0;
 
     // Clear hint highlight
     this.clearHintHighlight();
@@ -1520,7 +1514,7 @@ class GameRenderer {
   }
 
   refreshTiles() {
-    // After shuffle, update tile sprites to match new grid
+    // After shuffle, update tile sprites to match new grid with animation
     const { rows, cols, grid } = this.game;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -1547,6 +1541,50 @@ class GameRenderer {
         }
       }
     }
+    // Play shuffle animation
+    this.playShuffleAnimation();
+  }
+
+  playShuffleAnimation() {
+    const { rows, cols } = this.game;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = this.tiles[r] && this.tiles[r][c];
+        if (!tile || tile._eliminating) continue;
+        const delay = (r + c) * 30;
+        const baseScale = tile._baseScale || 1;
+        setTimeout(() => {
+          if (!tile.parent) return;
+          const startScale = tile.scale.x;
+          // Shrink and rotate
+          addAnim({
+            duration: 250,
+            easing: Easing.easeInOutQuad,
+            onUpdate: (t) => {
+              const s = startScale * (1 - t * 0.7);
+              tile.scale.set(s);
+              tile.rotation = t * Math.PI;
+            },
+            onComplete: () => {
+              // Scale back and straighten
+              addAnim({
+                duration: 300,
+                easing: Easing.easeOutBack,
+                onUpdate: (t) => {
+                  const s = startScale * 0.3 + startScale * 0.7 * t;
+                  tile.scale.set(s);
+                  tile.rotation = Math.PI * (1 - t);
+                },
+                onComplete: () => {
+                  tile.scale.set(baseScale);
+                  tile.rotation = 0;
+                },
+              });
+            },
+          });
+        }, delay);
+      }
+    }
   }
 
   triggerComboStorm() {
@@ -1566,7 +1604,7 @@ class GameRenderer {
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     let round = 0;
-    const maxRounds = 5;
+    const maxRounds = 12;
     const fire = () => {
       if (round >= maxRounds) return;
       round++;
@@ -1577,7 +1615,7 @@ class GameRenderer {
         const color = THEME.fireworkColors[rand(THEME.fireworkColors.length)];
         this.spawnFirework(x, y, color);
       }
-      setTimeout(fire, 400 + rand(300));
+      setTimeout(fire, 300 + rand(300));
     };
     fire();
   }
@@ -1825,7 +1863,7 @@ class App {
     DIFFICULTIES.forEach((d, i) => {
       const card = document.createElement('button');
       card.className = 'diff-card' + (i === 0 ? ' selected' : '');
-      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.rows}×${d.cols} · ${d.types}种</span><span class="dc-time">${fmtTime(d.time)}</span>`;
+      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.rows}×${d.cols} · ${d.types}种</span><span class="dc-time">${d.rows}×${d.cols}</span>`;
       card.onclick = () => {
         document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('selected'));
         card.classList.add('selected');
@@ -1844,10 +1882,10 @@ class App {
     $('btn-pause').onclick = () => this.togglePause();
     $('btn-resume').onclick = () => this.togglePause();
 
-    // Item buttons
-    $('btn-hint').onclick = () => this.useHint();
-    $('btn-shuffle').onclick = () => this.useShuffle();
-    $('btn-bomb').onclick = () => this.useBomb();
+    // Score text click - easter egg
+    $('score-text').onclick = () => this.onScoreClick();
+    // Top shuffle button
+    $('btn-shuffle-top').onclick = () => this.useShuffle();
 
     // Modal buttons
     $('btn-replay').onclick = () => { this.hideModal('complete-modal'); this.startNewGame(this.game.diffIndex); };
@@ -1874,7 +1912,6 @@ class App {
     }
     this.game = null;
     $('topbar').style.display = 'none';
-    $('itembar').style.display = 'none';
     $('difficulty-screen').classList.remove('hidden');
     this.checkSavedProgress();
   }
@@ -1904,7 +1941,6 @@ class App {
   async startGame() {
     $('loading-screen').classList.remove('hidden');
     $('topbar').style.display = 'none';
-    $('itembar').style.display = 'none';
 
     // Destroy previous renderer if exists (e.g., replay from modal)
     if (this.renderer) {
@@ -1928,14 +1964,12 @@ class App {
     // Now hide loading and show game UI
     $('loading-screen').classList.add('hidden');
     $('topbar').style.display = '';
-    $('itembar').style.display = '';
 
     requestAnimationFrame(() => {
       if (this.renderer) this.renderer.resize();
     });
 
     this.updateUI();
-    this.updateTimer();
     this.startTimer();
     Storage.saveProgress(this.game);
   }
@@ -1949,17 +1983,11 @@ class App {
       const dt = (now - this._lastTick) / 1000;
       this._lastTick = now;
       this.game.elapsedTime += dt;
-      this.game.remainingTime -= dt;
-      if (this.game.remainingTime <= 0) {
-        this.game.remainingTime = 0;
-        this.game.isFailed = true;
-        this.handleFail();
-      }
-      // Reset combo if timeout
+      // No countdown - remainingTime stays unchanged
+      // Reset combo if timeout (3 second window)
       if (this.game.combo > 0 && (now - this.game.lastElimTime) > 3000) {
         this.game.combo = 0;
       }
-      this.updateTimer();
       this.updateCombo();
       // Save progress every 5 seconds
       if (Math.floor(this.game.elapsedTime) % 5 === 0) {
@@ -1968,32 +1996,18 @@ class App {
     }, 200);
   }
 
-  updateTimer() {
-    const t = Math.ceil(this.game.remainingTime);
-    $('timer').textContent = fmtTime(t);
-    if (t <= 30) $('timer').classList.add('warn');
-    else $('timer').classList.remove('warn');
-  }
-
   updateCombo() {
-    const el = $('combo-val');
+    const el = $('combo-badge');
     if (this.game.combo > 0) {
-      el.textContent = '连击 ×' + this.game.combo;
-      el.classList.add('active');
+      el.textContent = '×' + this.game.combo;
+      el.style.display = '';
     } else {
-      el.textContent = '连击 ×0';
-      el.classList.remove('active');
+      el.style.display = 'none';
     }
   }
 
   updateUI() {
-    $('score-val').textContent = this.game.score;
-    $('hint-count').textContent = this.game.hintsLeft;
-    $('shuffle-count').textContent = this.game.shufflesLeft;
-    $('bomb-count').textContent = this.game.bombsLeft;
-    $('btn-hint').disabled = this.game.hintsLeft <= 0;
-    $('btn-shuffle').disabled = this.game.shufflesLeft <= 0;
-    $('btn-bomb').disabled = this.game.bombsLeft <= 0;
+    $('score-text').childNodes[0].nodeValue = this.game.score;
     this.updateCombo();
     Storage.saveProgress(this.game);
   }
@@ -2010,15 +2024,7 @@ class App {
   }
 
   useHint() {
-    if (this.game.isPaused) return;
-    const pair = this.game.useHint();
-    if (pair) {
-      this.renderer.showHint(pair);
-      this.updateUI();
-      toast('提示已使用 (-50分)');
-    } else {
-      toast('没有可消除的方块');
-    }
+    // Hint button removed from UI; kept for compatibility
   }
 
   useShuffle() {
@@ -2031,36 +2037,38 @@ class App {
   }
 
   useBomb() {
-    if (this.game.isPaused) return;
-    const pair = this.game.useBomb();
-    if (pair) {
-      // Draw connection and eliminate
-      const path = Logic.findPath(this.game.grid, this.game.rows, this.game.cols, pair.a.r, pair.a.c, pair.b.r, pair.b.c);
-      if (path) {
-        const color = AVATAR_COLORS[(this.game.grid[pair.a.r][pair.a.c] - 1) % AVATAR_COLORS.length];
-        this.renderer.drawConnection(path, color);
-        const tileA = this.renderer.tiles[pair.a.r][pair.a.c];
-        const tileB = this.renderer.tiles[pair.b.r][pair.b.c];
-        const result = this.game.eliminate(pair.a.r, pair.a.c, pair.b.r, pair.b.c);
-        this.renderer.eliminateTile(tileA, result);
-        this.renderer.eliminateTile(tileB, result);
-        this.updateUI();
+    // Bomb button removed from UI; kept for compatibility
+  }
 
-        if (this.game.checkComplete()) {
-          this.game.isComplete = true;
-          this.handleComplete();
-        } else if (this.game.checkDeadlock()) {
-          toast('无解！自动洗牌');
-          setTimeout(() => {
-            this.game.useShuffleAuto();
-            this.renderer.refreshTiles();
-            this.updateUI();
-          }, 500);
-        }
+  onScoreClick() {
+    // Easter egg: click score text
+    // 3 clicks -> fireworks + free shuffle
+    // 4 clicks -> fireworks + hint highlight
+    this.scoreClicks = (this.scoreClicks || 0) + 1;
+    clearTimeout(this.scoreClickTimer);
+    this.scoreClickTimer = setTimeout(() => { this.scoreClicks = 0; }, 1500);
+
+    if (this.scoreClicks === 3) {
+      // Trigger: fireworks + free shuffle
+      this.renderer.triggerFireworks();
+      this.game.useShuffleFree();
+      this.renderer.refreshTiles();
+      this.updateUI();
+      toast('彩蛋触发！免费洗牌');
+    }
+    if (this.scoreClicks === 4) {
+      // Trigger: fireworks + hint highlight
+      this.renderer.triggerFireworks();
+      const pair = this.game.findHintPair();
+      if (pair) {
+        this.renderer.showHint(pair);
+        $('egg-flash').classList.add('show');
+        setTimeout(() => $('egg-flash').classList.remove('show'), 600);
+        toast('彩蛋触发！高亮提示');
+      } else {
+        toast('彩蛋触发！但没有可消除的对');
       }
-      toast('炸弹已使用 (-50分)');
-    } else {
-      toast('没有可消除的方块');
+      this.scoreClicks = 0; // Reset after 4
     }
   }
 
@@ -2091,7 +2099,6 @@ class App {
       <div class="modal-stat-row"><span class="stat-label">分数</span><span class="stat-value">${finalScore}</span></div>
       <div class="modal-stat-row"><span class="stat-label">最高连击</span><span class="stat-value">×${this.game.maxCombo}</span></div>
       <div class="modal-stat-row"><span class="stat-label">消除对数</span><span class="stat-value">${this.game.pairsEliminated}</span></div>
-      <div class="modal-stat-row"><span class="stat-label">时间奖励</span><span class="stat-value">+${Math.max(0, this.game.remainingTime) * 10}</span></div>
     `;
     setTimeout(() => $('complete-modal').classList.add('show'), 800);
   }
