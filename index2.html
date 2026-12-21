@@ -993,8 +993,8 @@ const FX = {
     }
     const g = new PIXI.Graphics();
     g.poly(pts, true);
-    g.fill({ color: color, alpha: 0.06 });
-    g.stroke({ color: color, width: 2, alpha: 0.7 });
+    g.fill({ color: color, alpha: 0.15 });
+    g.stroke({ color: color, width: 2, alpha: 0.6 });
     g.x = screenX;
     g.y = screenY;
     this.container.addChild(g);
@@ -1018,11 +1018,11 @@ const FX = {
   updateBloomGlows() {
     for (const id in this.bloomGlows) {
       const b = this.bloomGlows[id];
-      b.phase += 0.005; // very slow breathing
+      b.phase += 0.015; // breathing speed
       const pulse = (Math.sin(b.phase) + 1) / 2; // 0~1
-      const fillAlpha = 0.04 + pulse * 0.08;
-      const strokeAlpha = 0.4 + pulse * 0.3;
-      const strokeW = 1.5 + pulse * 0.8;
+      const fillAlpha = 0.12 + pulse * 0.2;
+      const strokeAlpha = 0.5 + pulse * 0.35;
+      const strokeW = 2 + pulse * 1.5;
       b.g.clear();
       b.g.poly(b.pts, true);
       b.g.fill({ color: b.color, alpha: fillAlpha });
