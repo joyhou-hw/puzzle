@@ -992,12 +992,12 @@ const FX = {
     }
     const g = new PIXI.Graphics();
     g.poly(pts, true);
-    g.fill({ color: color, alpha: 0.05 });
-    g.stroke({ color: color, width: 1, alpha: 0.3 });
+    g.fill({ color: color, alpha: 0.1 });
+    g.stroke({ color: color, width: 1.5, alpha: 0.5 });
     g.x = screenX;
     g.y = screenY;
     // BlurFilter for soft glow
-    const blur = new PIXI.BlurFilter({ strength: 2, quality: 3 });
+    const blur = new PIXI.BlurFilter({ strength: 1, quality: 3 });
     g.filters = [blur];
     this.container.addChild(g);
     this.bloomGlows[pieceId] = { g, blur, color, phase: Math.random() * Math.PI * 2, x: screenX, y: screenY, size: rx };
@@ -1020,10 +1020,10 @@ const FX = {
   updateBloomGlows() {
     for (const id in this.bloomGlows) {
       const b = this.bloomGlows[id];
-      b.phase += 0.012; // slow breathing
+      b.phase += 0.008; // very slow breathing
       const pulse = (Math.sin(b.phase) + 1) / 2; // 0~1
-      b.g.alpha = 0.08 + pulse * 0.15; // very subtle
-      b.blur.strength = 1.5 + pulse * 2;
+      b.g.alpha = 0.05 + pulse * 0.1; // extremely subtle
+      b.blur.strength = 0.8 + pulse * 1.2;
     }
   },
   startLoop() {
@@ -2810,8 +2810,13 @@ const Game = {
     const insidePuzzle = clientX >= boardRect.left && clientX <= boardRect.right && clientY >= boardRect.top && clientY <= boardRect.bottom;
     if (!insidePuzzle) {
       // Return to pool
-      if (originEl) originEl.style.opacity = "1";
+      this.removeBloomGlow(piece);
+      if (piece.el) { piece.el.remove(); piece.el = null; }
+      if (originEl && originEl.parentNode) originEl.remove();
       piece.status = "pooled";
+      piece.wrongX = 0; piece.wrongY = 0;
+      if (!this.poolOrder.includes(piece.id)) this.poolOrder.push(piece.id);
+      this.renderPoolPreserveScroll();
       this.saveProgress();
       return;
     }
@@ -2916,6 +2921,7 @@ const Game = {
     this.saveProgress();
   },
   returnToPoolPhone(piece) {
+    this.removeBloomGlow(piece);
     if (piece.el) { piece.el.remove(); piece.el = null; }
     piece.status = "pooled";
     piece.wrongX = 0; piece.wrongY = 0;
