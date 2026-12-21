@@ -3083,6 +3083,7 @@ const Game = {
   },
   lockPieceBloom(piece) {
     // Lock piece in bloom mode (called after rotation match on board)
+    this.removeBloomGlow(piece);
     piece.status = "placed_correct";
     this.placedCount++;
     const el = this.makePieceEl(piece, "locked lock-in");
@@ -4043,7 +4044,12 @@ const Router = {
     });
     document.body.className = "view-" + view;
     if (view === "game") Game.onEnterGame();
-    else if (view === "levels") LevelsPage.render();
+    else {
+      // Leaving game view: clean up all bloom glows and timers
+      FX.removeAllBloomGlows();
+      if (Game._timer) { clearInterval(Game._timer); Game._timer = null; }
+    }
+    if (view === "levels") LevelsPage.render();
     else if (view === "mode") ModePage.render();
     else if (view === "gallery") Gallery.render();
     else if (view === "progress") ProgressManager.render();
