@@ -478,8 +478,8 @@
     animation: bloomPulse 1.2s ease-in-out infinite;
   }
   @keyframes bloomPulse {
-    0%, 100% { opacity: 0.4; transform: scale(0.95); }
-    50% { opacity: 0.9; transform: scale(1.05); }
+    0%, 100% { opacity: 0.5; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.08); }
   }
   .piece.bloom-rotating .piece-img {
     transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -2307,7 +2307,10 @@ const Game = {
   rotatePiece(piece) {
     if (piece.status === "placed_correct") return;
     piece.rotation = (piece.rotation + 1) % 6;
-    const angle = piece.rotation * 60;
+    // Use accumulated angle to always rotate clockwise
+    if (piece._accumulatedAngle == null) piece._accumulatedAngle = piece.rotation * 60;
+    else piece._accumulatedAngle += 60;
+    const angle = piece._accumulatedAngle;
     if (piece.el) {
       const imgLayer = piece.el.querySelector(".piece-img");
       if (imgLayer) {
@@ -2604,7 +2607,7 @@ const Game = {
         imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
           background-size:${this.totalW * (pieceW / this.hexW)}px ${this.totalH * (pieceH / this.metrics.hexH)}px;
           background-position:-${p.correctX * (pieceW / this.hexW)}px -${p.correctY * (pieceH / this.metrics.hexH)}px;
-          transform:rotate(${p.rotation * 60}deg);`;
+          transform:rotate(${p._accumulatedAngle != null ? p._accumulatedAngle : p.rotation * 60}deg);`;
         el.appendChild(imgLayer);
       } else {
         el.style.backgroundImage = `url(${this.imgDataURL})`;
@@ -2678,7 +2681,7 @@ const Game = {
         imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
           background-size:${this.totalW * sr}px ${this.totalH * sr}px;
           background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
-          transform:rotate(${piece.rotation * 60}deg);transition:transform 0.2s;`;
+          transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);transition:transform 0.2s;`;
         ghostEl.appendChild(imgLayer);
       } else {
         ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
@@ -2915,13 +2918,14 @@ const Game = {
   },
   addBloomGlow(piece) {
     if (!piece.el) return;
-    // Add orange breathing glow ring around piece
+    // Add orange breathing glow ring around piece - hexagon shaped
     const ring = document.createElement("div");
     ring.className = "piece bloom-ring";
-    ring.style.cssText = `left:${piece.el.offsetLeft - 2}px;top:${piece.el.offsetTop - 2}px;
-      width:${this.hexW + 4}px;height:${this.metrics.hexH + 4}px;
-      background:radial-gradient(circle,rgba(255,165,0,0.25) 0%,rgba(255,165,0,0) 70%);
-      box-shadow:0 0 12px rgba(255,165,0,0.4);clip-path:none;`;
+    ring.style.cssText = `left:${piece.el.offsetLeft - 4}px;top:${piece.el.offsetTop - 4}px;
+      width:${this.hexW + 8}px;height:${this.metrics.hexH + 8}px;
+      background:radial-gradient(circle,rgba(255,170,0,0.35) 0%,rgba(255,140,0,0.15) 50%,rgba(255,140,0,0) 75%);
+      box-shadow:0 0 16px rgba(255,165,0,0.6),0 0 28px rgba(255,165,0,0.3);
+      clip-path:polygon(25% 0%,75% 0%,100% 50%,75% 100%,25% 100%,0% 50%);`;
     ring.dataset.bloomFor = piece.id;
     piece.el.parentNode.appendChild(ring);
     piece._bloomRing = ring;
@@ -2977,7 +2981,7 @@ const Game = {
         imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
           background-size:${this.totalW * sr}px ${this.totalH * sr}px;
           background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
-          transform:rotate(${piece.rotation * 60}deg);`;
+          transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);`;
         ghostEl.appendChild(imgLayer);
       } else {
         ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
@@ -3268,7 +3272,7 @@ const Game = {
         imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
           background-size:${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px;
           background-position:-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px;
-          transform:rotate(${piece.rotation * 60}deg);`;
+          transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);`;
         ghostEl.appendChild(imgLayer);
       } else {
         ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
@@ -3486,7 +3490,9 @@ const Game = {
       imgLayer.style.backgroundSize = `${this.totalW}px ${this.totalH}px`;
       imgLayer.style.backgroundPosition = `-${piece.correctX}px -${piece.correctY}px`;
       imgLayer.style.backgroundRepeat = "no-repeat";
-      imgLayer.style.transform = `rotate(${piece.rotation * 60}deg)`;
+      // Sync accumulated angle for consistent clockwise rotation
+      if (piece._accumulatedAngle == null) piece._accumulatedAngle = piece.rotation * 60;
+      imgLayer.style.transform = `rotate(${piece._accumulatedAngle}deg)`;
       imgLayer.style.transition = "transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)";
       el.appendChild(imgLayer);
       // Edge color band (top edge marker)
