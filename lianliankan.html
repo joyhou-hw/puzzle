@@ -885,9 +885,11 @@ class GameRenderer {
     this.app.stage.eventMode = 'static';
     this.app.stage.hitArea = this.app.screen;
     this.app.stage.removeAllListeners();
-    this.app.stage.on('pointertap', (e) => this.handleTap(e.global.x, e.global.y));
-    // Animation loop
-    this.app.ticker.add(() => this.tick());
+    this._tapHandler = (e) => this.handleTap(e.global.x, e.global.y);
+    this.app.stage.on('pointertap', this._tapHandler);
+    // Animation loop - store reference for proper removal
+    this._tickFn = () => this.tick();
+    this.app.ticker.add(this._tickFn);
   }
 
   createBackground() {
@@ -1174,7 +1176,7 @@ class GameRenderer {
   }
 
   handleTap(x, y) {
-    if (this.game.isPaused || this.game.isComplete || this.game.isFailed) return;
+    if (!this.game || this.game.isPaused || this.game.isComplete || this.game.isFailed) return;
 
     const hit = this.getTileAtPoint(x, y);
     if (!hit) {
@@ -1736,13 +1738,32 @@ class GameRenderer {
   }
 
   destroy() {
+    // Remove ticker callback with correct reference
+    if (this._tickFn) {
+      this.app.ticker.remove(this._tickFn);
+      this._tickFn = null;
+    }
+    // Remove tap handler
+    if (this._tapHandler) {
+      this.app.stage.off('pointertap', this._tapHandler);
+      this._tapHandler = null;
+    }
     this.app.stage.removeAllListeners();
-    this.app.ticker.remove(this.tick);
+    // Destroy all layers and their children
     this.bgLayer.destroy({ children: true });
     this.boardBgLayer.destroy({ children: true });
     this.tileLayer.destroy({ children: true });
     this.lineLayer.destroy({ children: true });
     this.fxLayer.destroy({ children: true });
+    // Clear references
+    this.tiles = [];
+    this.stars = [];
+    this.hexagons = [];
+    this.waves = [];
+    this.bubbles = [];
+    this.meteors = [];
+    this.selected = null;
+    this.hintHighlight = null;
   }
 }
 
@@ -1851,6 +1872,7 @@ class App {
       this.renderer.destroy();
       this.renderer = null;
     }
+    this.game = null;
     $('topbar').style.display = 'none';
     $('itembar').style.display = 'none';
     $('difficulty-screen').classList.remove('hidden');
@@ -1880,19 +1902,33 @@ class App {
   }
 
   async startGame() {
-    $('loading-screen').classList.add('hidden');
-    $('topbar').style.display = '';
-    $('itembar').style.display = '';
+    $('loading-screen').classList.remove('hidden');
+    $('topbar').style.display = 'none';
+    $('itembar').style.display = 'none';
+
+    // Destroy previous renderer if exists (e.g., replay from modal)
+    if (this.renderer) {
+      this.renderer.destroy();
+      this.renderer = null;
+    }
+
+    // Let DOM update so loading screen is visible
+    await new Promise(r => requestAnimationFrame(r));
 
     const diff = DIFFICULTIES[this.game.diffIndex];
     $('diff-label').textContent = diff.name;
 
-    // Create renderer
+    // Create renderer and load textures while loading screen is visible
     this.renderer = new GameRenderer(this.game, this.pixiApp);
     await this.renderer.loadTextures();
     this.renderer.init();
     this.renderer.onUpdate = () => this.updateUI();
     this.renderer.onComplete = () => this.handleComplete();
+
+    // Now hide loading and show game UI
+    $('loading-screen').classList.add('hidden');
+    $('topbar').style.display = '';
+    $('itembar').style.display = '';
 
     requestAnimationFrame(() => {
       if (this.renderer) this.renderer.resize();
