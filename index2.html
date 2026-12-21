@@ -992,8 +992,8 @@ const FX = {
     }
     const g = new PIXI.Graphics();
     g.poly(pts, true);
-    g.fill({ color: color, alpha: 0.08 });
-    g.stroke({ color: color, width: 1.5, alpha: 0.5 });
+    g.fill({ color: color, alpha: 0.06 });
+    g.stroke({ color: color, width: 2, alpha: 0.7 });
     g.x = screenX;
     g.y = screenY;
     this.container.addChild(g);
@@ -1017,14 +1017,14 @@ const FX = {
   updateBloomGlows() {
     for (const id in this.bloomGlows) {
       const b = this.bloomGlows[id];
-      b.phase += 0.006; // very slow breathing
+      b.phase += 0.005; // very slow breathing
       const pulse = (Math.sin(b.phase) + 1) / 2; // 0~1
-      const alpha = 0.08 + pulse * 0.12; // very subtle
-      const strokeAlpha = 0.3 + pulse * 0.25;
-      const strokeW = 1 + pulse * 1;
+      const fillAlpha = 0.04 + pulse * 0.08;
+      const strokeAlpha = 0.4 + pulse * 0.3;
+      const strokeW = 1.5 + pulse * 0.8;
       b.g.clear();
       b.g.poly(b.pts, true);
-      b.g.fill({ color: b.color, alpha: alpha });
+      b.g.fill({ color: b.color, alpha: fillAlpha });
       b.g.stroke({ color: b.color, width: strokeW, alpha: strokeAlpha });
     }
   },
@@ -2711,33 +2711,7 @@ const Game = {
       dragging = true;
       hasMoved = false;
       downX = e.clientX; downY = e.clientY; downTime = Date.now();
-      const ghostW = this.hexW * this.boardScale;
-      const ghostH = this.metrics.hexH * this.boardScale;
-      const sr = this.boardScale;
-      ghostEl = document.createElement("div");
-      ghostEl.className = "piece dragging";
-      ghostEl.style.width = ghostW + "px";
-      ghostEl.style.height = ghostH + "px";
-      ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
-      ghostEl.style.position = "fixed";
-      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
-      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
-      ghostEl.style.zIndex = "1000";
-      ghostEl.style.pointerEvents = "none";
-      if (this.isBloomMode()) {
-        const imgLayer = document.createElement("div");
-        imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
-          background-size:${this.totalW * sr}px ${this.totalH * sr}px;
-          background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
-          transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);transition:transform 0.2s;`;
-        ghostEl.appendChild(imgLayer);
-      } else {
-        ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
-        ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
-        ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
-      }
-      document.body.appendChild(ghostEl);
-      el.style.opacity = "0.2";
+      // Don't create ghost or change opacity yet - wait until hasMoved
     });
     el.addEventListener("pointermove", (e) => {
       if (!dragging || e.pointerId !== pointerId) return;
@@ -2750,7 +2724,38 @@ const Game = {
         return;
       }
       const dx = e.clientX - downX, dy = e.clientY - downY;
-      if (!hasMoved && Math.hypot(dx, dy) >= 8) hasMoved = true;
+      if (!hasMoved && Math.hypot(dx, dy) >= 8) {
+        hasMoved = true;
+        // Create ghost only when actual drag starts
+        const ghostW = this.hexW * this.boardScale;
+        const ghostH = this.metrics.hexH * this.boardScale;
+        const sr = this.boardScale;
+        ghostEl = document.createElement("div");
+        ghostEl.className = "piece dragging";
+        ghostEl.style.width = ghostW + "px";
+        ghostEl.style.height = ghostH + "px";
+        ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+        ghostEl.style.position = "fixed";
+        ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+        ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+        ghostEl.style.zIndex = "1000";
+        ghostEl.style.pointerEvents = "none";
+        if (this.isBloomMode()) {
+          const imgLayer = document.createElement("div");
+          imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
+            background-size:${this.totalW * sr}px ${this.totalH * sr}px;
+            background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
+            transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);transition:transform 0.2s;`;
+          ghostEl.appendChild(imgLayer);
+        } else {
+          ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+          ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
+          ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
+        }
+        document.body.appendChild(ghostEl);
+        el.style.opacity = "0.2";
+      }
+      if (!hasMoved || !ghostEl) return;
       // Throttle highlight check to every 3rd move event
       this._highlightThrottle++;
       const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
@@ -2815,8 +2820,23 @@ const Game = {
     if (!insidePuzzle) {
       // Return to pool
       this.removeBloomGlow(piece);
+      // Remove piece element from board (piece.el and originEl may be the same element)
       if (piece.el) { piece.el.remove(); piece.el = null; }
-      if (originEl && originEl.parentNode) originEl.remove();
+      if (originEl) { try { originEl.remove(); } catch(_) {} }
+      // Defensive: scan boardInner for any orphaned piece elements with this piece's image
+      // This handles edge cases where piece.el was changed during drag
+      const orphanEls = this.boardInner.querySelectorAll(".piece.bloom-wrong, .piece.wrong");
+      orphanEls.forEach(oe => {
+        // Check if this element belongs to this piece by position
+        const oeLeft = parseFloat(oe.style.left) || 0;
+        const oeTop = parseFloat(oe.style.top) || 0;
+        const oeCx = oeLeft + this.hexW / 2;
+        const oeCy = oeTop + this.metrics.hexH / 2;
+        // If it's very close to where this piece was, remove it
+        if (Math.abs(oeLeft - piece.wrongX) < 2 && Math.abs(oeTop - piece.wrongY) < 2) {
+          oe.remove();
+        }
+      });
       piece.status = "pooled";
       piece.wrongX = 0; piece.wrongY = 0;
       if (!this.poolOrder.includes(piece.id)) this.poolOrder.push(piece.id);
@@ -3021,35 +3041,7 @@ const Game = {
       dragging = true;
       hasMoved = false;
       downX = e.clientX; downY = e.clientY; downTime = Date.now();
-      const ghostW = this.hexW * this.boardScale;
-      const ghostH = this.metrics.hexH * this.boardScale;
-      const sr = this.boardScale;
-      ghostEl = document.createElement("div");
-      ghostEl.className = "piece dragging";
-      ghostEl.style.width = ghostW + "px";
-      ghostEl.style.height = ghostH + "px";
-      ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
-      ghostEl.style.position = "fixed";
-      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
-      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
-      ghostEl.style.zIndex = "1000";
-      ghostEl.style.pointerEvents = "none";
-      if (this.isBloomMode()) {
-        const imgLayer = document.createElement("div");
-        imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
-          background-size:${this.totalW * sr}px ${this.totalH * sr}px;
-          background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
-          transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);`;
-        ghostEl.appendChild(imgLayer);
-      } else {
-        ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
-        ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
-        ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
-      }
-      document.body.appendChild(ghostEl);
-      el.style.opacity = "0.15";
-      // Remove bloom glow while dragging
-      this.removeBloomGlow(piece);
+      // Don't create ghost or change opacity yet - wait until hasMoved
     });
     el.addEventListener("pointermove", (e) => {
       if (!dragging || e.pointerId !== pointerId) return;
@@ -3062,7 +3054,40 @@ const Game = {
         return;
       }
       const dx = e.clientX - downX, dy = e.clientY - downY;
-      if (!hasMoved && Math.hypot(dx, dy) >= 8) hasMoved = true;
+      if (!hasMoved && Math.hypot(dx, dy) >= 8) {
+        hasMoved = true;
+        // Create ghost only when actual drag starts
+        const ghostW = this.hexW * this.boardScale;
+        const ghostH = this.metrics.hexH * this.boardScale;
+        const sr = this.boardScale;
+        ghostEl = document.createElement("div");
+        ghostEl.className = "piece dragging";
+        ghostEl.style.width = ghostW + "px";
+        ghostEl.style.height = ghostH + "px";
+        ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+        ghostEl.style.position = "fixed";
+        ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+        ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+        ghostEl.style.zIndex = "1000";
+        ghostEl.style.pointerEvents = "none";
+        if (this.isBloomMode()) {
+          const imgLayer = document.createElement("div");
+          imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
+            background-size:${this.totalW * sr}px ${this.totalH * sr}px;
+            background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
+            transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);`;
+          ghostEl.appendChild(imgLayer);
+        } else {
+          ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+          ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
+          ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
+        }
+        document.body.appendChild(ghostEl);
+        el.style.opacity = "0.15";
+        // Remove bloom glow while dragging
+        this.removeBloomGlow(piece);
+      }
+      if (!hasMoved || !ghostEl) return;
       this._highlightThrottle++;
       const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
       ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
@@ -3311,36 +3336,7 @@ const Game = {
       hasMoved = false;
       startX = e.clientX; startY = e.clientY; downTime = Date.now();
       originRect = el.getBoundingClientRect();
-      // Ghost size matches board scale
-      const ghostW = this.hexW * this.boardScale;
-      const ghostH = this.metrics.hexH * this.boardScale;
-      const scaleRatio = this.boardScale;
-      ghostEl = document.createElement("div");
-      ghostEl.className = "piece dragging";
-      ghostEl.style.width = ghostW + "px";
-      ghostEl.style.height = ghostH + "px";
-      ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
-      ghostEl.style.position = "fixed";
-      // Center ghost on finger
-      ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
-      ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
-      ghostEl.style.zIndex = "1000";
-      ghostEl.style.pointerEvents = "none";
-      if (this.isBloomMode()) {
-        const imgLayer = document.createElement("div");
-        imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
-          background-size:${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px;
-          background-position:-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px;
-          transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);`;
-        ghostEl.appendChild(imgLayer);
-      } else {
-        ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
-        ghostEl.style.backgroundSize = `${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px`;
-        ghostEl.style.backgroundPosition = `-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px`;
-      }
-      document.body.appendChild(ghostEl);
-      el.style.opacity = "0.15";
-      this.removeBloomGlow(piece);
+      // Don't create ghost or change opacity yet - wait until hasMoved
     });
     el.addEventListener("pointermove", (e) => {
       if (!dragging || e.pointerId !== pointerId) return;
@@ -3353,7 +3349,39 @@ const Game = {
         return;
       }
       const dx = e.clientX - startX, dy = e.clientY - startY;
-      if (!hasMoved && Math.hypot(dx, dy) >= 8) hasMoved = true;
+      if (!hasMoved && Math.hypot(dx, dy) >= 8) {
+        hasMoved = true;
+        // Create ghost only when actual drag starts
+        const ghostW = this.hexW * this.boardScale;
+        const ghostH = this.metrics.hexH * this.boardScale;
+        const scaleRatio = this.boardScale;
+        ghostEl = document.createElement("div");
+        ghostEl.className = "piece dragging";
+        ghostEl.style.width = ghostW + "px";
+        ghostEl.style.height = ghostH + "px";
+        ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+        ghostEl.style.position = "fixed";
+        ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
+        ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
+        ghostEl.style.zIndex = "1000";
+        ghostEl.style.pointerEvents = "none";
+        if (this.isBloomMode()) {
+          const imgLayer = document.createElement("div");
+          imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
+            background-size:${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px;
+            background-position:-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px;
+            transform:rotate(${piece._accumulatedAngle != null ? piece._accumulatedAngle : piece.rotation * 60}deg);`;
+          ghostEl.appendChild(imgLayer);
+        } else {
+          ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+          ghostEl.style.backgroundSize = `${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px`;
+          ghostEl.style.backgroundPosition = `-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px`;
+        }
+        document.body.appendChild(ghostEl);
+        el.style.opacity = "0.15";
+        this.removeBloomGlow(piece);
+      }
+      if (!hasMoved || !ghostEl) return;
       const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
       ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
       ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
