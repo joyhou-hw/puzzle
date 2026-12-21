@@ -469,6 +469,39 @@
   .diff-badge.hard { background: rgba(239,170,23,0.15); color: rgba(239,170,23,0.9); }
   .diff-badge.nightmare { background: rgba(232,70,58,0.15); color: rgba(255,138,128,0.9); }
   .diff-badge.hell { background: rgba(255,51,51,0.1); color: #ff5555; border: 1px solid rgba(255,51,51,0.3); }
+  .diff-badge.easy_bloom { background: rgba(15,220,120,0.15); color: rgba(15,220,120,0.95); border: 1px solid rgba(255,138,220,0.4); }
+  .diff-badge.hell_bloom { background: rgba(255,51,51,0.1); color: #ff5555; border: 1px solid rgba(255,138,220,0.4); }
+  /* Bloom rotation piece styles */
+  .piece.bloom-ring {
+    position: absolute; pointer-events: none; z-index: 5;
+    border-radius: 50%;
+    animation: bloomPulse 1.2s ease-in-out infinite;
+  }
+  @keyframes bloomPulse {
+    0%, 100% { opacity: 0.4; transform: scale(0.95); }
+    50% { opacity: 0.9; transform: scale(1.05); }
+  }
+  .piece.bloom-rotating .piece-img {
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .piece.bloom-arrow {
+    position: absolute; pointer-events: none; z-index: 10;
+    opacity: 0; transition: opacity 0.3s ease;
+  }
+  .piece.bloom-arrow.show {
+    opacity: 0.7;
+  }
+  /* Slot highlight for bloom: blue instead of red */
+  .slot-highlight-bloom {
+    fill: rgba(72,219,251,0.12) !important;
+    stroke: rgba(72,219,251,0.5) !important;
+    stroke-width: 2 !important;
+    stroke-dasharray: none !important;
+    transition: opacity 0.3s ease;
+  }
+  .slot-highlight-bloom.fading {
+    opacity: 0;
+  }
   .progress-header {
     flex: 0 0 auto; padding: 16px;
     border-bottom: 1px solid rgba(255,255,255,0.06);
@@ -1001,12 +1034,15 @@ function generateDefaultImage(seed) {
   return cv;
 }
 const DIFFICULTIES = {
-  easy:      { hexW: 92, groupSize: 12, preview: true,  label: "简单",   targetPieces: 35 },
-  hard:      { hexW: 64, groupSize: 17, preview: true,  label: "困难",   targetPieces: 75 },
-  nightmare: { hexW: 64, groupSize: 17, preview: false, label: "噩梦",   targetPieces: 75 },
-  hell:      { hexW: 52, groupSize: 20, preview: false, label: "地狱",   targetPieces: 100 },
+  easy:        { hexW: 92, groupSize: 12, preview: true,  label: "简单",       targetPieces: 35,  bloom: false },
+  hard:        { hexW: 64, groupSize: 17, preview: true,  label: "困难",       targetPieces: 75,  bloom: false },
+  nightmare:   { hexW: 64, groupSize: 17, preview: false, label: "噩梦",       targetPieces: 75,  bloom: false },
+  hell:        { hexW: 52, groupSize: 20, preview: false, label: "地狱",       targetPieces: 100, bloom: false },
+  easy_bloom:  { hexW: 92, groupSize: 12, preview: true,  label: "简单×繁花",  targetPieces: 35,  bloom: true },
+  hell_bloom:  { hexW: 52, groupSize: 20, preview: false, label: "地狱×繁花",  targetPieces: 100, bloom: true },
 };
-const MODES = ["easy", "hard", "nightmare", "hell"];
+const MODES = ["easy", "hard", "nightmare", "hell", "easy_bloom", "hell_bloom"];
+const BLOOM_MODES = ["easy_bloom", "hell_bloom"];
 const LEVELS = [
   { id: 1, name: "春风十里", image: "images/level-42.jpg", seed: 0 },
   { id: 2, name: "疑是银河落九天", image: "images/level-78.jpg", seed: 1 },
@@ -2173,6 +2209,7 @@ const Game = {
       this.imgDataURL = this.imgCanvas.toDataURL("image/jpeg", 0.85);
       this.imgSrcLabel = srcLabel;
       this.buildPieces();
+      this.initBloomRotations();
       if (this.layoutMode === "tablet") {
         this.layoutBoard();
         this.scatterPieces();
@@ -2213,6 +2250,8 @@ const Game = {
           centerX: ctr.x, centerY: ctr.y,
           status: this.layoutMode === "phone" ? "pooled" : "scattered", el: null, slotIndex: -1,
           wrongX: 0, wrongY: 0,
+          rotation: 0,
+          correctRotation: 0,
         };
         this.pieces[id] = p;
         this.pieceList.push(p);
@@ -2251,6 +2290,55 @@ const Game = {
         levelId: this.level.id, mode: this.currentMode,
       }));
     } catch (e) {}
+  },
+  isBloomMode() {
+    return BLOOM_MODES.includes(this.currentMode);
+  },
+  initBloomRotations() {
+    if (!this.isBloomMode()) {
+      this.pieceList.forEach(p => { p.rotation = 0; p.correctRotation = 0; });
+      return;
+    }
+    this.pieceList.forEach(p => {
+      p.correctRotation = 0;
+      p.rotation = Math.floor(Math.random() * 6);
+    });
+  },
+  rotatePiece(piece) {
+    if (piece.status === "placed_correct") return;
+    piece.rotation = (piece.rotation + 1) % 6;
+    const angle = piece.rotation * 60;
+    if (piece.el) {
+      const imgLayer = piece.el.querySelector(".piece-img");
+      if (imgLayer) {
+        imgLayer.style.transform = `rotate(${angle}deg)`;
+      } else {
+        piece.el.style.transform = `rotate(${angle}deg)`;
+      }
+    }
+    // Show arrow hint
+    if (piece.el) {
+      let arrow = piece.el.querySelector(".bloom-arrow");
+      if (arrow) {
+        arrow.classList.add("show");
+        clearTimeout(arrow._timer);
+        arrow._timer = setTimeout(() => arrow.classList.remove("show"), 500);
+      }
+    }
+    // If piece is on board (placed_wrong), re-check if rotation now matches
+    if (piece.status === "placed_wrong") {
+      // Check if piece is at correct position
+      const cx = piece.wrongX + this.hexW / 2;
+      const cy = piece.wrongY + this.metrics.hexH / 2;
+      const dist = Math.hypot(cx - piece.centerX, cy - piece.centerY);
+      const tol = this.hexW * 0.55;
+      if (dist <= tol && piece.rotation === piece.correctRotation) {
+        // Lock it!
+        if (piece.el) { piece.el.remove(); piece.el = null; }
+        this.lockPieceBloom(piece);
+      }
+    }
+    this.saveProgress();
   },
   buildEdgeMask() {
     const m = this.metrics;
@@ -2510,9 +2598,19 @@ const Game = {
       const y = row * (pieceH + gap);
       el.style.left = x + "px";
       el.style.top = y + "px";
-      el.style.backgroundImage = `url(${this.imgDataURL})`;
-      el.style.backgroundSize = `${this.totalW * (pieceW / this.hexW)}px ${this.totalH * (pieceH / this.metrics.hexH)}px`;
-      el.style.backgroundPosition = `-${p.correctX * (pieceW / this.hexW)}px -${p.correctY * (pieceH / this.metrics.hexH)}px`;
+      if (this.isBloomMode()) {
+        el.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+        const imgLayer = document.createElement("div");
+        imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
+          background-size:${this.totalW * (pieceW / this.hexW)}px ${this.totalH * (pieceH / this.metrics.hexH)}px;
+          background-position:-${p.correctX * (pieceW / this.hexW)}px -${p.correctY * (pieceH / this.metrics.hexH)}px;
+          transform:rotate(${p.rotation * 60}deg);`;
+        el.appendChild(imgLayer);
+      } else {
+        el.style.backgroundImage = `url(${this.imgDataURL})`;
+        el.style.backgroundSize = `${this.totalW * (pieceW / this.hexW)}px ${this.totalH * (pieceH / this.metrics.hexH)}px`;
+        el.style.backgroundPosition = `-${p.correctX * (pieceW / this.hexW)}px -${p.correctY * (pieceH / this.metrics.hexH)}px`;
+      }
       p._poolW = pieceW; p._poolH = pieceH;
       this.bindPoolDrag(el, p);
       wrapper.appendChild(el);
@@ -2539,18 +2637,20 @@ const Game = {
   bindPoolDrag(el, piece) {
     let dragging = false, ghostEl = null, pointerId = null;
     let prevHighlight = null;
+    let downX = 0, downY = 0, downTime = 0, hasMoved = false;
     const clearHighlight = (fade = false) => {
       if (prevHighlight) {
         if (fade) {
           prevHighlight.classList.add("fading");
           const h = prevHighlight;
-          setTimeout(() => { h.classList.remove("slot-highlight", "fading"); }, 300);
+          setTimeout(() => { h.classList.remove("slot-highlight", "slot-highlight-bloom", "fading"); }, 300);
         } else {
-          prevHighlight.classList.remove("slot-highlight", "fading");
+          prevHighlight.classList.remove("slot-highlight", "slot-highlight-bloom", "fading");
         }
         prevHighlight = null;
       }
     };
+    const getHighlightClass = () => this.isBloomMode() ? "slot-highlight-bloom" : "slot-highlight";
     el.addEventListener("pointerdown", (e) => {
       if (piece.status !== "pooled") return;
       if (this._isGesturing) return;
@@ -2558,6 +2658,8 @@ const Game = {
       pointerId = e.pointerId;
       try { el.setPointerCapture(pointerId); } catch(_) {}
       dragging = true;
+      hasMoved = false;
+      downX = e.clientX; downY = e.clientY; downTime = Date.now();
       const ghostW = this.hexW * this.boardScale;
       const ghostH = this.metrics.hexH * this.boardScale;
       const sr = this.boardScale;
@@ -2565,15 +2667,24 @@ const Game = {
       ghostEl.className = "piece dragging";
       ghostEl.style.width = ghostW + "px";
       ghostEl.style.height = ghostH + "px";
-      ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
-      ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
-      ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
       ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
       ghostEl.style.position = "fixed";
       ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
       ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
       ghostEl.style.zIndex = "1000";
       ghostEl.style.pointerEvents = "none";
+      if (this.isBloomMode()) {
+        const imgLayer = document.createElement("div");
+        imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
+          background-size:${this.totalW * sr}px ${this.totalH * sr}px;
+          background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
+          transform:rotate(${piece.rotation * 60}deg);transition:transform 0.2s;`;
+        ghostEl.appendChild(imgLayer);
+      } else {
+        ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+        ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
+        ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
+      }
       document.body.appendChild(ghostEl);
       el.style.opacity = "0.2";
     });
@@ -2587,6 +2698,8 @@ const Game = {
         clearHighlight(true);
         return;
       }
+      const dx = e.clientX - downX, dy = e.clientY - downY;
+      if (!hasMoved && Math.hypot(dx, dy) >= 8) hasMoved = true;
       // Throttle highlight check to every 3rd move event
       this._highlightThrottle++;
       const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
@@ -2609,9 +2722,9 @@ const Game = {
         const tol = this.hexW * 0.55;
         const slotEl = nearest ? this.boardSvg.querySelector(`[data-slot-id="${nearest.id}"]`) : null;
         if (prevHighlight && prevHighlight !== slotEl) clearHighlight(true);
-        if (slotEl && minD <= tol && !slotEl.classList.contains("slot-highlight")) {
+        if (slotEl && minD <= tol && !slotEl.classList.contains(getHighlightClass())) {
           slotEl.classList.remove("fading");
-          slotEl.classList.add("slot-highlight");
+          slotEl.classList.add(getHighlightClass());
           prevHighlight = slotEl;
         }
       } else {
@@ -2624,6 +2737,17 @@ const Game = {
       try { el.releasePointerCapture(pointerId); } catch(_) {}
       el.style.opacity = "1";
       clearHighlight(true);
+      const elapsed = Date.now() - downTime;
+      const dx = e.clientX - downX, dy = e.clientY - downY;
+      const moveDist = Math.hypot(dx, dy);
+      // Click vs drag: if small movement and quick, treat as click (rotate)
+      if (!hasMoved && moveDist < 8 && elapsed < 300) {
+        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+        if (this.isBloomMode()) {
+          this.rotatePiece(piece);
+        }
+        return;
+      }
       const gr = ghostEl.getBoundingClientRect();
       ghostEl.remove(); ghostEl = null;
       this.handleDropPhone(piece, gr.left + gr.width / 2, gr.top + gr.height / 2, el);
@@ -2651,15 +2775,26 @@ const Game = {
     }
     const tol = this.hexW * 0.55;
     if (nearest && nearest.id === piece.id && minD <= tol) {
-      this.lockPiecePhone(piece, originEl);
+      // Position matches
+      if (this.isBloomMode() && piece.rotation !== piece.correctRotation) {
+        // Position correct but rotation wrong → bloom wrong
+        this.placeWrongBloomPhone(piece, nearest.centerX, nearest.centerY, originEl);
+      } else {
+        this.lockPiecePhone(piece, originEl);
+      }
     } else {
-      this.placeWrongPhone(piece, lx, ly, originEl);
+      if (this.isBloomMode()) {
+        this.placeWrongBloomPhone(piece, lx, ly, originEl);
+      } else {
+        this.placeWrongPhone(piece, lx, ly, originEl);
+      }
     }
   },
   lockPiecePhone(piece, originEl) {
     // Remove from pool
     const idx = this.poolOrder.indexOf(piece.id);
     if (idx >= 0) this.poolOrder.splice(idx, 1);
+    this.removeBloomGlow(piece);
     if (originEl) originEl.remove();
     piece.status = "placed_correct";
     this.placedCount++;
@@ -2697,6 +2832,7 @@ const Game = {
     // Remove from pool
     const idx = this.poolOrder.indexOf(piece.id);
     if (idx >= 0) this.poolOrder.splice(idx, 1);
+    this.removeBloomGlow(piece);
     if (originEl) originEl.remove();
     if (piece.el && piece.el === originEl) piece.el = null;
     const dropCenterX = lx, dropCenterY = ly;
@@ -2738,22 +2874,82 @@ const Game = {
       this.poolOrder.push(piece.id);
     }
   },
+  placeWrongBloomPhone(piece, lx, ly, originEl) {
+    // Bloom mode: place piece on board with orange breathing border, no push-back
+    const idx = this.poolOrder.indexOf(piece.id);
+    if (idx >= 0) this.poolOrder.splice(idx, 1);
+    if (originEl) originEl.remove();
+    if (piece.el && piece.el === originEl) piece.el = null;
+    const el = this.makePieceEl(piece, "bloom-wrong");
+    el.style.left = (lx - this.hexW / 2) + "px";
+    el.style.top = (ly - this.metrics.hexH / 2) + "px";
+    this.boardInner.appendChild(el);
+    piece.el = el; piece.status = "placed_wrong";
+    piece.wrongX = lx - this.hexW / 2; piece.wrongY = ly - this.metrics.hexH / 2;
+    // Add breathing glow ring
+    this.addBloomGlow(piece);
+    this.bindBoardPieceDrag(el, piece);
+    this.renderPoolPreserveScroll();
+    this.saveProgress();
+  },
+  lockPieceBloom(piece) {
+    // Lock piece in bloom mode (called after rotation match on board)
+    piece.status = "placed_correct";
+    this.placedCount++;
+    const el = this.makePieceEl(piece, "locked lock-in");
+    el.style.left = piece.correctX + "px";
+    el.style.top = piece.correctY + "px";
+    this.boardInner.appendChild(el);
+    piece.el = el;
+    // PixiJS effects
+    const boardRect = this.boardInner.getBoundingClientRect();
+    const fx = piece.correctX * this.boardScale + boardRect.left + (this.hexW * this.boardScale) / 2;
+    const fy = piece.correctY * this.boardScale + boardRect.top + (this.metrics.hexH * this.boardScale) / 2;
+    FX.burst(fx, fy, 0x0fdc78, 18);
+    FX.ringWave(fx, fy, 0x0fdc78);
+    const slot = this.boardSvg.querySelector(`[data-slot-id="${piece.id}"]`);
+    if (slot) slot.setAttribute("stroke", "rgba(127,127,127,0.08)");
+    this.updateProgress();
+    this.saveProgress();
+    this.checkWin();
+  },
+  addBloomGlow(piece) {
+    if (!piece.el) return;
+    // Add orange breathing glow ring around piece
+    const ring = document.createElement("div");
+    ring.className = "piece bloom-ring";
+    ring.style.cssText = `left:${piece.el.offsetLeft - 2}px;top:${piece.el.offsetTop - 2}px;
+      width:${this.hexW + 4}px;height:${this.metrics.hexH + 4}px;
+      background:radial-gradient(circle,rgba(255,165,0,0.25) 0%,rgba(255,165,0,0) 70%);
+      box-shadow:0 0 12px rgba(255,165,0,0.4);clip-path:none;`;
+    ring.dataset.bloomFor = piece.id;
+    piece.el.parentNode.appendChild(ring);
+    piece._bloomRing = ring;
+  },
+  removeBloomGlow(piece) {
+    if (piece._bloomRing) {
+      piece._bloomRing.remove();
+      piece._bloomRing = null;
+    }
+  },
   bindBoardPieceDrag(el, piece) {
     // For dragging wrong-placed pieces on board (phone mode)
     let dragging = false, ghostEl = null, pointerId = null;
     let prevHighlight = null;
+    let downX = 0, downY = 0, downTime = 0, hasMoved = false;
     const clearHighlight = (fade = false) => {
       if (prevHighlight) {
         if (fade) {
           prevHighlight.classList.add("fading");
           const h = prevHighlight;
-          setTimeout(() => { h.classList.remove("slot-highlight", "fading"); }, 300);
+          setTimeout(() => { h.classList.remove("slot-highlight", "slot-highlight-bloom", "fading"); }, 300);
         } else {
-          prevHighlight.classList.remove("slot-highlight", "fading");
+          prevHighlight.classList.remove("slot-highlight", "slot-highlight-bloom", "fading");
         }
         prevHighlight = null;
       }
     };
+    const getHighlightClass = () => this.isBloomMode() ? "slot-highlight-bloom" : "slot-highlight";
     el.addEventListener("pointerdown", (e) => {
       if (piece.status === "placed_correct") return;
       if (this._isGesturing) return;
@@ -2761,6 +2957,8 @@ const Game = {
       pointerId = e.pointerId;
       try { el.setPointerCapture(pointerId); } catch(_) {}
       dragging = true;
+      hasMoved = false;
+      downX = e.clientX; downY = e.clientY; downTime = Date.now();
       const ghostW = this.hexW * this.boardScale;
       const ghostH = this.metrics.hexH * this.boardScale;
       const sr = this.boardScale;
@@ -2768,17 +2966,28 @@ const Game = {
       ghostEl.className = "piece dragging";
       ghostEl.style.width = ghostW + "px";
       ghostEl.style.height = ghostH + "px";
-      ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
-      ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
-      ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
       ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
       ghostEl.style.position = "fixed";
       ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
       ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
       ghostEl.style.zIndex = "1000";
       ghostEl.style.pointerEvents = "none";
+      if (this.isBloomMode()) {
+        const imgLayer = document.createElement("div");
+        imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
+          background-size:${this.totalW * sr}px ${this.totalH * sr}px;
+          background-position:-${piece.correctX * sr}px -${piece.correctY * sr}px;
+          transform:rotate(${piece.rotation * 60}deg);`;
+        ghostEl.appendChild(imgLayer);
+      } else {
+        ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+        ghostEl.style.backgroundSize = `${this.totalW * sr}px ${this.totalH * sr}px`;
+        ghostEl.style.backgroundPosition = `-${piece.correctX * sr}px -${piece.correctY * sr}px`;
+      }
       document.body.appendChild(ghostEl);
       el.style.opacity = "0.15";
+      // Remove bloom glow while dragging
+      this.removeBloomGlow(piece);
     });
     el.addEventListener("pointermove", (e) => {
       if (!dragging || e.pointerId !== pointerId) return;
@@ -2790,6 +2999,8 @@ const Game = {
         clearHighlight(true);
         return;
       }
+      const dx = e.clientX - downX, dy = e.clientY - downY;
+      if (!hasMoved && Math.hypot(dx, dy) >= 8) hasMoved = true;
       this._highlightThrottle++;
       const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
       ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
@@ -2809,9 +3020,9 @@ const Game = {
         const tol = this.hexW * 0.55;
         const slotEl = nearest ? this.boardSvg.querySelector(`[data-slot-id="${nearest.id}"]`) : null;
         if (prevHighlight && prevHighlight !== slotEl) clearHighlight(true);
-        if (slotEl && minD <= tol && !slotEl.classList.contains("slot-highlight")) {
+        if (slotEl && minD <= tol && !slotEl.classList.contains(getHighlightClass())) {
           slotEl.classList.remove("fading");
-          slotEl.classList.add("slot-highlight");
+          slotEl.classList.add(getHighlightClass());
           prevHighlight = slotEl;
         }
       } else {
@@ -2824,6 +3035,19 @@ const Game = {
       try { el.releasePointerCapture(pointerId); } catch(_) {}
       el.style.opacity = "1";
       clearHighlight(true);
+      const elapsed = Date.now() - downTime;
+      const dx = e.clientX - downX, dy = e.clientY - downY;
+      const moveDist = Math.hypot(dx, dy);
+      // Click vs drag: if small movement and quick, treat as click (rotate)
+      if (!hasMoved && moveDist < 8 && elapsed < 300) {
+        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+        if (this.isBloomMode()) {
+          this.rotatePiece(piece);
+          // Re-add glow if still wrong
+          if (piece.status === "placed_wrong") this.addBloomGlow(piece);
+        }
+        return;
+      }
       const gr = ghostEl.getBoundingClientRect();
       ghostEl.remove(); ghostEl = null;
       this.handleDropPhone(piece, gr.left + gr.width / 2, gr.top + gr.height / 2, el);
@@ -2979,6 +3203,7 @@ const Game = {
     if (this.layoutMode === "phone") {
       this.pieceList.forEach(p => {
         if (p.status === "placed_wrong") {
+          this.removeBloomGlow(p);
           this.returnToPoolPhone(p);
         }
       });
@@ -2986,6 +3211,7 @@ const Game = {
     } else {
       this.pieceList.forEach(p => {
         if (p.status === "placed_wrong") {
+          this.removeBloomGlow(p);
           this.freeSlot(p);
           this.flyToSlot(p);
         }
@@ -2997,18 +3223,20 @@ const Game = {
   bindDrag(el, piece) {
     let dragging = false, startX = 0, startY = 0, originRect = null, ghostEl = null, pointerId = null;
     let prevHighlight = null;
+    let downTime = 0, hasMoved = false;
     const clearHighlight = (fade = false) => {
       if (prevHighlight) {
         if (fade) {
           prevHighlight.classList.add("fading");
           const h = prevHighlight;
-          setTimeout(() => { h.classList.remove("slot-highlight", "fading"); }, 400);
+          setTimeout(() => { h.classList.remove("slot-highlight", "slot-highlight-bloom", "fading"); }, 400);
         } else {
-          prevHighlight.classList.remove("slot-highlight", "fading");
+          prevHighlight.classList.remove("slot-highlight", "slot-highlight-bloom", "fading");
         }
         prevHighlight = null;
       }
     };
+    const getHighlightClass = () => this.isBloomMode() ? "slot-highlight-bloom" : "slot-highlight";
     el.addEventListener("pointerdown", (e) => {
       if (piece.status === "placed_correct") return;
       if (this._isGesturing) return;
@@ -3017,7 +3245,8 @@ const Game = {
       pointerId = e.pointerId;
       try { el.setPointerCapture(pointerId); } catch(_) {}
       dragging = true;
-      startX = e.clientX; startY = e.clientY;
+      hasMoved = false;
+      startX = e.clientX; startY = e.clientY; downTime = Date.now();
       originRect = el.getBoundingClientRect();
       // Ghost size matches board scale
       const ghostW = this.hexW * this.boardScale;
@@ -3027,9 +3256,6 @@ const Game = {
       ghostEl.className = "piece dragging";
       ghostEl.style.width = ghostW + "px";
       ghostEl.style.height = ghostH + "px";
-      ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
-      ghostEl.style.backgroundSize = `${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px`;
-      ghostEl.style.backgroundPosition = `-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px`;
       ghostEl.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
       ghostEl.style.position = "fixed";
       // Center ghost on finger
@@ -3037,8 +3263,21 @@ const Game = {
       ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
       ghostEl.style.zIndex = "1000";
       ghostEl.style.pointerEvents = "none";
+      if (this.isBloomMode()) {
+        const imgLayer = document.createElement("div");
+        imgLayer.style.cssText = `width:100%;height:100%;background-image:url(${this.imgDataURL});
+          background-size:${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px;
+          background-position:-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px;
+          transform:rotate(${piece.rotation * 60}deg);`;
+        ghostEl.appendChild(imgLayer);
+      } else {
+        ghostEl.style.backgroundImage = `url(${this.imgDataURL})`;
+        ghostEl.style.backgroundSize = `${this.totalW * scaleRatio}px ${this.totalH * scaleRatio}px`;
+        ghostEl.style.backgroundPosition = `-${piece.correctX * scaleRatio}px -${piece.correctY * scaleRatio}px`;
+      }
       document.body.appendChild(ghostEl);
       el.style.opacity = "0.15";
+      this.removeBloomGlow(piece);
     });
     el.addEventListener("pointermove", (e) => {
       if (!dragging || e.pointerId !== pointerId) return;
@@ -3050,6 +3289,8 @@ const Game = {
         clearHighlight(true);
         return;
       }
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      if (!hasMoved && Math.hypot(dx, dy) >= 8) hasMoved = true;
       const ghostW = ghostEl.offsetWidth, ghostH = ghostEl.offsetHeight;
       ghostEl.style.left = (e.clientX - ghostW / 2) + "px";
       ghostEl.style.top = (e.clientY - ghostH / 2) + "px";
@@ -3073,9 +3314,9 @@ const Game = {
         if (prevHighlight && prevHighlight !== slotEl) {
           clearHighlight(true);
         }
-        if (slotEl && minD <= tol && !slotEl.classList.contains("slot-highlight")) {
+        if (slotEl && minD <= tol && !slotEl.classList.contains(getHighlightClass())) {
           slotEl.classList.remove("fading");
-          slotEl.classList.add("slot-highlight");
+          slotEl.classList.add(getHighlightClass());
           prevHighlight = slotEl;
         }
       } else {
@@ -3088,6 +3329,18 @@ const Game = {
       try { el.releasePointerCapture(pointerId); } catch(_) {}
       el.style.opacity = "1";
       clearHighlight(true);
+      const elapsed = Date.now() - downTime;
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      const moveDist = Math.hypot(dx, dy);
+      // Click vs drag: if small movement and quick, treat as click (rotate)
+      if (!hasMoved && moveDist < 8 && elapsed < 300) {
+        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+        if (this.isBloomMode()) {
+          this.rotatePiece(piece);
+          if (piece.status === "placed_wrong") this.addBloomGlow(piece);
+        }
+        return;
+      }
       const gr = ghostEl.getBoundingClientRect();
       ghostEl.remove(); ghostEl = null;
       this.handleDrop(piece, gr.left + gr.width / 2, gr.top + gr.height / 2, el);
@@ -3105,6 +3358,7 @@ const Game = {
       this.freeSlot(piece);
       if (originEl && originEl !== piece.el) { originEl.remove(); }
       // Keep piece.el if it exists, animate it to slot
+      this.removeBloomGlow(piece);
       this.flyToSlot(piece);
       this.saveProgress();
       return;
@@ -3118,13 +3372,23 @@ const Game = {
     }
     const tol = this.hexW * 0.55;
     if (nearest && nearest.id === piece.id && minD <= tol) {
-      this.lockPiece(piece, originEl);
+      if (this.isBloomMode() && piece.rotation !== piece.correctRotation) {
+        // Position correct but rotation wrong
+        this.placeWrongBloom(piece, nearest.centerX, nearest.centerY, originEl);
+      } else {
+        this.lockPiece(piece, originEl);
+      }
     } else {
-      this.placeWrong(piece, lx, ly, originEl);
+      if (this.isBloomMode()) {
+        this.placeWrongBloom(piece, lx, ly, originEl);
+      } else {
+        this.placeWrong(piece, lx, ly, originEl);
+      }
     }
   },
   lockPiece(piece, originEl) {
     this.freeSlot(piece);
+    this.removeBloomGlow(piece);
     if (originEl && originEl.parentNode) originEl.remove();
     if (piece.el && piece.el !== originEl) piece.el.remove();
     const el = this.makePieceEl(piece, "locked lock-in");
@@ -3158,6 +3422,7 @@ const Game = {
   },
   placeWrong(piece, lx, ly, originEl) {
     this.freeSlot(piece);
+    this.removeBloomGlow(piece);
     if (originEl && originEl.parentNode) originEl.remove();
     if (piece.el && piece.el !== originEl) { piece.el.remove(); piece.el = null; }
     const dropCenterX = lx, dropCenterY = ly;
@@ -3189,14 +3454,59 @@ const Game = {
     this.bindDrag(el, piece);
     this.saveProgress();
   },
+  placeWrongBloom(piece, lx, ly, originEl) {
+    // Bloom tablet mode: place piece on board with orange breathing border, no push-back
+    this.freeSlot(piece);
+    this.removeBloomGlow(piece);
+    if (originEl && originEl.parentNode) originEl.remove();
+    if (piece.el && piece.el !== originEl) { piece.el.remove(); piece.el = null; }
+    const el = this.makePieceEl(piece, "bloom-wrong");
+    el.style.left = (lx - this.hexW / 2) + "px";
+    el.style.top = (ly - this.metrics.hexH / 2) + "px";
+    this.boardInner.appendChild(el);
+    piece.el = el; piece.status = "placed_wrong";
+    piece.wrongX = lx - this.hexW / 2; piece.wrongY = ly - this.metrics.hexH / 2;
+    this.addBloomGlow(piece);
+    this.bindDrag(el, piece);
+    this.saveProgress();
+  },
   makePieceEl(piece, cls) {
     const el = document.createElement("div");
     el.className = "piece " + cls;
     el.style.width = this.hexW + "px";
     el.style.height = this.metrics.hexH + "px";
-    el.style.backgroundImage = `url(${this.imgDataURL})`;
-    el.style.backgroundSize = `${this.totalW}px ${this.totalH}px`;
-    el.style.backgroundPosition = `-${piece.correctX}px -${piece.correctY}px`;
+    if (this.isBloomMode()) {
+      // Layered structure: container > imgLayer (rotatable) + border + arrow
+      el.style.clipPath = "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)";
+      const imgLayer = document.createElement("div");
+      imgLayer.className = "piece-img";
+      imgLayer.style.width = "100%";
+      imgLayer.style.height = "100%";
+      imgLayer.style.backgroundImage = `url(${this.imgDataURL})`;
+      imgLayer.style.backgroundSize = `${this.totalW}px ${this.totalH}px`;
+      imgLayer.style.backgroundPosition = `-${piece.correctX}px -${piece.correctY}px`;
+      imgLayer.style.backgroundRepeat = "no-repeat";
+      imgLayer.style.transform = `rotate(${piece.rotation * 60}deg)`;
+      imgLayer.style.transition = "transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)";
+      el.appendChild(imgLayer);
+      // Edge color band (top edge marker)
+      const band = document.createElement("div");
+      band.style.cssText = `position:absolute;top:0;left:25%;width:50%;height:3px;
+        background:linear-gradient(90deg,transparent,rgba(255,138,220,0.8),transparent);
+        pointer-events:none;z-index:2;`;
+      el.appendChild(band);
+      // Arrow hint
+      const arrow = document.createElement("div");
+      arrow.className = "bloom-arrow";
+      arrow.style.cssText = `position:absolute;top:-8px;left:50%;transform:translateX(-50%);
+        width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;
+        border-bottom:10px solid rgba(255,138,220,0.7);`;
+      el.appendChild(arrow);
+    } else {
+      el.style.backgroundImage = `url(${this.imgDataURL})`;
+      el.style.backgroundSize = `${this.totalW}px ${this.totalH}px`;
+      el.style.backgroundPosition = `-${piece.correctX}px -${piece.correctY}px`;
+    }
     return el;
   },
   checkWin() { if (this.placedCount === this.pieceList.length) this.onWin(); },
@@ -3270,10 +3580,13 @@ const Game = {
       moves: this.moves,
       startTime: this.startTime, updatedAt: Date.now(),
     };
+    const rotations = {};
     this.pieceList.forEach(p => {
       if (p.status === "placed_correct") snap.placedCorrect.push(p.id);
-      else if (p.status === "placed_wrong") snap.placedWrong.push({ id: p.id, x: p.wrongX, y: p.wrongY });
+      else if (p.status === "placed_wrong") snap.placedWrong.push({ id: p.id, x: p.wrongX, y: p.wrongY, rotation: p.rotation });
+      if (p.status !== "placed_correct" && p.rotation !== 0) rotations[p.id] = p.rotation;
     });
+    snap.rotations = rotations;
     snap.layoutMode = this.layoutMode;
     try {
       localStorage.setItem(`puzzle_progress_v4_${this.level.id}_${this.currentMode}`, JSON.stringify(snap));
@@ -3304,9 +3617,11 @@ const Game = {
       if (manual) toast("配置已更新，旧存档已清除");
       return false;
     }
+    const savedRotations = snap.rotations || {};
     this.pieceList.forEach(p => {
       if (p.el) { p.el.remove(); p.el = null; }
       p.status = "scattered"; p.wrongX = 0; p.wrongY = 0; p.slotIndex = -1;
+      p.rotation = savedRotations[p.id] || 0;
     });
     this.placedCount = 0;
     this.moves = snap.moves || 0;
@@ -3314,6 +3629,7 @@ const Game = {
     for (const id of snap.placedCorrect) {
       const p = this.pieces[id];
       if (!p) continue;
+      p.rotation = 0;
       const el = this.makePieceEl(p, "locked");
       el.style.left = p.correctX + "px";
       el.style.top = p.correctY + "px";
@@ -3326,13 +3642,21 @@ const Game = {
     for (const w of snap.placedWrong) {
       const p = this.pieces[w.id];
       if (!p) continue;
-      const el = this.makePieceEl(p, "wrong");
+      if (w.rotation != null) p.rotation = w.rotation;
+      const useBloom = this.isBloomMode();
+      const el = this.makePieceEl(p, useBloom ? "bloom-wrong" : "wrong");
       el.style.left = w.x + "px";
       el.style.top = w.y + "px";
       this.boardInner.appendChild(el);
       p.el = el; p.status = "placed_wrong";
       p.wrongX = w.x; p.wrongY = w.y;
-      this.bindDrag(el, p);
+      if (useBloom) {
+        this.addBloomGlow(p);
+        this.bindBoardPieceDrag(el, p);
+        if (this.layoutMode !== "phone") this.bindDrag(el, p);
+      } else {
+        this.bindDrag(el, p);
+      }
     }
     // 散落剩余碎片
     if (this.layoutMode === "phone") {
@@ -3655,7 +3979,11 @@ const ModePage = {
       info.appendChild(nameEl);
       const desc = document.createElement("p");
       desc.className = "mode-card-desc";
-      desc.textContent = cfg.preview ? "带淡原图参考，适合入门" : "无原图参考，硬核挑战";
+      if (cfg.bloom) {
+        desc.textContent = cfg.preview ? "带原图参考 + 旋转挑战" : "无原图参考 + 旋转挑战";
+      } else {
+        desc.textContent = cfg.preview ? "带淡原图参考，适合入门" : "无原图参考，硬核挑战";
+      }
       info.appendChild(desc);
       card.appendChild(info);
       if (cleared) {
