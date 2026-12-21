@@ -235,6 +235,21 @@
     filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4));
   }
   .pool-piece:active { cursor: grabbing; transform: scale(1.08); }
+  /* Pool piece liveliness animations */
+  .pool-anim-scale { animation: poolScale 0.8s ease-in-out; }
+  .pool-anim-rotate { animation: poolRotate 0.8s ease-in-out; }
+  @keyframes poolScale {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.18); }
+    100% { transform: scale(1); }
+  }
+  @keyframes poolRotate {
+    0% { transform: rotate(0deg); }
+    25% { transform: rotate(8deg) scale(1.05); }
+    50% { transform: rotate(-6deg) scale(1.05); }
+    75% { transform: rotate(4deg) scale(1.03); }
+    100% { transform: rotate(0deg) scale(1); }
+  }
   /* Phone mode: board takes more space, pool at bottom */
   body.layout-phone .board-area { flex: 1 1 auto; }
   /* Tablet mode: no pool, pieces scattered on canvas */
@@ -3755,6 +3770,9 @@ const Game = {
     clearInterval(this._timer);
     this._sparkleEggTimer = 0;
     this._sparkleEggNextAt = 15 + Math.floor(Math.random() * 20); // 15-35 seconds
+    // Pool liveliness timer
+    this._poolAnimTimer = 0;
+    this._poolAnimNextAt = 3 + Math.floor(Math.random() * 4); // 3-6 seconds
     this._timer = setInterval(() => {
       // ---- Sparkle hint easter egg ----
       this._sparkleEggTimer++;
@@ -3762,6 +3780,13 @@ const Game = {
         this._sparkleEggTimer = 0;
         this._sparkleEggNextAt = 15 + Math.floor(Math.random() * 25); // 15-40 seconds
         this.triggerSparkleHint();
+      }
+      // ---- Pool piece liveliness ----
+      this._poolAnimTimer++;
+      if (this._poolAnimTimer >= this._poolAnimNextAt) {
+        this._poolAnimTimer = 0;
+        this._poolAnimNextAt = 3 + Math.floor(Math.random() * 5); // 3-7 seconds
+        this.animateRandomPoolPiece();
       }
     }, 1000);
   },
@@ -3775,6 +3800,53 @@ const Game = {
     const sx = boardRect.left + piece.centerX * this.boardScale;
     const sy = boardRect.top + piece.centerY * this.boardScale;
     FX.sparkleAt(sx, sy, this.hexW * this.boardScale);
+    // After sparkle, briefly show the piece's image at the slot then fade out
+    setTimeout(() => {
+      this.flashPieceHint(piece);
+    }, 400);
+  },
+  flashPieceHint(piece) {
+    // Remove any existing hint
+    const old = this.boardInner.querySelector(".sparkle-hint");
+    if (old) old.remove();
+    const el = document.createElement("div");
+    el.className = "sparkle-hint";
+    el.style.cssText = `position:absolute;left:${piece.correctX}px;top:${piece.correctY}px;
+      width:${this.hexW}px;height:${this.metrics.hexH}px;pointer-events:none;z-index:50;
+      clip-path:polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+      background-image:url(${this.imgDataURL});
+      background-size:${this.totalW}px ${this.totalH}px;
+      background-position:-${piece.correctX}px -${piece.correctY}px;
+      background-repeat:no-repeat;opacity:0;transition:opacity 0.4s ease-out;
+      box-shadow:0 0 12px rgba(255,215,0,0.6);`;
+    this.boardInner.appendChild(el);
+    // Fade in quickly
+    requestAnimationFrame(() => { el.style.opacity = "0.85"; });
+    // Hold briefly then fade out
+    setTimeout(() => {
+      el.style.opacity = "0";
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 600);
+    }, 1200);
+  },
+  animateRandomPoolPiece() {
+    // Pick a random pooled piece and apply a brief scale or rotation animation
+    const pooledPieces = this.pieceList.filter(p => p.status === "pooled");
+    if (pooledPieces.length === 0) return;
+    const piece = pooledPieces[Math.floor(Math.random() * pooledPieces.length)];
+    if (!piece.el) return;
+    const el = piece.el;
+    // Remove any existing animation class
+    el.classList.remove("pool-anim-scale", "pool-anim-rotate");
+    // Force reflow to restart animation
+    void el.offsetWidth;
+    // Randomly choose scale or rotate
+    if (Math.random() < 0.5) {
+      el.classList.add("pool-anim-scale");
+      setTimeout(() => el.classList.remove("pool-anim-scale"), 800);
+    } else {
+      el.classList.add("pool-anim-rotate");
+      setTimeout(() => el.classList.remove("pool-anim-rotate"), 800);
+    }
   },
   saveProgress() {
     if (this.placedCount === this.pieceList.length) return;
