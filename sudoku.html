@@ -247,6 +247,7 @@ body { display: flex; flex-direction: column; }
 
 <!-- Topbar -->
 <div class="topbar" id="topbar" style="display:none">
+  <button class="btn-icon" id="btn-menu" title="返回菜单">☰</button>
   <button class="btn-back" id="btn-back">← 返回</button>
   <div class="timer" id="timer">0:00</div>
   <div class="diff-label" id="diff-label">—</div>
@@ -391,9 +392,10 @@ const THEME = {
   cellLight: 0xfafcfe, cellDark: 0xeef2f7, // alternating cell backgrounds
   cellBorder: 0xd0dae5, cellRadius: 5,
   gridThin: 0xd8dfe6, gridThick: 0xa0b0c4, gridBorder: 0x7888a0,
-  givenText: 0x1a2332, userText: 0x5b8def, conflictText: 0xef5b5b, noteText: 0x8090a0,
+  givenText: 0x1a2332, userText: 0x5b8def, conflictText: 0xef5b5b, conflictTextGiven: 0xb03030, noteText: 0x8090a0,
   selectedBg: 0x5b8def, selectedAlpha: 0.22, sameValBg: 0x5b8def, sameValAlpha: 0.12,
-  unitBg: 0x5b8def, unitAlpha: 0.06, conflictBg: 0xef5b5b, conflictAlpha: 0.15,
+  unitBg: 0x5b8def, unitAlpha: 0.06,
+  conflictBg: 0xef5b5b, conflictAlpha: 0.15, conflictBgGiven: 0xf0a020, conflictAlphaGiven: 0.12,
   starColors: [0x5b8def, 0xa78bfa, 0xf0a020, 0x48dbfb, 0xf06292],
   burstCorrect: 0x5b8def, burstConflict: 0xef5b5b, burstGold: 0xf0a020,
   bgParticleColors: [0x5b8def, 0xa78bfa, 0x48dbfb, 0xf0a020, 0xf06292],
@@ -963,7 +965,15 @@ class GameRenderer {
     // Background
     cell.bg.clear();
     let bgColor = 0x000000, bgAlpha = 0;
-    if (isConflict) { bgColor = THEME.conflictBg; bgAlpha = THEME.conflictAlpha; }
+    if (isConflict) {
+      if (given) {
+        // Given number in conflict: subtle warning background, keep dark text
+        bgColor = THEME.conflictBgGiven; bgAlpha = THEME.conflictAlphaGiven;
+      } else {
+        // User number in conflict: strong red background
+        bgColor = THEME.conflictBg; bgAlpha = THEME.conflictAlpha;
+      }
+    }
     else if (isSelected) { bgColor = THEME.selectedBg; bgAlpha = THEME.selectedAlpha; }
     else if (hasSameValue && this.settings.highlightSame) { bgColor = THEME.sameValBg; bgAlpha = THEME.sameValAlpha; }
     else if (isInUnit && this.settings.highlightUnits) { bgColor = THEME.unitBg; bgAlpha = THEME.unitAlpha; }
@@ -976,7 +986,9 @@ class GameRenderer {
     // Text
     if (val !== 0) {
       cell.text.text = this.game.symbols[val - 1];
-      cell.text.style.fill = isConflict ? THEME.conflictText : (given ? THEME.givenText : THEME.userText);
+      cell.text.style.fill = isConflict
+        ? (given ? THEME.conflictTextGiven : THEME.conflictText)
+        : (given ? THEME.givenText : THEME.userText);
       cell.text.visible = true;
       cell.noteCont.removeChildren();
     } else {
@@ -1434,6 +1446,7 @@ class App {
 
     // Setup other buttons
     $('btn-back').onclick = () => this.backToDifficulty();
+    $('btn-menu').onclick = () => { window.location.href = 'menu.html'; };
     $('btn-pause').onclick = () => this.togglePause();
     $('btn-resume').onclick = () => this.togglePause();
     $('btn-undo').onclick = () => this.undo();
