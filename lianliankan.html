@@ -335,12 +335,144 @@ const AVATAR_COLORS = [
 
 // ============================== Difficulty Configs ==============================
 const DIFFICULTIES = [
-  { name: '入门', rows: 4, cols: 6, types: 6,  time: 300 },
-  { name: '简单', rows: 6, cols: 8, types: 8,  time: 300 },
-  { name: '中等', rows: 6, cols: 10, types: 10, time: 240 },
-  { name: '困难', rows: 8, cols: 10, types: 10, time: 240 },
-  { name: '专家', rows: 8, cols: 14, types: 14, time: 180 },
-  { name: '大师', rows: 10, cols: 14, types: 14, time: 180 },
+  { name: '入门', rows: 4, cols: 6,  types: 4  },
+  { name: '简单', rows: 5, cols: 8,  types: 5  },
+  { name: '中等', rows: 6, cols: 8,  types: 6  },
+  { name: '困难', rows: 7, cols: 10, types: 7  },
+  { name: '专家', rows: 8, cols: 12, types: 8  },
+  { name: '大师', rows: 10, cols: 14, types: 10 },
+];
+
+const LAYOUTS = [
+  // 0: 全量矩形（默认）
+  { name: '全量', mask: null },
+  // 1: 十字架
+  { name: '十字', mask: [
+    '..######..',
+    '..######..',
+    '##########',
+    '##########',
+    '##########',
+    '##########',
+    '..######..',
+    '..######..',
+  ]},
+  // 2: 菱形
+  { name: '菱形', mask: [
+    '....####....',
+    '..########..',
+    '############',
+    '############',
+    '############',
+    '############',
+    '..########..',
+    '....####....',
+  ]},
+  // 3: 心形
+  { name: '心形', mask: [
+    '.##..##.',
+    '########',
+    '########',
+    '########',
+    '.######.',
+    '..####..',
+    '...##...',
+  ]},
+  // 4: 棋盘格（间隔空洞）
+  { name: '棋盘', mask: [
+    '#.#.#.#.#.#.',
+    '.#.#.#.#.#.#',
+    '#.#.#.#.#.#.',
+    '.#.#.#.#.#.#',
+    '#.#.#.#.#.#.',
+    '.#.#.#.#.#.#',
+    '#.#.#.#.#.#.',
+    '.#.#.#.#.#.#',
+  ]},
+  // 5: 画框（中间镂空）
+  { name: '画框', mask: [
+    '##########',
+    '#........#',
+    '#........#',
+    '#........#',
+    '#........#',
+    '#........#',
+    '#........#',
+    '##########',
+  ]},
+  // 6: 波浪
+  { name: '波浪', mask: [
+    '##....##....##',
+    '####..####..##',
+    '##############',
+    '##############',
+    '##############',
+    '##############',
+    '##..####..####',
+    '##....##....##',
+  ]},
+  // 7: 棋盘+边框
+  { name: '边框', mask: [
+    '##############',
+    '#..#..#..#..#',
+    '#..#..#..#..#',
+    '##############',
+    '#..#..#..#..#',
+    '#..#..#..#..#',
+    '##############',
+    '#..#..#..#..#',
+    '#..#..#..#..#',
+    '##############',
+  ]},
+  // 8: 阶梯
+  { name: '阶梯', mask: [
+    '##..........',
+    '####........',
+    '######......',
+    '########....',
+    '##########..',
+    '############',
+    '############',
+  ]},
+  // 9: 钻石竖版
+  { name: '钻石', mask: [
+    '...##...',
+    '..####..',
+    '.######.',
+    '########',
+    '.######.',
+    '..####..',
+    '...##...',
+  ]},
+  // 10: 双菱形
+  { name: '双菱', mask: [
+    '....##....##....',
+    '..####....####..',
+    '##############',
+    '##############',
+    '..####....####..',
+    '....##....##....',
+  ]},
+  // 11: T形
+  { name: 'T形', mask: [
+    '##########',
+    '##########',
+    '##########',
+    '...####...',
+    '...####...',
+    '...####...',
+    '...####...',
+  ]},
+  // 12: 沙漏
+  { name: '沙漏', mask: [
+    '##########',
+    '##########',
+    '..######..',
+    '...####...',
+    '..######..',
+    '##########',
+    '##########',
+  ]},
 ];
 
 const STORAGE_KEYS = {
@@ -435,6 +567,63 @@ const Logic = {
         grid[r].push(shuffled[idx++]);
       }
     }
+    return grid;
+  },
+
+  // Generate board with layout mask
+  generateBoardWithLayout(rows, cols, types, layoutMask) {
+    // If no mask or mask doesn't match, use standard generation
+    if (!layoutMask) return this.generateBoard(rows, cols, types);
+
+    const layoutRows = layoutMask.length;
+    const layoutCols = layoutMask[0].length;
+
+    // Count active cells
+    let activeCount = 0;
+    for (let r = 0; r < layoutRows; r++) {
+      for (let c = 0; c < layoutCols; c++) {
+        if (layoutMask[r][c] === '#') activeCount++;
+      }
+    }
+
+    // Ensure activeCount is even and divisible by types
+    // Adjust types if needed
+    let adjustedTypes = types;
+    while (activeCount % adjustedTypes !== 0) {
+      adjustedTypes--;
+      if (adjustedTypes < 2) break;
+    }
+    // Ensure per-type count is even
+    let perType = activeCount / adjustedTypes;
+    while (perType % 2 !== 0 && adjustedTypes > 2) {
+      adjustedTypes--;
+      perType = activeCount / adjustedTypes;
+    }
+
+    // Generate tiles
+    const tiles = [];
+    for (let t = 1; t <= adjustedTypes; t++) {
+      for (let i = 0; i < perType; i++) tiles.push(t);
+    }
+    // If there's remainder due to adjustment, fill with remaining types
+    while (tiles.length < activeCount) tiles.push(1 + (tiles.length % adjustedTypes));
+
+    const shuffled = shuffle(tiles);
+
+    // Create grid matching layout dimensions
+    const grid = [];
+    let idx = 0;
+    for (let r = 0; r < layoutRows; r++) {
+      grid.push([]);
+      for (let c = 0; c < layoutCols; c++) {
+        if (layoutMask[r][c] === '#') {
+          grid[r].push(shuffled[idx++]);
+        } else {
+          grid[r].push(0);
+        }
+      }
+    }
+
     return grid;
   },
 
@@ -586,7 +775,7 @@ const Logic = {
       for (let i = 0; i < positions.length; i++) {
         newGrid[positions[i].r][positions[i].c] = shuffled[i];
       }
-      if (this.hasSolvablePair(newGrid, rows, cols)) {
+      if (this.hasSolvablePair(newGrid, rows, cols) && !this.hasInline4(newGrid, rows, cols) && !this.has2x2Block(newGrid, rows, cols)) {
         // Apply shuffled grid
         for (let i = 0; i < positions.length; i++) {
           grid[positions[i].r][positions[i].c] = shuffled[i];
@@ -598,6 +787,44 @@ const Logic = {
     const shuffled = shuffle(values);
     for (let i = 0; i < positions.length; i++) {
       grid[positions[i].r][positions[i].c] = shuffled[i];
+    }
+    return false;
+  },
+
+  // Check for 2x2 same-type blocks
+  has2x2Block(grid, rows, cols) {
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const v = grid[r][c];
+        if (v !== 0 && grid[r][c+1] === v && grid[r+1][c] === v && grid[r+1][c+1] === v) {
+          return true;
+        }
+      }
+    }
+    return false;
+  },
+
+  // Check for 4+ consecutive same-type tiles in a row or column
+  hasInline4(grid, rows, cols) {
+    // Check horizontal: 4+ same type in a row
+    for (let r = 0; r < rows; r++) {
+      let runStart = 0;
+      for (let c = 1; c <= cols; c++) {
+        if (c === cols || grid[r][c] !== grid[r][runStart] || grid[r][runStart] === 0) {
+          if (c - runStart >= 4 && grid[r][runStart] !== 0) return true;
+          runStart = c;
+        }
+      }
+    }
+    // Check vertical: 4+ same type in a column
+    for (let c = 0; c < cols; c++) {
+      let runStart = 0;
+      for (let r = 1; r <= rows; r++) {
+        if (r === rows || grid[r][c] !== grid[runStart][c] || grid[runStart][c] === 0) {
+          if (r - runStart >= 4 && grid[runStart][c] !== 0) return true;
+          runStart = r;
+        }
+      }
     }
     return false;
   },
@@ -664,7 +891,6 @@ class LianliankanGame {
     this.rows = diff.rows;
     this.cols = diff.cols;
     this.types = diff.types;
-    this.totalTime = diff.time;
     this.diffName = diff.name;
 
     this.grid = [];
@@ -673,7 +899,7 @@ class LianliankanGame {
     this.maxCombo = 0;
     this.lastElimTime = 0;
     this.elapsedTime = 0;
-    this.remainingTime = diff.time; // kept but no countdown
+    this.remainingTime = 0; // kept for storage compat, not used
     this.hintsLeft = 3;       // kept for storage compat, not used
     this.shufflesLeft = 999;   // unlimited
     this.bombsLeft = 1;       // kept for storage compat, not used
@@ -685,14 +911,49 @@ class LianliankanGame {
     this.isFailed = false;
     this.blankClicks = 0;
     this.blankClickTimer = null;
+
+    // Layout support
+    this.layoutIndex = -1; // -1 = random
+    this.layoutRows = this.rows;
+    this.layoutCols = this.cols;
   }
 
   generate() {
-    this.grid = Logic.generateBoard(this.rows, this.cols, this.types);
-    // Ensure initial board is solvable
-    let attempts = 0;
-    while (!Logic.hasSolvablePair(this.grid, this.rows, this.cols) && attempts < 20) {
+    const isPortrait = window.innerHeight > window.innerWidth;
+
+    // Filter layouts that fit within the difficulty's grid
+    const usableLayouts = LAYOUTS.filter(l => {
+      if (!l.mask) return true;
+      const lr = l.mask.length, lc = l.mask[0].length;
+      // Layout must fit within the base grid dimensions
+      return lr <= this.rows && lc <= this.cols;
+    });
+
+    // Randomly pick: 60% chance for a layout, 40% for full grid
+    const useLayout = Math.random() < 0.6;
+    const layoutIdx = useLayout ? Math.floor(Math.random() * usableLayouts.length) : -1;
+    this.layoutIndex = layoutIdx;
+    const layout = layoutIdx >= 0 ? usableLayouts[layoutIdx] : null;
+
+    if (layout && layout.mask) {
+      this.grid = Logic.generateBoardWithLayout(this.rows, this.cols, this.types, layout.mask);
+      this.layoutRows = layout.mask.length;
+      this.layoutCols = layout.mask[0].length;
+    } else {
       this.grid = Logic.generateBoard(this.rows, this.cols, this.types);
+      this.layoutRows = this.rows;
+      this.layoutCols = this.cols;
+    }
+
+    let attempts = 0;
+    while ((!Logic.hasSolvablePair(this.grid, this.layoutRows, this.layoutCols) ||
+            Logic.has2x2Block(this.grid, this.layoutRows, this.layoutCols) ||
+            Logic.hasInline4(this.grid, this.layoutRows, this.layoutCols)) && attempts < 50) {
+      if (layout && layout.mask) {
+        this.grid = Logic.generateBoardWithLayout(this.rows, this.cols, this.types, layout.mask);
+      } else {
+        this.grid = Logic.generateBoard(this.rows, this.cols, this.types);
+      }
       attempts++;
     }
   }
@@ -1863,7 +2124,7 @@ class App {
     DIFFICULTIES.forEach((d, i) => {
       const card = document.createElement('button');
       card.className = 'diff-card' + (i === 0 ? ' selected' : '');
-      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.rows}×${d.cols} · ${d.types}种</span><span class="dc-time">${d.rows}×${d.cols}</span>`;
+      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.rows}×${d.cols}</span><span class="dc-time">${d.types}种图案</span>`;
       card.onclick = () => {
         document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('selected'));
         card.classList.add('selected');
