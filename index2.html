@@ -992,15 +992,12 @@ const FX = {
     }
     const g = new PIXI.Graphics();
     g.poly(pts, true);
-    g.fill({ color: color, alpha: 0.1 });
+    g.fill({ color: color, alpha: 0.08 });
     g.stroke({ color: color, width: 1.5, alpha: 0.5 });
     g.x = screenX;
     g.y = screenY;
-    // BlurFilter for soft glow
-    const blur = new PIXI.BlurFilter({ strength: 1, quality: 3 });
-    g.filters = [blur];
     this.container.addChild(g);
-    this.bloomGlows[pieceId] = { g, blur, color, phase: Math.random() * Math.PI * 2, x: screenX, y: screenY, size: rx };
+    this.bloomGlows[pieceId] = { g, color, phase: Math.random() * Math.PI * 2, x: screenX, y: screenY, pts: pts.slice() };
   },
   updateBloomGlowPos(pieceId, screenX, screenY) {
     const b = this.bloomGlows[pieceId];
@@ -1020,10 +1017,15 @@ const FX = {
   updateBloomGlows() {
     for (const id in this.bloomGlows) {
       const b = this.bloomGlows[id];
-      b.phase += 0.008; // very slow breathing
+      b.phase += 0.006; // very slow breathing
       const pulse = (Math.sin(b.phase) + 1) / 2; // 0~1
-      b.g.alpha = 0.05 + pulse * 0.1; // extremely subtle
-      b.blur.strength = 0.8 + pulse * 1.2;
+      const alpha = 0.08 + pulse * 0.12; // very subtle
+      const strokeAlpha = 0.3 + pulse * 0.25;
+      const strokeW = 1 + pulse * 1;
+      b.g.clear();
+      b.g.poly(b.pts, true);
+      b.g.fill({ color: b.color, alpha: alpha });
+      b.g.stroke({ color: b.color, width: strokeW, alpha: strokeAlpha });
     }
   },
   startLoop() {
@@ -2807,7 +2809,9 @@ const Game = {
   handleDropPhone(piece, clientX, clientY, originEl) {
     this.moves++;
     const boardRect = this.boardInner.getBoundingClientRect();
-    const insidePuzzle = clientX >= boardRect.left && clientX <= boardRect.right && clientY >= boardRect.top && clientY <= boardRect.bottom;
+    // Use boardArea rect (with overflow:hidden) to accurately detect if drop is inside visible puzzle area
+    const areaRect = this.boardArea.getBoundingClientRect();
+    const insidePuzzle = clientX >= areaRect.left && clientX <= areaRect.right && clientY >= areaRect.top && clientY <= areaRect.bottom;
     if (!insidePuzzle) {
       // Return to pool
       this.removeBloomGlow(piece);
@@ -3165,6 +3169,7 @@ const Game = {
   },
   flyToSlot(piece) {
     // 带飞回动画的returnToSlot
+    this.removeBloomGlow(piece);
     if (this.availableSlots.length === 0) {
       const scatterPiece = this.pieceList.find(p => p.status === "scattered" && p !== piece);
       if (scatterPiece && scatterPiece.slotIndex >= 0) {
