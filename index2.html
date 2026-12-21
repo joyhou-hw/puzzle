@@ -2918,21 +2918,25 @@ const Game = {
   },
   addBloomGlow(piece) {
     if (!piece.el) return;
-    // Hexagon-shaped breathing glow using drop-shadow filter (follows clip-path shape)
+    // Hexagon-shaped breathing glow: larger than piece, placed BEHIND it, only edge glow visible
     const ring = document.createElement("div");
     ring.className = "piece bloom-ring";
     const px = piece.el.offsetLeft;
     const py = piece.el.offsetTop;
     const w = this.hexW;
     const h = this.metrics.hexH;
-    ring.style.cssText = `left:${px}px;top:${py}px;
-      width:${w}px;height:${h}px;
-      background:rgba(255,165,0,0.55);
+    // Make ring 10px larger so only the glow border shows around the piece
+    const offset = 5;
+    ring.style.cssText = `left:${px - offset}px;top:${py - offset}px;
+      width:${w + offset * 2}px;height:${h + offset * 2}px;
+      background:rgba(255,165,0,0.6);
       clip-path:polygon(25% 0%,75% 0%,100% 50%,75% 100%,25% 100%,0% 50%);
-      filter:drop-shadow(0 0 6px rgba(255,165,0,0.9)) drop-shadow(0 0 14px rgba(255,165,0,0.6)) drop-shadow(0 0 24px rgba(255,140,0,0.35));
-      -webkit-filter:drop-shadow(0 0 6px rgba(255,165,0,0.9)) drop-shadow(0 0 14px rgba(255,165,0,0.6)) drop-shadow(0 0 24px rgba(255,140,0,0.35));`;
+      filter:drop-shadow(0 0 8px rgba(255,165,0,0.9)) drop-shadow(0 0 18px rgba(255,165,0,0.5));
+      -webkit-filter:drop-shadow(0 0 8px rgba(255,165,0,0.9)) drop-shadow(0 0 18px rgba(255,165,0,0.5));
+      z-index:-1;`;
     ring.dataset.bloomFor = piece.id;
-    piece.el.parentNode.appendChild(ring);
+    // Insert BEFORE the piece element so piece renders on top
+    piece.el.parentNode.insertBefore(ring, piece.el);
     piece._bloomRing = ring;
   },
   removeBloomGlow(piece) {
