@@ -979,24 +979,25 @@ const FX = {
   addBloomGlow(pieceId, screenX, screenY, hexW, hexH, colorIdx) {
     if (!this._ready || !this.app) return;
     if (this.bloomGlows[pieceId]) this.removeBloomGlow(pieceId);
-    const palette = [0xffa500, 0xff8c50, 0xffb43c, 0xff78a0, 0xffc850];
+    // Diverse color palette - not just yellow
+    const palette = [0xffa500, 0x48dbfb, 0xa55eea, 0xff6b9d, 0x54a0ff, 0x0fdc78, 0xfeca57, 0xee5a6f];
     const color = palette[colorIdx % palette.length];
     // 六边形顶点
     const pts = [];
-    const rx = hexW / 2 + 4;
-    const ry = hexH / 2 + 4;
+    const rx = hexW / 2 + 2;
+    const ry = hexH / 2 + 2;
     for (let j = 0; j < 6; j++) {
       const a = (Math.PI / 3) * j - Math.PI / 6;
       pts.push(Math.cos(a) * rx, Math.sin(a) * ry);
     }
     const g = new PIXI.Graphics();
     g.poly(pts, true);
-    g.fill({ color: color, alpha: 0.12 });
-    g.stroke({ color: color, width: 2, alpha: 0.6 });
+    g.fill({ color: color, alpha: 0.05 });
+    g.stroke({ color: color, width: 1, alpha: 0.3 });
     g.x = screenX;
     g.y = screenY;
     // BlurFilter for soft glow
-    const blur = new PIXI.BlurFilter({ strength: 4, quality: 4 });
+    const blur = new PIXI.BlurFilter({ strength: 2, quality: 3 });
     g.filters = [blur];
     this.container.addChild(g);
     this.bloomGlows[pieceId] = { g, blur, color, phase: Math.random() * Math.PI * 2, x: screenX, y: screenY, size: rx };
@@ -1019,10 +1020,10 @@ const FX = {
   updateBloomGlows() {
     for (const id in this.bloomGlows) {
       const b = this.bloomGlows[id];
-      b.phase += 0.04;
+      b.phase += 0.012; // slow breathing
       const pulse = (Math.sin(b.phase) + 1) / 2; // 0~1
-      b.g.alpha = 0.25 + pulse * 0.35;
-      b.blur.strength = 3 + pulse * 5;
+      b.g.alpha = 0.08 + pulse * 0.15; // very subtle
+      b.blur.strength = 1.5 + pulse * 2;
     }
   },
   startLoop() {
@@ -2968,7 +2969,7 @@ const Game = {
     if (piece._bloomSheet) { piece._bloomSheet.remove(); piece._bloomSheet = null; }
     // Assign random color index per piece
     if (piece._glowColorIdx == null) {
-      piece._glowColorIdx = Math.floor(Math.random() * 5);
+      piece._glowColorIdx = Math.floor(Math.random() * 8);
     }
     // Calculate screen coordinates of piece center
     const boardRect = this.boardInner.getBoundingClientRect();
