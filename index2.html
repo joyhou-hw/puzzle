@@ -475,20 +475,18 @@
   .bloom-glow-ring {
     position: absolute; pointer-events: none; z-index: 0;
     clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
-    animation: bloomGlowPulse 1.2s ease-in-out infinite;
+    animation: bloomGlowPulse 1.4s ease-in-out infinite;
   }
   @keyframes bloomGlowPulse {
     0%, 100% {
-      background: rgba(255,165,0,0.3);
-      filter: drop-shadow(0 0 3px rgba(255,165,0,0.4));
-      -webkit-filter: drop-shadow(0 0 3px rgba(255,165,0,0.4));
-      opacity: 0.35;
+      opacity: 0.2;
+      filter: drop-shadow(0 0 2px rgba(255,165,0,0.3));
+      -webkit-filter: drop-shadow(0 0 2px rgba(255,165,0,0.3));
     }
     50% {
-      background: rgba(255,165,0,0.45);
-      filter: drop-shadow(0 0 6px rgba(255,165,0,0.6)) drop-shadow(0 0 14px rgba(255,140,0,0.3));
-      -webkit-filter: drop-shadow(0 0 6px rgba(255,165,0,0.6)) drop-shadow(0 0 14px rgba(255,140,0,0.3));
-      opacity: 0.65;
+      opacity: 0.45;
+      filter: drop-shadow(0 0 4px rgba(255,165,0,0.5)) drop-shadow(0 0 8px rgba(255,140,0,0.2));
+      -webkit-filter: drop-shadow(0 0 4px rgba(255,165,0,0.5)) drop-shadow(0 0 8px rgba(255,140,0,0.2));
     }
   }
   .piece.bloom-rotating .piece-img {
@@ -2267,7 +2265,7 @@ const Game = {
         this.pieceList.push(p);
       }
     }
-    this.boardInner.querySelectorAll(".piece, .slot-mark, .puzzle-border-glow").forEach(el => el.remove());
+    this.boardInner.querySelectorAll(".piece, .slot-mark, .puzzle-border-glow, .bloom-glow-ring").forEach(el => el.remove());
     this.boardInner.style.width = this.totalW + "px";
     this.boardInner.style.height = this.totalH + "px";
     this.boardBgImg.src = this.imgDataURL;
@@ -2932,11 +2930,45 @@ const Game = {
     if (piece._bloomRing) { piece._bloomRing.remove(); piece._bloomRing = null; }
     const ring = document.createElement("div");
     ring.className = "bloom-glow-ring";
-    const offset = 6;
+    // Random warm glow color per piece
+    if (piece._glowColor == null) {
+      const palette = [
+        [255,165,0],   // orange
+        [255,140,80],  // coral
+        [255,180,60],  // amber
+        [255,120,160], // pink-orange
+        [255,200,80],  // gold
+      ];
+      const c = palette[Math.floor(Math.random() * palette.length)];
+      piece._glowColor = c;
+    }
+    const [r, g, b] = piece._glowColor;
+    // Override animation filter with piece-specific color via inline CSS variable
+    ring.style.setProperty('--gr', r);
+    ring.style.setProperty('--gg', g);
+    ring.style.setProperty('--gb', b);
+    ring.style.animationName = 'none';
+    // Force reflow then re-apply animation to pick up custom color
+    void ring.offsetWidth;
+    ring.style.animationName = '';
+    // Inject per-piece keyframes via inline style
+    const sheet = document.createElement('style');
+    const uid = 'glow_' + piece.id;
+    sheet.textContent = `
+      @keyframes ${uid} {
+        0%,100% { opacity:0.2; filter:drop-shadow(0 0 2px rgba(${r},${g},${b},0.3)); -webkit-filter:drop-shadow(0 0 2px rgba(${r},${g},${b},0.3)); }
+        50% { opacity:0.45; filter:drop-shadow(0 0 4px rgba(${r},${g},${b},0.5)) drop-shadow(0 0 8px rgba(${r},${g},${b},0.2)); -webkit-filter:drop-shadow(0 0 4px rgba(${r},${g},${b},0.5)) drop-shadow(0 0 8px rgba(${r},${g},${b},0.2)); }
+      }`;
+    document.head.appendChild(sheet);
+    ring.style.animationName = uid;
+    piece._bloomSheet = sheet;
+    const offset = 4;
     ring.style.left = (piece.el.offsetLeft - offset) + "px";
     ring.style.top = (piece.el.offsetTop - offset) + "px";
     ring.style.width = (this.hexW + offset * 2) + "px";
     ring.style.height = (this.metrics.hexH + offset * 2) + "px";
+    // Thin border outline only, no background fill
+    ring.style.background = `rgba(${r},${g},${b},0.15)`;
     piece.el.parentNode.insertBefore(ring, piece.el);
     piece._bloomRing = ring;
   },
@@ -2945,7 +2977,10 @@ const Game = {
       piece._bloomRing.remove();
       piece._bloomRing = null;
     }
-    if (piece.el) piece.el.classList.remove("bloom-glow");
+    if (piece._bloomSheet) {
+      piece._bloomSheet.remove();
+      piece._bloomSheet = null;
+    }
   },
   bindBoardPieceDrag(el, piece) {
     // For dragging wrong-placed pieces on board (phone mode)
@@ -3506,12 +3541,6 @@ const Game = {
       imgLayer.style.transform = `rotate(${piece._accumulatedAngle}deg)`;
       imgLayer.style.transition = "transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)";
       el.appendChild(imgLayer);
-      // Edge color band (top edge marker)
-      const band = document.createElement("div");
-      band.style.cssText = `position:absolute;top:0;left:25%;width:50%;height:3px;
-        background:linear-gradient(90deg,transparent,rgba(255,138,220,0.8),transparent);
-        pointer-events:none;z-index:2;`;
-      el.appendChild(band);
       // Arrow hint
       const arrow = document.createElement("div");
       arrow.className = "bloom-arrow";
