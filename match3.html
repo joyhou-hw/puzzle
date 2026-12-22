@@ -1588,8 +1588,8 @@ const GAME = {
   spiritTipTimer: 3000 + Math.random() * 5000,
   spiritTipActive: null,
   // Joy effects (breathing glow, jumping pairs, etc.)
-  joyBreathTimer: 2000,
-  joyJumpTimer: 5000,
+  joyBreathTimer: 8000,
+  joyJumpTimer: 15000,
   joyBreathTiles: [], // tiles currently breathing
   joyJumpPair: null, // { tr1, tr2, r1, c1, r2, c2, phase }
   // Conscious tile (意识图块)
@@ -1907,17 +1907,15 @@ function startGame(diffIndex) {
   GAME.maxChainLevel = 0;
   GAME.chainComboTimer = 0;
   GAME.bombMode = false;
-  GAME.fullscreenFx = [];
-  GAME.fullscreenFxLayer.removeChildren();
+  cleanupAllFx();
   GAME.terrainChangeCooldown = 0;
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
   GAME.consciousTile = null;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
-  GAME.joyBreathTimer = 2000;
-  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTimer = 8000;
+  GAME.joyJumpTimer = 15000;
   GAME.joyBreathTiles = [];
   GAME.joyJumpPair = null;
-  GAME.customFx = [];
 
   // Select layout
   const layoutName = diff.layouts[randInt(diff.layouts.length)];
@@ -1974,15 +1972,13 @@ function continueGame(data) {
   GAME.maxChainLevel = 0;
   GAME.chainComboTimer = 0;
   GAME.bombMode = false;
-  GAME.fullscreenFx = [];
-  GAME.fullscreenFxLayer.removeChildren();
+  cleanupAllFx();
   GAME.consciousTile = null;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
-  GAME.joyBreathTimer = 2000;
-  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTimer = 8000;
+  GAME.joyJumpTimer = 15000;
   GAME.joyBreathTiles = [];
   GAME.joyJumpPair = null;
-  GAME.customFx = [];
   GAME.terrainChangeCooldown = 0;
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
 
@@ -2003,6 +1999,30 @@ function continueGame(data) {
   renderAll();
 
   scheduleItemHint();
+}
+
+// ============================================================
+//  FX CLEANUP — properly destroy all flying icons and FX
+// ============================================================
+function cleanupAllFx() {
+  // Destroy custom FX (flying icons etc.)
+  if (GAME.customFx) {
+    for (const fx of GAME.customFx) {
+      if (fx.obj && fx.obj.parent) fx.obj.parent.removeChild(fx.obj);
+      if (fx.obj) fx.obj.destroy();
+    }
+    GAME.customFx = [];
+  }
+  // Destroy fullscreen FX (drop trails, butterflies, etc.)
+  if (GAME.fullscreenFx) {
+    for (const fx of GAME.fullscreenFx) {
+      if (fx.obj && fx.obj.parent) fx.obj.parent.removeChild(fx.obj);
+      if (fx.obj) fx.obj.destroy();
+    }
+    GAME.fullscreenFx = [];
+  }
+  // Remove all children from fullscreen FX layer
+  if (GAME.fullscreenFxLayer) GAME.fullscreenFxLayer.removeChildren();
 }
 
 // ============================================================
@@ -3080,13 +3100,13 @@ function levelUp() {
   }
   GAME.fxSystem.shockwave(cx, cy, GAME.app.screen.width * 0.6);
 
+  cleanupAllFx();
   GAME.consciousTile = null;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
-  GAME.joyBreathTimer = 2000;
-  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTimer = 8000;
+  GAME.joyJumpTimer = 15000;
   GAME.joyBreathTiles = [];
   GAME.joyJumpPair = null;
-  GAME.customFx = [];
   computeLayout();
   renderAll();
   updateUI();
@@ -3130,13 +3150,13 @@ function levelDown() {
     GAME.particlePool.spawn(cx + Math.cos(angle) * d, cy + Math.sin(angle) * d, 0x5B8DEF, 2, 3);
   }
 
+  cleanupAllFx();
   GAME.consciousTile = null;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
-  GAME.joyBreathTimer = 2000;
-  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTimer = 8000;
+  GAME.joyJumpTimer = 15000;
   GAME.joyBreathTiles = [];
   GAME.joyJumpPair = null;
-  GAME.customFx = [];
   computeLayout();
   renderAll();
   updateUI();
@@ -3956,22 +3976,27 @@ function tick() {
           GAME.joyBreathTiles.push(tr);
         }
       }
-      GAME.joyBreathTimer = 3000 + Math.random() * 4000; // 3-7s
+      GAME.joyBreathTimer = 8000 + Math.random() * 7000; // 8-15s
     }
 
-    // Jumping pair: two adjacent tiles swap positions briefly then jump back
+    // Jumping pair: icons jump to each other's tile and back, tiles stay put
     GAME.joyJumpTimer -= GAME.app.ticker.deltaMS;
     if (GAME.joyJumpTimer <= 0 && !GAME.joyJumpPair) {
-      // Find two adjacent active tiles
+      // Find two adjacent active tiles with icons
       const pairs = [];
       for (let r = 0; r < GAME.rows; r++) {
         for (let c = 0; c < GAME.cols; c++) {
           if (GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c] && GAME.board[r][c].iceLayer === 0) {
-            if (c + 1 < GAME.cols && GAME.layout[r][c+1] === CELL_STATUS.ACTIVE && GAME.board[r][c+1] && GAME.board[r][c+1].iceLayer === 0) {
-              pairs.push({ r, c, r2: r, c2: c + 1 });
-            }
-            if (r + 1 < GAME.rows && GAME.layout[r+1][c] === CELL_STATUS.ACTIVE && GAME.board[r+1][c] && GAME.board[r+1][c].iceLayer === 0) {
-              pairs.push({ r, c, r2: r + 1, c2: c });
+            const tr = getTileRenderer(r, c);
+            if (tr && tr.iconSprite) {
+              if (c + 1 < GAME.cols && GAME.layout[r][c+1] === CELL_STATUS.ACTIVE && GAME.board[r][c+1] && GAME.board[r][c+1].iceLayer === 0) {
+                const tr2 = getTileRenderer(r, c+1);
+                if (tr2 && tr2.iconSprite) pairs.push({ r, c, r2: r, c2: c + 1 });
+              }
+              if (r + 1 < GAME.rows && GAME.layout[r+1][c] === CELL_STATUS.ACTIVE && GAME.board[r+1][c] && GAME.board[r+1][c].iceLayer === 0) {
+                const tr2 = getTileRenderer(r+1, c);
+                if (tr2 && tr2.iconSprite) pairs.push({ r, c, r2: r + 1, c2: c });
+              }
             }
           }
         }
@@ -3980,64 +4005,67 @@ function tick() {
         const p = pairs[randInt(pairs.length)];
         const tr1 = getTileRenderer(p.r, p.c);
         const tr2 = getTileRenderer(p.r2, p.c2);
-        if (tr1 && tr2) {
-          tr1.animating = true;
-          tr2.animating = true;
+        if (tr1 && tr2 && tr1.iconSprite && tr2.iconSprite) {
           GAME.joyJumpPair = {
             tr1, tr2, r1: p.r, c1: p.c, r2: p.r2, c2: p.c2,
-            phase: 0, duration: 1200, startTime: performance.now(),
+            icon1BaseX: tr1.iconSprite.x, icon1BaseY: tr1.iconSprite.y,
+            icon2BaseX: tr2.iconSprite.x, icon2BaseY: tr2.iconSprite.y,
+            duration: 1200, startTime: performance.now(),
+            rippled: false,
           };
         }
       }
-      GAME.joyJumpTimer = 6000 + Math.random() * 8000; // 6-14s
+      GAME.joyJumpTimer = 15000 + Math.random() * 15000; // 15-30s
     }
-    // Animate jumping pair
+    // Animate jumping pair — only icons move, tiles stay as pedestals
     if (GAME.joyJumpPair) {
       const jp = GAME.joyJumpPair;
       const elapsed = performance.now() - jp.startTime;
       const progress = Math.min(elapsed / jp.duration, 1);
-      // Phase 1 (0-0.4): jump toward each other
-      // Phase 2 (0.4-0.6): water ripple at midpoint
-      // Phase 3 (0.6-1.0): jump back
       const cs = GAME.cellSize;
-      const x1Base = GAME.boardOffsetX + jp.c1 * cs;
-      const y1Base = GAME.boardOffsetY + jp.r1 * cs;
-      const x2Base = GAME.boardOffsetX + jp.c2 * cs;
-      const y2Base = GAME.boardOffsetY + jp.r2 * cs;
+      // Icon offsets from center: tile1 icon jumps toward tile2 and back
+      const dx = (jp.c2 - jp.c1) * cs; // direction x
+      const dy = (jp.r2 - jp.r1) * cs; // direction y
+      const cx = cs / 2, cy = cs / 2;
 
       if (progress < 0.5) {
-        // Swap positions with arc
+        // Icons jump toward each other's pedestal
         const t = progress / 0.5;
         const eased = 1 - Math.pow(1 - t, 2);
-        const midX = (x1Base + x2Base) / 2;
-        const midY = (y1Base + y2Base) / 2;
-        jp.tr1.container.x = lerp(x1Base, x2Base, eased);
-        jp.tr1.container.y = lerp(y1Base, y2Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
-        jp.tr2.container.x = lerp(x2Base, x1Base, eased);
-        jp.tr2.container.y = lerp(y2Base, y1Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
-        // Water ripple at midpoint when they cross
+        const arc = Math.sin(t * Math.PI) * cs * 0.35;
+        // Icon 1 moves from its base toward icon 2's position (relative to tile1 center)
+        jp.tr1.iconSprite.x = jp.icon1BaseX + dx * eased;
+        jp.tr1.iconSprite.y = jp.icon1BaseY + dy * eased - arc;
+        // Icon 2 moves from its base toward icon 1's position (relative to tile2 center)
+        jp.tr2.iconSprite.x = jp.icon2BaseX - dx * eased;
+        jp.tr2.iconSprite.y = jp.icon2BaseY - dy * eased - arc;
+        // Water ripple at midpoint when icons cross
         if (t > 0.45 && t < 0.55 && !jp.rippled) {
           jp.rippled = true;
-          const cx = midX + cs / 2;
-          const cy = midY + cs / 2;
-          GAME.fxSystem.shockwave(cx, cy, cs * 1.2);
+          const mx = GAME.boardOffsetX + ((jp.c1 + jp.c2) / 2) * cs + cx;
+          const my = GAME.boardOffsetY + ((jp.r1 + jp.r2) / 2) * cs + cy;
+          GAME.fxSystem.shockwave(mx, my, cs * 1.0);
           for (let i = 0; i < 6; i++) {
             const a = (Math.PI * 2 * i) / 6;
-            GAME.particlePool.spawn(cx + Math.cos(a)*8, cy + Math.sin(a)*8, 0x66CCFF, 2, 3);
+            GAME.particlePool.spawn(mx + Math.cos(a)*8, my + Math.sin(a)*8, 0x66CCFF, 2, 3);
           }
         }
       } else {
-        // Jump back
+        // Icons jump back to their own pedestal
         const t = (progress - 0.5) / 0.5;
         const eased = 1 - Math.pow(1 - t, 2);
-        jp.tr1.container.x = lerp(x2Base, x1Base, eased);
-        jp.tr1.container.y = lerp(y2Base, y1Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
-        jp.tr2.container.x = lerp(x1Base, x2Base, eased);
-        jp.tr2.container.y = lerp(y1Base, y2Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
+        const arc = Math.sin(t * Math.PI) * cs * 0.35;
+        jp.tr1.iconSprite.x = (jp.icon1BaseX + dx) - dx * eased;
+        jp.tr1.iconSprite.y = (jp.icon1BaseY + dy) - dy * eased - arc;
+        jp.tr2.iconSprite.x = (jp.icon2BaseX - dx) + dx * eased;
+        jp.tr2.iconSprite.y = (jp.icon2BaseY - dy) + dy * eased - arc;
       }
       if (progress >= 1) {
-        jp.tr1.animating = false;
-        jp.tr2.animating = false;
+        // Reset icons to exact base positions
+        jp.tr1.iconSprite.x = jp.icon1BaseX;
+        jp.tr1.iconSprite.y = jp.icon1BaseY;
+        jp.tr2.iconSprite.x = jp.icon2BaseX;
+        jp.tr2.iconSprite.y = jp.icon2BaseY;
         GAME.joyJumpPair = null;
       }
     }
