@@ -1218,6 +1218,13 @@ class TileRenderer {
     drawShape(this.shapeMarker, SHAPES[this.tile.color], cx, cy, size * 0.22, 0xFFFFFF, 0.3);
     this.container.addChild(this.shapeMarker);
 
+    // Joy glow (for breathing effect)
+    this.glowGfx = new PIXI.Graphics();
+    this.glowGfx.phase = -1;
+    this.container.addChild(this.glowGfx);
+    this.glowPhase = -1;
+    this.glowColor = 0xFFD93D;
+
     // Highlight (selection)
     this.highlight = new PIXI.Graphics();
     this.highlight.visible = false;
@@ -1360,13 +1367,38 @@ class TileRenderer {
 
   update(time) {
     this.pulsePhase += 0.08;
-    if (this.animating) return; // Skip position update during external animation
+    if (this.animating) return;
     const floatY = Math.sin(time * 0.003 + this.tile.phase) * 2;
     const baseX = GAME.boardOffsetX + this.col * GAME.cellSize;
     const baseY = GAME.boardOffsetY + this.row * GAME.cellSize;
     this.container.x = baseX;
     this.container.y = baseY + floatY;
     this.updateSpecial();
+    // Joy breathing glow
+    if (this.glowGfx) {
+      if (this.glowPhase >= 0) {
+        this.glowPhase += 0.06;
+        const glow = (Math.sin(this.glowPhase) * 0.5 + 0.5);
+        const cs = this.cellSize;
+        const cx = cs / 2, cy = cs / 2;
+        this.glowGfx.clear();
+        this.glowGfx.circle(cx, cy, cs * (0.35 + glow * 0.15));
+        this.glowGfx.fill({ color: this.glowColor, alpha: glow * 0.25 });
+        this.glowGfx.circle(cx, cy, cs * (0.45 + glow * 0.2));
+        this.glowGfx.stroke({ width: 2, color: this.glowColor, alpha: glow * 0.4 });
+        // Emit tiny stars/candies when glow peaks
+        if (glow > 0.85 && Math.random() < 0.15) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = cs * 0.4;
+          const px = baseX + cx + Math.cos(angle) * dist;
+          const py = baseY + cy + Math.sin(angle) * dist;
+          const starColors = [0xFFD93D, 0xFF6B6B, 0x6BCF7F, 0x4ECDC4, 0xA78BFA, 0xFF8E72];
+          GAME.particlePool.spawn(px, py, starColors[randInt(starColors.length)], 1, 2);
+        }
+      } else {
+        this.glowGfx.clear();
+      }
+    }
 
     // Animate sparkle stars when selected
     if (this.selected) {
@@ -1545,6 +1577,11 @@ const GAME = {
   // Spirit tip (random icon rotate/flip effect)
   spiritTipTimer: 3000 + Math.random() * 5000,
   spiritTipActive: null,
+  // Joy effects (breathing glow, jumping pairs, etc.)
+  joyBreathTimer: 2000,
+  joyJumpTimer: 5000,
+  joyBreathTiles: [], // tiles currently breathing
+  joyJumpPair: null, // { tr1, tr2, r1, c1, r2, c2, phase }
   // Conscious tile (意识图块)
   consciousTile: null, // { r, c, phase, life, effect }
   consciousTimer: 15000 + Math.random() * 15000, // First activation 15-30s
@@ -1866,6 +1903,11 @@ function startGame(diffIndex) {
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
   GAME.consciousTile = null;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
+  GAME.joyBreathTimer = 2000;
+  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTiles = [];
+  GAME.joyJumpPair = null;
+  GAME.customFx = [];
 
   // Select layout
   const layoutName = diff.layouts[randInt(diff.layouts.length)];
@@ -1926,6 +1968,11 @@ function continueGame(data) {
   GAME.fullscreenFxLayer.removeChildren();
   GAME.consciousTile = null;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
+  GAME.joyBreathTimer = 2000;
+  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTiles = [];
+  GAME.joyJumpPair = null;
+  GAME.customFx = [];
   GAME.terrainChangeCooldown = 0;
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
 
@@ -2392,6 +2439,9 @@ function processMatchChain() {
 
         // Particle burst
         GAME.particlePool.spawn(px, py, color, 8, 4);
+
+        // Flying icon — spins and flies to top, dropping feathers/stars/petals/coins
+        spawnFlyingIcon(px, py, tile.color);
 
         // Random bonus effect: fireworks, butterfly, or star burst
         const bonusType = randInt(3);
@@ -3022,6 +3072,11 @@ function levelUp() {
 
   GAME.consciousTile = null;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
+  GAME.joyBreathTimer = 2000;
+  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTiles = [];
+  GAME.joyJumpPair = null;
+  GAME.customFx = [];
   computeLayout();
   renderAll();
   updateUI();
@@ -3065,6 +3120,13 @@ function levelDown() {
     GAME.particlePool.spawn(cx + Math.cos(angle) * d, cy + Math.sin(angle) * d, 0x5B8DEF, 2, 3);
   }
 
+  GAME.consciousTile = null;
+  GAME.consciousTimer = 15000 + Math.random() * 15000;
+  GAME.joyBreathTimer = 2000;
+  GAME.joyJumpTimer = 5000;
+  GAME.joyBreathTiles = [];
+  GAME.joyJumpPair = null;
+  GAME.customFx = [];
   computeLayout();
   renderAll();
   updateUI();
@@ -3612,6 +3674,121 @@ function executeConsciousEffect(ct) {
 }
 
 // ============================================================
+//  FLYING ICON — icon flies like a bird to the top, dropping
+//  feathers, stars, petals, and coins along the way
+// ============================================================
+function spawnFlyingIcon(x, y, color) {
+  if (!TILE_ICON_TEXTURE) return;
+  const iconIdx = COLOR_ICON_MAP[color];
+  if (iconIdx === undefined) return;
+  const iconInfo = TILE_ICON_MAP[iconIdx];
+  if (!iconInfo) return;
+
+  const frame = new PIXI.Rectangle(iconInfo.x, iconInfo.y, TILE_ICON_SIZE, TILE_ICON_SIZE);
+  const sprite = new PIXI.Sprite(new PIXI.Texture({ source: TILE_ICON_TEXTURE, frame }));
+  sprite.anchor.set(0.5);
+  sprite.x = x;
+  sprite.y = y;
+  const scale = GAME.cellSize * 0.4 / TILE_ICON_SIZE;
+  sprite.scale.set(scale);
+  sprite.alpha = 1;
+  GAME.fullscreenFxLayer.addChild(sprite);
+
+  // Flight trajectory: upward with sine wave horizontal
+  const targetY = -50;
+  const totalTime = 1500 + Math.random() * 500; // 1.5-2s
+  const startTime = performance.now();
+  const startX = x;
+  const amplitudeX = 30 + Math.random() * 20;
+  const dirX = Math.random() < 0.5 ? 1 : -1;
+  const colorVal = COLORS[color].fill;
+
+  // Drop trail particles periodically
+  const dropTypes = ['feather', 'star', 'petal', 'coin'];
+  let lastDrop = 0;
+
+  const fxEntry = {
+    obj: sprite,
+    vx: 0, vy: 0,
+    life: 1, decay: 0,
+    rotation: 0,
+    customUpdate: (dt) => {
+      const elapsed = performance.now() - startTime;
+      const t = elapsed / totalTime;
+      if (t >= 1) {
+        sprite.alpha = 0;
+        return false; // done
+      }
+      // Position: lerp y upward, sine x
+      sprite.y = lerp(y, targetY, t);
+      sprite.x = startX + Math.sin(t * Math.PI * 3) * amplitudeX * dirX;
+      // Rotation: spinning
+      sprite.rotation = t * Math.PI * 4 * dirX;
+      // Scale: slight grow then shrink
+      const sc = scale * (1 + Math.sin(t * Math.PI) * 0.3);
+      sprite.scale.set(sc);
+      sprite.alpha = t > 0.8 ? (1 - t) / 0.2 : 1;
+
+      // Drop trail items
+      if (elapsed - lastDrop > 120) {
+        lastDrop = elapsed;
+        const dropType = dropTypes[randInt(dropTypes.length)];
+        spawnDropTrail(sprite.x, sprite.y, dropType, colorVal);
+      }
+      return true; // keep going
+    }
+  };
+
+  // Add to a custom update list (we'll process in tick)
+  if (!GAME.customFx) GAME.customFx = [];
+  GAME.customFx.push(fxEntry);
+}
+
+function spawnDropTrail(x, y, type, color) {
+  let obj;
+  const size = 4 + Math.random() * 4;
+  switch (type) {
+    case 'feather':
+      obj = new PIXI.Graphics();
+      obj.ellipse(0, 0, size * 0.4, size);
+      obj.fill({ color: 0xFFFFFF, alpha: 0.8 });
+      obj.moveTo(0, -size);
+      obj.lineTo(0, size);
+      obj.stroke({ width: 1, color: 0xDDDDDD, alpha: 0.5 });
+      break;
+    case 'star':
+      obj = new PIXI.Graphics();
+      obj.star(0, 0, size, size * 0.4, 5);
+      obj.fill({ color: 0xFFD93D, alpha: 0.9 });
+      break;
+    case 'petal':
+      obj = new PIXI.Graphics();
+      obj.ellipse(0, 0, size * 0.5, size);
+      obj.fill({ color: 0xFF6B9D, alpha: 0.85 });
+      break;
+    case 'coin':
+      obj = new PIXI.Graphics();
+      obj.circle(0, 0, size * 0.6);
+      obj.fill({ color: 0xFFD700, alpha: 0.9 });
+      obj.stroke({ width: 1, color: 0xB8860B, alpha: 0.8 });
+      obj.circle(0, 0, size * 0.3);
+      obj.stroke({ width: 0.5, color: 0xFFAA00, alpha: 0.6 });
+      break;
+  }
+  if (!obj) return;
+  obj.x = x;
+  obj.y = y;
+  GAME.fullscreenFxLayer.addChild(obj);
+  GAME.fullscreenFx.push({
+    obj,
+    vx: (Math.random() - 0.5) * 2,
+    vy: 0.5 + Math.random() * 1.5,
+    life: 1, decay: 0.015,
+    rotation: (Math.random() - 0.5) * 0.15,
+  });
+}
+
+// ============================================================
 //  ICE CRYSTAL - creates a small ice crystal graphics object
 // ============================================================
 function createIceCrystal(x, y, color) {
@@ -3738,6 +3915,122 @@ function tick() {
     }
   }
 
+  // Joy effects — make tiles feel happy!
+  if (GAME.state === 'PLAYING' && !GAME.animating) {
+    // Breathing glow: pick 2-4 random tiles to breathe
+    GAME.joyBreathTimer -= GAME.app.ticker.deltaMS;
+    if (GAME.joyBreathTimer <= 0) {
+      // Clear old breathing tiles
+      for (const tr of GAME.joyBreathTiles) {
+        if (tr.glowPhase !== undefined) tr.glowPhase = -1;
+      }
+      GAME.joyBreathTiles = [];
+      // Pick new breathing tiles
+      const candidates = [];
+      for (let r = 0; r < GAME.rows; r++) {
+        for (let c = 0; c < GAME.cols; c++) {
+          if (GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c] && GAME.board[r][c].iceLayer === 0) {
+            candidates.push(getTileRenderer(r, c));
+          }
+        }
+      }
+      const num = 2 + randInt(3); // 2-4 tiles
+      for (let i = 0; i < num && candidates.length > 0; i++) {
+        const idx = randInt(candidates.length);
+        const tr = candidates.splice(idx, 1)[0];
+        if (tr) {
+          tr.glowPhase = 0;
+          tr.glowColor = COLORS[GAME.board[tr.row][tr.col].color].fill;
+          GAME.joyBreathTiles.push(tr);
+        }
+      }
+      GAME.joyBreathTimer = 3000 + Math.random() * 4000; // 3-7s
+    }
+
+    // Jumping pair: two adjacent tiles swap positions briefly then jump back
+    GAME.joyJumpTimer -= GAME.app.ticker.deltaMS;
+    if (GAME.joyJumpTimer <= 0 && !GAME.joyJumpPair) {
+      // Find two adjacent active tiles
+      const pairs = [];
+      for (let r = 0; r < GAME.rows; r++) {
+        for (let c = 0; c < GAME.cols; c++) {
+          if (GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c] && GAME.board[r][c].iceLayer === 0) {
+            if (c + 1 < GAME.cols && GAME.layout[r][c+1] === CELL_STATUS.ACTIVE && GAME.board[r][c+1] && GAME.board[r][c+1].iceLayer === 0) {
+              pairs.push({ r, c, r2: r, c2: c + 1 });
+            }
+            if (r + 1 < GAME.rows && GAME.layout[r+1][c] === CELL_STATUS.ACTIVE && GAME.board[r+1][c] && GAME.board[r+1][c].iceLayer === 0) {
+              pairs.push({ r, c, r2: r + 1, c2: c });
+            }
+          }
+        }
+      }
+      if (pairs.length > 0) {
+        const p = pairs[randInt(pairs.length)];
+        const tr1 = getTileRenderer(p.r, p.c);
+        const tr2 = getTileRenderer(p.r2, p.c2);
+        if (tr1 && tr2) {
+          tr1.animating = true;
+          tr2.animating = true;
+          GAME.joyJumpPair = {
+            tr1, tr2, r1: p.r, c1: p.c, r2: p.r2, c2: p.c2,
+            phase: 0, duration: 1200, startTime: performance.now(),
+          };
+        }
+      }
+      GAME.joyJumpTimer = 6000 + Math.random() * 8000; // 6-14s
+    }
+    // Animate jumping pair
+    if (GAME.joyJumpPair) {
+      const jp = GAME.joyJumpPair;
+      const elapsed = performance.now() - jp.startTime;
+      const progress = Math.min(elapsed / jp.duration, 1);
+      // Phase 1 (0-0.4): jump toward each other
+      // Phase 2 (0.4-0.6): water ripple at midpoint
+      // Phase 3 (0.6-1.0): jump back
+      const cs = GAME.cellSize;
+      const x1Base = GAME.boardOffsetX + jp.c1 * cs;
+      const y1Base = GAME.boardOffsetY + jp.r1 * cs;
+      const x2Base = GAME.boardOffsetX + jp.c2 * cs;
+      const y2Base = GAME.boardOffsetY + jp.r2 * cs;
+
+      if (progress < 0.5) {
+        // Swap positions with arc
+        const t = progress / 0.5;
+        const eased = 1 - Math.pow(1 - t, 2);
+        const midX = (x1Base + x2Base) / 2;
+        const midY = (y1Base + y2Base) / 2;
+        jp.tr1.container.x = lerp(x1Base, x2Base, eased);
+        jp.tr1.container.y = lerp(y1Base, y2Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
+        jp.tr2.container.x = lerp(x2Base, x1Base, eased);
+        jp.tr2.container.y = lerp(y2Base, y1Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
+        // Water ripple at midpoint when they cross
+        if (t > 0.45 && t < 0.55 && !jp.rippled) {
+          jp.rippled = true;
+          const cx = midX + cs / 2;
+          const cy = midY + cs / 2;
+          GAME.fxSystem.shockwave(cx, cy, cs * 1.2);
+          for (let i = 0; i < 6; i++) {
+            const a = (Math.PI * 2 * i) / 6;
+            GAME.particlePool.spawn(cx + Math.cos(a)*8, cy + Math.sin(a)*8, 0x66CCFF, 2, 3);
+          }
+        }
+      } else {
+        // Jump back
+        const t = (progress - 0.5) / 0.5;
+        const eased = 1 - Math.pow(1 - t, 2);
+        jp.tr1.container.x = lerp(x2Base, x1Base, eased);
+        jp.tr1.container.y = lerp(y2Base, y1Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
+        jp.tr2.container.x = lerp(x1Base, x2Base, eased);
+        jp.tr2.container.y = lerp(y1Base, y2Base, eased) - Math.sin(t * Math.PI) * cs * 0.3;
+      }
+      if (progress >= 1) {
+        jp.tr1.animating = false;
+        jp.tr2.animating = false;
+        GAME.joyJumpPair = null;
+      }
+    }
+  }
+
   // Conscious tile (意识图块) - periodically activates and affects another tile
   if (GAME.state === 'PLAYING' && !GAME.animating) {
     GAME.consciousTimer -= GAME.app.ticker.deltaMS;
@@ -3812,6 +4105,19 @@ function tick() {
       GAME.tileLayer.removeChild(sp.sprite);
       sp.sprite.destroy();
       GAME.spiritTipActive = null;
+    }
+  }
+
+  // Custom FX (flying icons etc.)
+  if (GAME.customFx) {
+    for (let i = GAME.customFx.length - 1; i >= 0; i--) {
+      const fx = GAME.customFx[i];
+      const alive = fx.customUpdate ? fx.customUpdate() : false;
+      if (!alive) {
+        if (fx.obj && fx.obj.parent) fx.obj.parent.removeChild(fx.obj);
+        if (fx.obj) fx.obj.destroy();
+        GAME.customFx.splice(i, 1);
+      }
     }
   }
 
