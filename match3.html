@@ -489,6 +489,14 @@ class BoardManager {
         board[r][c] = null;
       }
     }
+    // Convert all DISABLED cells (layout shape holes) to OBSTACLE (stone blocks)
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (layout[r][c] === CELL_STATUS.DISABLED) {
+          layout[r][c] = CELL_STATUS.OBSTACLE;
+        }
+      }
+    }
     // Place tiles on ACTIVE cells
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -507,7 +515,7 @@ class BoardManager {
         }
       }
     }
-    // Place obstacles
+    // Place additional random obstacles (seals) on active cells
     const activeCells = [];
     for (let r = 0; r < rows; r++)
       for (let c = 0; c < cols; c++)
@@ -683,11 +691,12 @@ class GravityProcessor {
   static applyGravity(board, layout, rows, cols) {
     const moves = [];
     for (let c = 0; c < cols; c++) {
-      // Split column into segments by OBSTACLE rows
+      // Split column into segments by OBSTACLE and DISABLED rows
+      // DISABLED cells (layout shape holes) are NOT fillable — treat as barriers
       const segments = [];
       let segStart = 0;
       for (let r = 0; r <= rows; r++) {
-        if (r === rows || layout[r][c] === CELL_STATUS.OBSTACLE) {
+        if (r === rows || layout[r][c] === CELL_STATUS.OBSTACLE || layout[r][c] === CELL_STATUS.DISABLED) {
           if (segStart < r) segments.push([segStart, r - 1]);
           segStart = r + 1;
         }
@@ -1536,6 +1545,9 @@ const GAME = {
   // Spirit tip (random icon rotate/flip effect)
   spiritTipTimer: 3000 + Math.random() * 5000,
   spiritTipActive: null,
+  // Conscious tile (意识图块)
+  consciousTile: null, // { r, c, phase, life, effect }
+  consciousTimer: 15000 + Math.random() * 15000, // First activation 15-30s
   // Chain
   chainLevel: 0,
   maxChainLevel: 0,
@@ -1852,6 +1864,8 @@ function startGame(diffIndex) {
   GAME.fullscreenFxLayer.removeChildren();
   GAME.terrainChangeCooldown = 0;
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
+  GAME.consciousTile = null;
+  GAME.consciousTimer = 15000 + Math.random() * 15000;
 
   // Select layout
   const layoutName = diff.layouts[randInt(diff.layouts.length)];
@@ -1910,6 +1924,8 @@ function continueGame(data) {
   GAME.bombMode = false;
   GAME.fullscreenFx = [];
   GAME.fullscreenFxLayer.removeChildren();
+  GAME.consciousTile = null;
+  GAME.consciousTimer = 15000 + Math.random() * 15000;
   GAME.terrainChangeCooldown = 0;
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
 
@@ -3004,6 +3020,8 @@ function levelUp() {
   }
   GAME.fxSystem.shockwave(cx, cy, GAME.app.screen.width * 0.6);
 
+  GAME.consciousTile = null;
+  GAME.consciousTimer = 15000 + Math.random() * 15000;
   computeLayout();
   renderAll();
   updateUI();
@@ -3325,6 +3343,275 @@ function togglePause() {
 }
 
 // ============================================================
+//  CONSCIOUS TILE (意识图块) - periodically activates, emits lightning
+//  to a random target tile, then: swaps/ices/seals/bombs/converts it
+// ============================================================
+function activateConsciousTile() {
+  // Pick a random active, non-ice, non-obstacle tile
+  const candidates = [];
+  for (let r = 0; r < GAME.rows; r++) {
+    for (let c = 0; c < GAME.cols; c++) {
+      if (GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c] && GAME.board[r][c].iceLayer === 0) {
+        candidates.push({ r, c });
+      }
+    }
+  }
+  if (candidates.length === 0) return;
+  const pick = candidates[randInt(candidates.length)];
+  const cs = GAME.cellSize;
+  const cx = cs / 2, cy = cs / 2;
+
+  // Create orbiting stars container
+  const container = new PIXI.Container();
+  container.x = GAME.boardOffsetX + pick.c * cs;
+  container.y = GAME.boardOffsetY + pick.r * cs;
+  GAME.tileLayer.addChild(container);
+
+  // Orbiting particle stars
+  const stars = [];
+  const starColors = [0x00FF88, 0x66FFAA, 0xAAFFCC, 0xFFFFFF, 0x33FF99];
+  for (let i = 0; i < 5; i++) {
+    const star = new PIXI.Graphics();
+    container.addChild(star);
+    stars.push({
+      gfx: star,
+      angle: (Math.PI * 2 * i) / 5,
+      dist: cs * (0.35 + Math.random() * 0.1),
+      color: starColors[i % starColors.length],
+    });
+  }
+
+  // Pulsing ring
+  const ring = new PIXI.Graphics();
+  container.addChild(ring);
+
+  // Bounce animation on the tile renderer
+  const tr = getTileRenderer(pick.r, pick.c);
+  if (tr) tr.animating = true;
+
+  GAME.consciousTile = {
+    r: pick.r, c: pick.c,
+    container, stars, ring,
+    phase: 0,
+    life: 2500, // 2.5s charge time
+    tr,
+  };
+
+  showFloatingScoreText(
+    GAME.boardOffsetX + pick.c * cs + cs / 2,
+    GAME.boardOffsetY + pick.r * cs - 5,
+    '意识觉醒!', 0x00FF88
+  );
+}
+
+function executeConsciousEffect(ct) {
+  // Pick a random target tile (different from conscious tile)
+  const targets = [];
+  for (let r = 0; r < GAME.rows; r++) {
+    for (let c = 0; c < GAME.cols; c++) {
+      if (GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c] &&
+          (r !== ct.r || c !== ct.c) && GAME.board[r][c].iceLayer === 0) {
+        targets.push({ r, c });
+      }
+    }
+  }
+  if (targets.length === 0) {
+    if (ct.tr) ct.tr.animating = false;
+    return;
+  }
+  const target = targets[randInt(targets.length)];
+
+  // Lightning from conscious tile to target
+  const x1 = GAME.boardOffsetX + ct.c * GAME.cellSize + GAME.cellSize / 2;
+  const y1 = GAME.boardOffsetY + ct.r * GAME.cellSize + GAME.cellSize / 2;
+  const x2 = GAME.boardOffsetX + target.c * GAME.cellSize + GAME.cellSize / 2;
+  const y2 = GAME.boardOffsetY + target.r * GAME.cellSize + GAME.cellSize / 2;
+  drawLightningLink(x1, y1, x2, y2, 0x00FF88);
+  // Second bolt for emphasis
+  drawLightningLink(x1, y1, x2, y2, 0xFFFFFF);
+
+  // Choose random effect
+  const effects = ['swap', 'ice', 'seal', 'bomb', 'convert'];
+  const effect = effects[randInt(effects.length)];
+
+  const targetTile = GAME.board[target.r][target.c];
+  const consciousTile = GAME.board[ct.r][ct.c];
+  if (!targetTile || !consciousTile) {
+    if (ct.tr) ct.tr.animating = false;
+    return;
+  }
+
+  setTimeout(() => {
+    switch (effect) {
+      case 'swap':
+        // Swap the two tiles in board data
+        BoardManager.swap(GAME.board, ct.r, ct.c, target.r, target.c);
+        if (ct.tr) ct.tr.animating = false;
+        swapRenderers(ct.r, ct.c, target.r, target.c);
+        showFloatingScoreText(x2, y2 - 10, '交换!', 0x66CCFF);
+        break;
+
+      case 'ice':
+        // Freeze the target tile
+        targetTile.iceLayer = 1 + randInt(2);
+        const tTr = getTileRenderer(target.r, target.c);
+        if (tTr) { tTr.tile.iceLayer = targetTile.iceLayer; tTr.drawIce(); tTr.drawIceCracks(); }
+        // Ice crystal particles
+        for (let i = 0; i < 8; i++) {
+          GAME.particlePool.spawn(x2 + (Math.random()-0.5)*GAME.cellSize, y2 + (Math.random()-0.5)*GAME.cellSize, 0x6ECFF6, 2, 3);
+        }
+        if (ct.tr) ct.tr.animating = false;
+        showFloatingScoreText(x2, y2 - 10, '冰封!', 0x6ECFF6);
+        break;
+
+      case 'seal':
+        // Seal the target tile (turn into obstacle)
+        GAME.layout[target.r][target.c] = CELL_STATUS.OBSTACLE;
+        GAME.board[target.r][target.c] = null;
+        // Destroy tile renderer and create obstacle renderer
+        if (GAME.tileRenderers[target.r] && GAME.tileRenderers[target.r][target.c]) {
+          GAME.tileRenderers[target.r][target.c].destroy();
+          GAME.tileRenderers[target.r][target.c] = null;
+        }
+        const ob = new ObstacleRenderer(GAME.cellSize, target.r, target.c);
+        ob.container.x = GAME.boardOffsetX + target.c * GAME.cellSize;
+        ob.container.y = GAME.boardOffsetY + target.r * GAME.cellSize;
+        GAME.obstacleLayer.addChild(ob.container);
+        GAME.obstacleRenderers.push(ob);
+        // Seal animation particles
+        for (let i = 0; i < 10; i++) {
+          const a = (Math.PI * 2 * i) / 10;
+          GAME.particlePool.spawn(x2 + Math.cos(a)*15, y2 + Math.sin(a)*15, 0xCC4444, 3, 4);
+        }
+        GAME.fxSystem.shockwave(x2, y2, GAME.cellSize * 1.5);
+        if (ct.tr) ct.tr.animating = false;
+        showFloatingScoreText(x2, y2 - 10, '封印!', 0xCC4444);
+        break;
+
+      case 'bomb':
+        // Bomb the target tile and its neighbors
+        const bombCleared = [];
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = target.r + dr, nc = target.c + dc;
+            if (nr >= 0 && nr < GAME.rows && nc >= 0 && nc < GAME.cols &&
+                GAME.layout[nr][nc] === CELL_STATUS.ACTIVE && GAME.board[nr][nc] &&
+                GAME.board[nr][nc].iceLayer === 0) {
+              bombCleared.push({ row: nr, col: nc });
+            }
+          }
+        }
+        // Clear tiles
+        for (const t of bombCleared) {
+          const tile = GAME.board[t.row][t.col];
+          if (tile) {
+            const px = GAME.boardOffsetX + t.col * GAME.cellSize + GAME.cellSize / 2;
+            const py = GAME.boardOffsetY + t.row * GAME.cellSize + GAME.cellSize / 2;
+            GAME.particlePool.spawn(px, py, COLORS[tile.color].fill, 8, 4);
+          }
+          GAME.board[t.row][t.col] = null;
+        }
+        GAME.fxSystem.shockwave(x2, y2, GAME.cellSize * 2.5);
+        // Apply gravity
+        const gmoves = GravityProcessor.applyGravity(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+        animateGravity(gmoves, bombCleared, () => {
+          setTimeout(processStep, 200);
+        });
+        if (ct.tr) ct.tr.animating = false;
+        showFloatingScoreText(x2, y2 - 10, '爆炸!', 0xFF6B6B);
+        return; // Skip the normal cleanup since animateGravity handles it
+
+      case 'convert':
+        // Convert a line (row or column) of tiles to the conscious tile's color
+        const isRow = Math.random() < 0.5;
+        const convertColor = consciousTile.color;
+        let converted = 0;
+        if (isRow) {
+          for (let c = 0; c < GAME.cols; c++) {
+            if (GAME.layout[target.r][c] === CELL_STATUS.ACTIVE && GAME.board[target.r][c] &&
+                GAME.board[target.r][c].iceLayer === 0) {
+              GAME.board[target.r][c].color = convertColor;
+              const tTr2 = getTileRenderer(target.r, c);
+              if (tTr2) {
+                tTr2.tile.color = convertColor;
+                tTr2.drawGem();
+                // Update icon
+                if (tTr2.iconSprite) {
+                  tTr2.container.removeChild(tTr2.iconSprite);
+                  tTr2.iconSprite.destroy();
+                  tTr2.iconSprite = null;
+                }
+                if (TILE_ICON_TEXTURE && COLOR_ICON_MAP[convertColor] !== undefined) {
+                  const iconIdx = COLOR_ICON_MAP[convertColor];
+                  const iconInfo = TILE_ICON_MAP[iconIdx];
+                  if (iconInfo) {
+                    const frame = new PIXI.Rectangle(iconInfo.x, iconInfo.y, TILE_ICON_SIZE, TILE_ICON_SIZE);
+                    tTr2.iconSprite = new PIXI.Sprite(new PIXI.Texture({ source: TILE_ICON_TEXTURE, frame }));
+                    tTr2.iconSprite.anchor.set(0.5);
+                    tTr2.iconSprite.x = tTr2.cellSize / 2;
+                    tTr2.iconSprite.y = tTr2.cellSize / 2;
+                    const sz = (tTr2.cellSize - tTr2.cellSize * 0.16) * 0.72;
+                    tTr2.iconSprite.width = sz;
+                    tTr2.iconSprite.height = sz;
+                    tTr2.iconSprite.alpha = 0.92;
+                    tTr2.container.addChild(tTr2.iconSprite);
+                  }
+                }
+              }
+              converted++;
+            }
+          }
+        } else {
+          for (let r = 0; r < GAME.rows; r++) {
+            if (GAME.layout[r][target.c] === CELL_STATUS.ACTIVE && GAME.board[r][target.c] &&
+                GAME.board[r][target.c].iceLayer === 0) {
+              GAME.board[r][target.c].color = convertColor;
+              const tTr2 = getTileRenderer(r, target.c);
+              if (tTr2) {
+                tTr2.tile.color = convertColor;
+                tTr2.drawGem();
+                if (tTr2.iconSprite) {
+                  tTr2.container.removeChild(tTr2.iconSprite);
+                  tTr2.iconSprite.destroy();
+                  tTr2.iconSprite = null;
+                }
+                if (TILE_ICON_TEXTURE && COLOR_ICON_MAP[convertColor] !== undefined) {
+                  const iconIdx = COLOR_ICON_MAP[convertColor];
+                  const iconInfo = TILE_ICON_MAP[iconIdx];
+                  if (iconInfo) {
+                    const frame = new PIXI.Rectangle(iconInfo.x, iconInfo.y, TILE_ICON_SIZE, TILE_ICON_SIZE);
+                    tTr2.iconSprite = new PIXI.Sprite(new PIXI.Texture({ source: TILE_ICON_TEXTURE, frame }));
+                    tTr2.iconSprite.anchor.set(0.5);
+                    tTr2.iconSprite.x = tTr2.cellSize / 2;
+                    tTr2.iconSprite.y = tTr2.cellSize / 2;
+                    const sz = (tTr2.cellSize - tTr2.cellSize * 0.16) * 0.72;
+                    tTr2.iconSprite.width = sz;
+                    tTr2.iconSprite.height = sz;
+                    tTr2.iconSprite.alpha = 0.92;
+                    tTr2.container.addChild(tTr2.iconSprite);
+                  }
+                }
+              }
+              converted++;
+            }
+          }
+        }
+        if (ct.tr) ct.tr.animating = false;
+        showFloatingScoreText(x2, y2 - 10, '变色 x' + converted + '!', 0xFFD93D);
+        // Check for new matches after conversion
+        setTimeout(() => processMatchChain(), 300);
+        return; // processMatchChain handles the rest
+    }
+
+    // Cleanup container
+    if (ct.container && ct.container.parent) {
+      ct.container.parent.removeChild(ct.container);
+      ct.container.destroy({ children: true });
+    }
+  }, 300);
+}
+
+// ============================================================
 //  ICE CRYSTAL - creates a small ice crystal graphics object
 // ============================================================
 function createIceCrystal(x, y, color) {
@@ -3448,6 +3735,47 @@ function tick() {
         }
         GAME.hintCells = null;
       }
+    }
+  }
+
+  // Conscious tile (意识图块) - periodically activates and affects another tile
+  if (GAME.state === 'PLAYING' && !GAME.animating) {
+    GAME.consciousTimer -= GAME.app.ticker.deltaMS;
+    if (GAME.consciousTimer <= 0) {
+      activateConsciousTile();
+      GAME.consciousTimer = 20000 + Math.random() * 20000; // 20-40s
+    }
+  }
+  // Update active conscious tile animation
+  if (GAME.consciousTile) {
+    const ct = GAME.consciousTile;
+    ct.phase += 0.12;
+    ct.life -= GAME.app.ticker.deltaMS;
+    // Orbiting particles + pulsing
+    const cx = GAME.boardOffsetX + ct.c * GAME.cellSize + GAME.cellSize / 2;
+    const cy = GAME.boardOffsetY + ct.r * GAME.cellSize + GAME.cellSize / 2;
+    // Update orbiting stars
+    for (const star of ct.stars) {
+      star.gfx.clear();
+      const a = star.angle + ct.phase;
+      const dist = star.dist * (1 + Math.sin(ct.phase * 2) * 0.15);
+      const sx = Math.cos(a) * dist;
+      const sy = Math.sin(a) * dist;
+      star.gfx.star(sx, sy, 4, 3, 5);
+      star.gfx.fill({ color: star.color, alpha: 0.9 });
+    }
+    // Pulsing ring
+    ct.ring.clear();
+    const pulse = Math.sin(ct.phase * 1.5) * 0.5 + 0.5;
+    ct.ring.circle(0, 0, GAME.cellSize * (0.4 + pulse * 0.1));
+    ct.ring.stroke({ width: 2, color: 0x00FF88, alpha: 0.5 + pulse * 0.3 });
+    // Execute effect when timer expires
+    if (ct.life <= 0) {
+      executeConsciousEffect(ct);
+      // Cleanup
+      for (const star of ct.stars) star.gfx.destroy();
+      ct.ring.destroy();
+      GAME.consciousTile = null;
     }
   }
 
