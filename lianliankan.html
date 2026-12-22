@@ -290,57 +290,33 @@ body { display: flex; flex-direction: column; }
 (function() {
 'use strict';
 
-// ============================== SVG Character Avatars ==============================
-const AVATAR_SVGS = [
-  // 1. 罗小黑 - 黑猫
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g1" cx="50%" cy="40%"><stop offset="0%" stop-color="#3a3a3a"/><stop offset="100%" stop-color="#1a1a1a"/></radialGradient></defs><polygon points="25,28 32,8 42,26" fill="#1a1a1a"/><polygon points="58,26 68,8 75,28" fill="#1a1a1a"/><polygon points="28,26 34,14 40,25" fill="#ff9ac4" opacity="0.6"/><polygon points="60,25 66,14 72,26" fill="#ff9ac4" opacity="0.6"/><circle cx="50" cy="52" r="30" fill="url(#g1)"/><ellipse cx="38" cy="50" rx="7" ry="9" fill="#fff"/><ellipse cx="62" cy="50" rx="7" ry="9" fill="#fff"/><circle cx="38" cy="52" r="4" fill="#1a1a1a"/><circle cx="62" cy="52" r="4" fill="#1a1a1a"/><circle cx="39" cy="50" r="1.5" fill="#fff"/><circle cx="63" cy="50" r="1.5" fill="#fff"/><path d="M47,60 Q50,63 53,60" fill="#ff9ac4" stroke="none"/><path d="M50,63 Q46,67 43,65" stroke="#666" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M50,63 Q54,67 57,65" stroke="#666" stroke-width="1.2" fill="none" stroke-linecap="round"/><line x1="28" y1="56" x2="16" y2="54" stroke="#888" stroke-width="0.8"/><line x1="28" y1="60" x2="16" y2="62" stroke="#888" stroke-width="0.8"/><line x1="72" y1="56" x2="84" y2="54" stroke="#888" stroke-width="0.8"/><line x1="72" y1="60" x2="84" y2="62" stroke="#888" stroke-width="0.8"/></svg>`,
-  // 2. 狗哥 - 黄狗
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g2" cx="50%" cy="40%"><stop offset="0%" stop-color="#f5d061"/><stop offset="100%" stop-color="#e8a830"/></radialGradient></defs><ellipse cx="24" cy="38" rx="10" ry="16" fill="#d49520" transform="rotate(-15 24 38)"/><ellipse cx="76" cy="38" rx="10" ry="16" fill="#d49520" transform="rotate(15 76 38)"/><ellipse cx="50" cy="50" rx="28" ry="26" fill="url(#g2)"/><ellipse cx="50" cy="60" rx="16" ry="12" fill="#fbe9b0"/><circle cx="40" cy="46" r="4" fill="#1a1a1a"/><circle cx="60" cy="46" r="4" fill="#1a1a1a"/><circle cx="41" cy="45" r="1.2" fill="#fff"/><circle cx="61" cy="45" r="1.2" fill="#fff"/><ellipse cx="50" cy="56" rx="4" ry="3" fill="#3a2a1a"/><path d="M50,60 Q50,65 45,66" stroke="#8a6a30" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M50,60 Q50,65 55,66" stroke="#8a6a30" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`,
-  // 3. 老君 - 白须老者
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0e8d8"/><stop offset="100%" stop-color="#d8d0c0"/></linearGradient></defs><ellipse cx="50" cy="48" rx="30" ry="32" fill="#e8e8ec"/><ellipse cx="50" cy="52" rx="22" ry="24" fill="url(#g3)"/><path d="M34,58 Q38,78 50,82 Q62,78 66,58 Q60,72 50,74 Q40,72 34,58" fill="#f0f0f4"/><path d="M36,42 Q42,38 46,42" stroke="#ccc" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M54,42 Q58,38 64,42" stroke="#ccc" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M36,48 Q42,52 46,48" stroke="#555" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M54,48 Q58,52 64,48" stroke="#555" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M49,52 Q48,56 50,58" stroke="#c0a080" stroke-width="1" fill="none"/><circle cx="50" cy="20" r="6" fill="#e8e8ec"/><circle cx="50" cy="18" r="3" fill="#d0d0d8"/></svg>`,
-  // 4. 风息 - 木系精灵
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g4" cx="50%" cy="40%"><stop offset="0%" stop-color="#7dd87d"/><stop offset="100%" stop-color="#3a9a4a"/></radialGradient></defs><ellipse cx="24" cy="32" rx="8" ry="14" fill="#4ab85a" transform="rotate(-25 24 32)"/><ellipse cx="76" cy="32" rx="8" ry="14" fill="#4ab85a" transform="rotate(25 76 32)"/><ellipse cx="50" cy="50" rx="27" ry="28" fill="url(#g4)"/><path d="M50,22 Q44,12 50,8 Q56,12 50,22" fill="#2a8a3a"/><ellipse cx="38" cy="48" rx="5" ry="6" fill="#fff"/><ellipse cx="62" cy="48" rx="5" ry="6" fill="#fff"/><circle cx="38" cy="50" r="3" fill="#1a3a1a"/><circle cx="62" cy="50" r="3" fill="#1a3a1a"/><circle cx="39" cy="48" r="1" fill="#fff"/><circle cx="63" cy="48" r="1" fill="#fff"/><path d="M44,62 Q50,66 56,62" stroke="#1a5a2a" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M30,56 Q28,60 32,62" stroke="#2a8a3a" stroke-width="1.2" fill="none"/><path d="M70,56 Q72,60 68,62" stroke="#2a8a3a" stroke-width="1.2" fill="none"/></svg>`,
-  // 5. 天狼 - 灰狼
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g5" cx="50%" cy="40%"><stop offset="0%" stop-color="#a0a8b0"/><stop offset="100%" stop-color="#606878"/></radialGradient></defs><polygon points="22,30 28,10 38,28" fill="#707880"/><polygon points="62,28 72,10 78,30" fill="#707880"/><polygon points="26,28 30,16 34,27" fill="#909aa4"/><polygon points="66,27 70,16 74,28" fill="#909aa4"/><ellipse cx="50" cy="52" rx="27" ry="26" fill="url(#g5)"/><ellipse cx="50" cy="62" rx="14" ry="10" fill="#8a929c"/><path d="M34,48 L44,46 L42,54 Z" fill="#ffd700"/><path d="M56,54 L58,46 L66,48 Z" fill="#ffd700"/><ellipse cx="39" cy="50" rx="2.5" ry="3.5" fill="#1a1a1a"/><ellipse cx="61" cy="50" rx="2.5" ry="3.5" fill="#1a1a1a"/><ellipse cx="50" cy="58" rx="4" ry="3" fill="#2a2a2a"/><path d="M50,62 L50,67" stroke="#4a4a4a" stroke-width="1.5"/><path d="M50,67 Q46,70 44,68" stroke="#4a4a4a" stroke-width="1.2" fill="none"/><path d="M50,67 Q54,70 56,68" stroke="#4a4a4a" stroke-width="1.2" fill="none"/><polygon points="46,69 47,72 48,69" fill="#fff"/><polygon points="52,69 53,72 54,69" fill="#fff"/></svg>`,
-  // 6. 虚淮 - 白狐
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g6" cx="50%" cy="40%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#d8e0e8"/></radialGradient></defs><polygon points="24,28 30,6 40,26" fill="#e0e8f0"/><polygon points="60,26 70,6 76,28" fill="#e0e8f0"/><polygon points="28,26 32,14 37,25" fill="#b0c4d8"/><polygon points="63,25 68,14 72,26" fill="#b0c4d8"/><ellipse cx="50" cy="52" rx="26" ry="25" fill="url(#g6)"/><path d="M40,56 Q50,72 60,56 Q55,64 50,66 Q45,64 40,56" fill="#f0f4f8"/><ellipse cx="38" cy="50" rx="5" ry="4" fill="#5ba0e0"/><ellipse cx="62" cy="50" rx="5" ry="4" fill="#5ba0e0"/><ellipse cx="38" cy="50" rx="2.5" ry="3" fill="#1a1a1a"/><ellipse cx="62" cy="50" rx="2.5" ry="3" fill="#1a1a1a"/><circle cx="39" cy="49" r="0.8" fill="#fff"/><circle cx="63" cy="49" r="0.8" fill="#fff"/><ellipse cx="50" cy="58" rx="3" ry="2.5" fill="#4a4a4a"/><path d="M50,61 Q46,66 43,64" stroke="#888" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M50,61 Q54,66 57,64" stroke="#888" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>`,
-  // 7. 画虎 - 橙虎
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g7" cx="50%" cy="40%"><stop offset="0%" stop-color="#ffa848"/><stop offset="100%" stop-color="#d87810"/></radialGradient></defs><circle cx="28" cy="30" r="9" fill="#c86810"/><circle cx="72" cy="30" r="9" fill="#c86810"/><circle cx="28" cy="30" r="5" fill="#f5c060"/><circle cx="72" cy="30" r="5" fill="#f5c060"/><circle cx="50" cy="52" r="28" fill="url(#g7)"/><path d="M30,42 Q26,40 24,44" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M36,36 Q34,32 32,34" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M64,36 Q66,32 68,34" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M70,42 Q74,40 76,44" stroke="#8a4a00" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M42,30 L40,22" stroke="#8a4a00" stroke-width="2" stroke-linecap="round"/><path d="M50,28 L50,20" stroke="#8a4a00" stroke-width="2" stroke-linecap="round"/><path d="M58,30 L60,22" stroke="#8a4a00" stroke-width="2" stroke-linecap="round"/><ellipse cx="50" cy="60" rx="14" ry="10" fill="#fbe0c0"/><circle cx="40" cy="48" r="4.5" fill="#1a1a1a"/><circle cx="60" cy="48" r="4.5" fill="#1a1a1a"/><circle cx="41" cy="47" r="1.5" fill="#fff"/><circle cx="61" cy="47" r="1.5" fill="#fff"/><path d="M46,56 L50,60 L54,56 Z" fill="#5a2a00"/><path d="M50,62 L50,66" stroke="#8a4a00" stroke-width="1.5"/><path d="M50,66 Q45,69 42,67" stroke="#8a4a00" stroke-width="1.2" fill="none"/><path d="M50,66 Q55,69 58,67" stroke="#8a4a00" stroke-width="1.2" fill="none"/></svg>`,
-  // 8. 颖 - 冰系少女
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g8" cx="50%" cy="40%"><stop offset="0%" stop-color="#d0ecff"/><stop offset="100%" stop-color="#80c4f0"/></radialGradient></defs><path d="M22,42 Q18,28 28,18 Q40,12 50,12 Q60,12 72,18 Q82,28 78,42 L78,68 Q74,72 72,66 L72,48 Q68,58 62,52 L62,40 Q56,36 50,36 Q44,36 38,40 L38,52 Q32,58 28,48 L28,66 Q26,72 22,68 Z" fill="#5aa0e0"/><ellipse cx="50" cy="52" rx="20" ry="22" fill="url(#g8)"/><path d="M30,40 Q35,28 50,26 Q65,28 70,40 Q60,34 50,34 Q40,34 30,40" fill="#5aa0e0"/><polygon points="50,30 47,36 50,34 53,36" fill="#a0d8ff" opacity="0.9"/><ellipse cx="42" cy="50" rx="4" ry="5" fill="#2a6ab0"/><ellipse cx="58" cy="50" rx="4" ry="5" fill="#2a6ab0"/><circle cx="42" cy="51" r="2" fill="#1a1a1a"/><circle cx="58" cy="51" r="2" fill="#1a1a1a"/><circle cx="43" cy="49" r="0.8" fill="#fff"/><circle cx="59" cy="49" r="0.8" fill="#fff"/><ellipse cx="36" cy="58" rx="4" ry="2.5" fill="#ffc0d0" opacity="0.5"/><ellipse cx="64" cy="58" rx="4" ry="2.5" fill="#ffc0d0" opacity="0.5"/><path d="M46,64 Q50,67 54,64" stroke="#5a8ac0" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>`,
-  // 9. 涂山/樊山 - 暗蓝紫狼
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g9" cx="50%" cy="40%"><stop offset="0%" stop-color="#4a5a6a"/><stop offset="100%" stop-color="#2a3a4a"/></radialGradient></defs><polygon points="22,30 28,8 40,28" fill="#3a4a5a"/><polygon points="60,28 72,8 78,30" fill="#3a4a5a"/><polygon points="27,28 31,14 35,27" fill="#5a6a7a"/><polygon points="65,27 69,14 73,28" fill="#5a6a7a"/><ellipse cx="50" cy="52" rx="27" ry="26" fill="url(#g9)"/><ellipse cx="50" cy="62" rx="13" ry="9" fill="#5a6a7a"/><ellipse cx="38" cy="49" rx="5" ry="4" fill="#9050d0"/><ellipse cx="62" cy="49" rx="5" ry="4" fill="#9050d0"/><circle cx="38" cy="50" r="2.5" fill="#1a1a2a"/><circle cx="62" cy="50" r="2.5" fill="#1a1a2a"/><ellipse cx="38" cy="49" rx="6" ry="5" fill="none" stroke="#b070e0" stroke-width="0.5" opacity="0.5"/><ellipse cx="62" cy="49" rx="6" ry="5" fill="none" stroke="#b070e0" stroke-width="0.5" opacity="0.5"/><ellipse cx="50" cy="58" rx="3.5" ry="2.5" fill="#1a1a2a"/><path d="M50,62 L50,67" stroke="#3a4a5a" stroke-width="1.5"/><path d="M50,67 Q45,70 43,68" stroke="#3a4a5a" stroke-width="1.2" fill="none"/><path d="M50,67 Q55,70 57,68" stroke="#3a4a5a" stroke-width="1.2" fill="none"/><path d="M50,36 Q46,33 46,37 Q50,35 54,37 Q54,33 50,36" fill="#9050d0" opacity="0.6"/></svg>`,
-  // 10. 鸣凤 - 凤凰
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g10" cx="50%" cy="40%"><stop offset="0%" stop-color="#ff8a40"/><stop offset="50%" stop-color="#e85020"/><stop offset="100%" stop-color="#c03010"/></radialGradient></defs><path d="M50,12 Q44,18 46,26 Q50,22 54,26 Q56,18 50,12" fill="#e85020"/><path d="M50,14 Q48,20 50,24 Q52,20 50,14" fill="#ffd060"/><circle cx="50" cy="52" r="26" fill="url(#g10)"/><path d="M24,48 Q18,50 22,56 Q26,54 28,52" fill="#d04010"/><path d="M76,48 Q82,50 78,56 Q74,54 72,52" fill="#d04010"/><circle cx="40" cy="48" r="4.5" fill="#ffd700"/><circle cx="60" cy="48" r="4.5" fill="#ffd700"/><circle cx="40" cy="49" r="2.5" fill="#1a1a1a"/><circle cx="60" cy="49" r="2.5" fill="#1a1a1a"/><circle cx="41" cy="48" r="0.8" fill="#fff"/><circle cx="61" cy="48" r="0.8" fill="#fff"/><path d="M44,58 L50,66 L56,58 Q53,60 50,60 Q47,60 44,58" fill="#ffc020"/><path d="M46,58 L50,64 L54,58" fill="#ffa010"/><path d="M34,56 Q32,60 35,62" stroke="#a03000" stroke-width="1.2" fill="none"/><path d="M66,56 Q68,60 65,62" stroke="#a03000" stroke-width="1.2" fill="none"/></svg>`,
-  // 11. 玄离 - 紫金雷电
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g11" cx="50%" cy="40%"><stop offset="0%" stop-color="#c090f0"/><stop offset="100%" stop-color="#7040b0"/></radialGradient></defs><path d="M34,28 Q30,16 28,10 Q36,18 38,28" fill="#9060d0"/><path d="M66,28 Q70,16 72,10 Q64,18 62,28" fill="#9060d0"/><ellipse cx="50" cy="52" rx="26" ry="26" fill="url(#g11)"/><path d="M30,44 L28,48 L32,48 L30,54" stroke="#ffd700" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M70,44 L72,48 L68,48 L70,54" stroke="#ffd700" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="38" cy="50" rx="5" ry="6" fill="#ffd700"/><ellipse cx="62" cy="50" rx="5" ry="6" fill="#ffd700"/><ellipse cx="38" cy="51" rx="2.5" ry="3.5" fill="#1a1a1a"/><ellipse cx="62" cy="51" rx="2.5" ry="3.5" fill="#1a1a1a"/><circle cx="39" cy="49" r="1" fill="#fff"/><circle cx="63" cy="49" r="1" fill="#fff"/><path d="M47,58 L50,62 L53,58" stroke="#503080" stroke-width="1.2" fill="none"/><path d="M44,64 Q50,68 56,64" stroke="#503080" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`,
-  // 12. 阿根 - 水系少年
-  `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g12" cx="50%" cy="40%"><stop offset="0%" stop-color="#c0f0f0"/><stop offset="100%" stop-color="#50b0c8"/></radialGradient></defs><path d="M24,44 Q20,28 30,18 Q42,12 50,12 Q58,12 70,18 Q80,28 76,44 L74,60 Q72,56 70,50 L70,40 Q64,34 50,34 Q36,34 30,40 L30,50 Q28,56 26,60 Z" fill="#3a90b0"/><ellipse cx="50" cy="20" rx="3" ry="4" fill="#80d0f0" opacity="0.7"/><ellipse cx="50" cy="52" rx="20" ry="22" fill="url(#g12)"/><path d="M30,38 Q35,30 50,28 Q65,30 70,38 Q60,32 50,32 Q40,32 30,38" fill="#3a90b0"/><ellipse cx="42" cy="50" rx="4" ry="5" fill="#1a8aaa"/><ellipse cx="58" cy="50" rx="4" ry="5" fill="#1a8aaa"/><circle cx="42" cy="51" r="2" fill="#1a1a1a"/><circle cx="58" cy="51" r="2" fill="#1a1a1a"/><circle cx="43" cy="49" r="0.8" fill="#fff"/><circle cx="59" cy="49" r="0.8" fill="#fff"/><ellipse cx="36" cy="58" rx="3.5" ry="2" fill="#80d0d0" opacity="0.4"/><ellipse cx="64" cy="58" rx="3.5" ry="2" fill="#80d0d0" opacity="0.4"/><path d="M46,64 Q50,67 54,64" stroke="#3a8090" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>`,
+// ============================== Image Resources (30 types) ==============================
+const IMAGE_NAMES = [
+  'avatar_diting', 'avatar_fengxi', 'avatar_laojun', 'avatar_ruoshui', 'avatar_shanxin',
+  'avatar_wuxian', 'avatar_xiaobai', 'avatar_xiaohei', 'avatar_xuanli', 'avatar_xuhuai',
+  'land_ancient_tree', 'land_bamboo', 'land_bridge', 'land_gate', 'land_lantern',
+  'land_mountain', 'land_pavilion', 'land_stream', 'land_temple', 'land_treehouse',
+  'mark_bell', 'mark_cloud', 'mark_compass', 'mark_jade', 'mark_moon',
+  'mark_orb', 'mark_paw', 'mark_rune', 'mark_seal', 'mark_talisman',
 ];
 
 const AVATAR_COLORS = [
-  0x3a3a3a, // 罗小黑
-  0xe8a830, // 狗哥
-  0xd8d0c0, // 老君
-  0x4ab85a, // 风息
-  0x707880, // 天狼
-  0xd8e0e8, // 虚淮
-  0xe88830, // 画虎
-  0x80c4f0, // 颖
-  0x3a4a5a, // 涂山
-  0xe85020, // 鸣凤
-  0x9050d0, // 玄离
-  0x50b0c8, // 阿根
+  0x3a3a3a, 0xe8a830, 0xd8d0c0, 0x4ab85a, 0x707880,
+  0xd8e0e8, 0xe88830, 0x80c4f0, 0x3a4a5a, 0xe85020,
+  0x2a6a3a, 0x6ab84a, 0x8a7a5a, 0xa08060, 0xe0a040,
+  0x5088a0, 0x80a070, 0x4088b0, 0x886048, 0x5a7a4a,
+  0xb08030, 0x80b0d0, 0xa08050, 0x50b070, 0xe0c060,
+  0xc080d0, 0xd0a060, 0x806040, 0xb05050, 0x60a0b0,
 ];
 
 // ============================== Difficulty Configs ==============================
 const DIFFICULTIES = [
-  { name: '入门', rows: 4, cols: 6,  types: 4  },
-  { name: '简单', rows: 5, cols: 8,  types: 5  },
-  { name: '中等', rows: 6, cols: 8,  types: 6  },
-  { name: '困难', rows: 7, cols: 10, types: 7  },
-  { name: '专家', rows: 8, cols: 12, types: 8  },
-  { name: '大师', rows: 10, cols: 14, types: 10 },
+  { name: '入门', rows: 4, cols: 6,  types: 6  },
+  { name: '简单', rows: 4, cols: 8,  types: 8  },
+  { name: '中等', rows: 6, cols: 8,  types: 12 },
+  { name: '困难', rows: 6, cols: 10, types: 15 },
+  { name: '专家', rows: 8, cols: 10, types: 20 },
+  { name: '大师', rows: 6, cols: 10, types: 30 },
 ];
 
 const LAYOUTS = [
@@ -529,23 +505,26 @@ function updateAnims() {
   }
 }
 
-// ============================== SVG to Texture ==============================
-function svgToTexture(app, svgString, size) {
-  return new Promise((resolve, reject) => {
-    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = size; canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      resolve(PIXI.Texture.from(canvas));
-    };
-    img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
-    img.src = url;
-  });
+// ============================== Sprite Sheet Texture Loading ==============================
+function loadSpriteSheet(app, callback) {
+  const basePath = (function() {
+    const scripts = document.getElementsByTagName('script');
+    for (let i = 0; i < scripts.length; i++) {
+      const src = scripts[i].src;
+      if (src && src.includes('lianliankan.html')) return src.replace(/lianliankan\.html.*$/, '');
+    }
+    return '';
+  })();
+  const url = basePath + 'images/linkgame/spritesheet.webp';
+  const img = new Image();
+  img.onload = () => {
+    callback(img);
+  };
+  img.onerror = (e) => {
+    console.error('Failed to load spritesheet:', url, e);
+    callback(null);
+  };
+  img.src = url;
 }
 
 // ============================== Lianliankan Logic ==============================
@@ -1086,12 +1065,25 @@ class GameRenderer {
   }
 
   async loadTextures() {
-    const size = 128;
+    const TILE = 128;
+    const COLS = 6;
     this.textures = [];
-    for (let i = 0; i < AVATAR_SVGS.length; i++) {
-      const tex = await svgToTexture(this.app, AVATAR_SVGS[i], size);
-      this.textures.push(tex);
-    }
+    return new Promise((resolve, reject) => {
+      loadSpriteSheet(this.app, (img) => {
+        if (!img) { reject(new Error('Failed to load spritesheet')); return; }
+        for (let i = 0; i < IMAGE_NAMES.length; i++) {
+          const col = i % COLS;
+          const row = Math.floor(i / COLS);
+          const canvas = document.createElement('canvas');
+          canvas.width = TILE;
+          canvas.height = TILE;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, col * TILE, row * TILE, TILE, TILE, 0, 0, TILE, TILE);
+          this.textures.push(PIXI.Texture.from(canvas));
+        }
+        resolve();
+      });
+    });
   }
 
   init() {
