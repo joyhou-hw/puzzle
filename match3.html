@@ -2123,18 +2123,15 @@ function processMatchChain() {
 
     // Create special tiles
     for (const sp of specialCleared) {
-      // Remove from cleared set if still there
-      // It was already cleared, so we need to recreate it
-      // But actually the special tile replaces the cleared tile
-      // Since we already set board to null, just create a new one
       GAME.board[sp.row][sp.col] = {
         color: sp.color,
         type: sp.type,
         iceLayer: 0,
         phase: Math.random() * Math.PI * 2,
       };
-      // Remove from clearedTiles so it doesn't get rendered as empty
-      // Actually, we need to re-render it
+      // Remove this position from clearedTiles so animateGravity doesn't destroy its renderer
+      const idx = clearedTiles.findIndex(t => t.row === sp.row && t.col === sp.col);
+      if (idx >= 0) clearedTiles.splice(idx, 1);
     }
 
     // Calculate score
@@ -2227,9 +2224,10 @@ function animateGravity(gravityMoves, clearedTiles, callback) {
     const tile = GAME.board[move.to.r][move.to.c];
     if (!tile) continue;
     const tr = new TileRenderer(tile, cs, move.to.r, move.to.c);
-    // Start from above the board (or from the side for lateral)
+    // Start from above the board
+    const fromRow = move.from.r < 0 ? -1 : move.from.r;
     const startX = GAME.boardOffsetX + move.to.c * cs;
-    const startY = GAME.boardOffsetY + (move.from.r < 0 ? -cs : move.from.r) * cs;
+    const startY = GAME.boardOffsetY + fromRow * cs;
     tr.container.x = startX;
     tr.container.y = startY;
     const endX = GAME.boardOffsetX + move.to.c * cs;
@@ -2271,6 +2269,25 @@ function animateGravity(gravityMoves, clearedTiles, callback) {
     }
   }
   requestAnimationFrame(animateFrame);
+
+  // Safety: fix any missing renderers after animation completes
+  setTimeout(() => {
+    for (let r = 0; r < GAME.rows; r++) {
+      if (!GAME.tileRenderers[r]) GAME.tileRenderers[r] = [];
+      for (let c = 0; c < GAME.cols; c++) {
+        if (GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c]) {
+          if (!GAME.tileRenderers[r][c]) {
+            // Missing renderer — create it
+            const tr = new TileRenderer(GAME.board[r][c], GAME.cellSize, r, c);
+            tr.container.x = GAME.boardOffsetX + c * GAME.cellSize;
+            tr.container.y = GAME.boardOffsetY + r * GAME.cellSize;
+            GAME.tileLayer.addChild(tr.container);
+            GAME.tileRenderers[r][c] = tr;
+          }
+        }
+      }
+    }
+  }, animDuration + 50);
 }
 
 // ============================================================
