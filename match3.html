@@ -278,8 +278,9 @@ const DIFFICULTIES = [
 ];
 
 const SCORE_CAP = 9999;
-const LEVEL_UP_SCORES = [500, 1200, 2000, 3000, 4500, 6500, 9000, 9999];
-const ITEM_COSTS = { hint: 50, shuffle: 200, bomb: 500 };
+const LEVEL_UP_SCORES = [80, 200, 400, 700, 1100, 1600, 2200, 2800, 3500];
+const LEVEL_DOWN_SCORES = [0, 60, 150, 300, 550, 900, 1300, 1800, 2400];
+const ITEM_COSTS = { hint: 30, shuffle: 100, bomb: 250 };
 
 const COLORS = [
   { fill: 0xFF4757, light: 0xFF6B81, glow: 0xFF4757 },
@@ -520,7 +521,11 @@ class BoardManager {
   }
 
   static isSwappable(board, layout, r, c) {
-    return this.isMatchable(board, layout, r, c);
+    if (r < 0 || r >= board.length || c < 0 || c >= board[0].length) return false;
+    if (layout[r][c] !== CELL_STATUS.ACTIVE) return false;
+    if (!board[r][c]) return false;
+    if (board[r][c].iceLayer > 0) return false;
+    return true; // Allow swapping special tiles too
   }
 
   static swap(board, r1, c1, r2, c2) {
@@ -800,16 +805,17 @@ class DeadlockDetector {
   static findHint(board, layout, rows, cols) {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (!BoardManager.isSwappable(board, layout, r, c)) continue;
+        // Allow swapping any non-ice, non-obstacle tile (including special tiles)
+        if (layout[r][c] !== CELL_STATUS.ACTIVE || !board[r][c] || board[r][c].iceLayer > 0) continue;
         // Try swap right
-        if (c + 1 < cols && BoardManager.isSwappable(board, layout, r, c + 1)) {
+        if (c + 1 < cols && layout[r][c + 1] === CELL_STATUS.ACTIVE && board[r][c + 1] && board[r][c + 1].iceLayer === 0) {
           BoardManager.swap(board, r, c, r, c + 1);
           const matches = MatchDetector.findMatches(board, layout, rows, cols);
           BoardManager.swap(board, r, c, r, c + 1);
           if (matches.length > 0) return [{ r, c }, { r, c: c + 1 }];
         }
         // Try swap down
-        if (r + 1 < rows && BoardManager.isSwappable(board, layout, r + 1, c)) {
+        if (r + 1 < rows && layout[r + 1][c] === CELL_STATUS.ACTIVE && board[r + 1][c] && board[r + 1][c].iceLayer === 0) {
           BoardManager.swap(board, r, c, r + 1, c);
           const matches = MatchDetector.findMatches(board, layout, rows, cols);
           BoardManager.swap(board, r, c, r + 1, c);
@@ -2012,28 +2018,84 @@ function attemptSwap(r1, c1, r2, c2) {
   const matches = MatchDetector.findMatches(GAME.board, GAME.layout, GAME.rows, GAME.cols);
 
   if (matches.length > 0) {
-    // Swap renderers to show the swap
-    swapRenderers(r1, c1, r2, c2);
-    setTimeout(() => {
+    // Animate swap: both tiles slide to new positions
+    animateSwap(r1, c1, r2, c2, () => {
       processMatchChain();
-    }, 200);
+    });
   } else {
-    // No match - show "失败" feedback, animate swap then swap back, keep second tile selected
-    swapRenderers(r1, c1, r2, c2);
-    // Show fail text
-    const fx = GAME.boardOffsetX + c2 * GAME.cellSize + GAME.cellSize / 2;
-    const fy = GAME.boardOffsetY + r2 * GAME.cellSize + GAME.cellSize / 2;
-    showFloatingScoreText(fx, fy - 10, '失败', 0xEF5B5B);
-    // Swap board back
-    BoardManager.swap(GAME.board, r1, c1, r2, c2);
-    setTimeout(() => {
-      // Swap renderers back
-      swapRenderers(r1, c1, r2, c2);
-      GAME.animating = false;
-      // Select the second tile (r2, c2) for continued play
-      selectTile(r2, c2);
-    }, 250);
+    // No match - animate swap attempt, then swap back
+    animateSwap(r1, c1, r2, c2, () => {
+      // Show fail text
+      const fx = GAME.boardOffsetX + c2 * GAME.cellSize + GAME.cellSize / 2;
+      const fy = GAME.boardOffsetY + r2 * GAME.cellSize + GAME.cellSize / 2;
+      showFloatingScoreText(fx, fy - 10, '失败', 0xEF5B5B);
+      // Small shake effect
+      const tr2 = getTileRenderer(r2, c2);
+      if (tr2) {
+        const origX = tr2.container.x;
+        let shakeCount = 0;
+        const shakeInt = setInterval(() => {
+          tr2.container.x = origX + (shakeCount % 2 === 0 ? 4 : -4);
+          shakeCount++;
+          if (shakeCount >= 4) {
+            clearInterval(shakeInt);
+            tr2.container.x = origX;
+          }
+        }, 60);
+      }
+      // Swap board back
+      BoardManager.swap(GAME.board, r1, c1, r2, c2);
+      setTimeout(() => {
+        // Animate swap back
+        animateSwap(r1, c1, r2, c2, () => {
+          GAME.animating = false;
+          // Select the second tile (r2, c2) for continued play
+          selectTile(r2, c2);
+        });
+      }, 300);
+    });
   }
+}
+
+function animateSwap(r1, c1, r2, c2, callback) {
+  const tr1 = getTileRenderer(r1, c1);
+  const tr2 = getTileRenderer(r2, c2);
+  const cs = GAME.cellSize;
+  const duration = 200;
+  const startTime = performance.now();
+
+  const x1From = GAME.boardOffsetX + c1 * cs;
+  const y1From = GAME.boardOffsetY + r1 * cs;
+  const x2From = GAME.boardOffsetX + c2 * cs;
+  const y2From = GAME.boardOffsetY + r2 * cs;
+  const x1To = GAME.boardOffsetX + c2 * cs;
+  const y1To = GAME.boardOffsetY + r2 * cs;
+  const x2To = GAME.boardOffsetX + c1 * cs;
+  const y2To = GAME.boardOffsetY + r1 * cs;
+
+  function frame() {
+    const t = clamp((performance.now() - startTime) / duration, 0, 1);
+    const eased = 1 - Math.pow(1 - t, 2);
+    if (tr1) {
+      tr1.container.x = lerp(x1From, x1To, eased);
+      tr1.container.y = lerp(y1From, y1To, eased);
+    }
+    if (tr2) {
+      tr2.container.x = lerp(x2From, x2To, eased);
+      tr2.container.y = lerp(y2From, y2To, eased);
+    }
+    if (t < 1) {
+      requestAnimationFrame(frame);
+    } else {
+      // Update renderer array positions
+      if (GAME.tileRenderers[r1]) GAME.tileRenderers[r1][c1] = tr2;
+      if (GAME.tileRenderers[r2]) GAME.tileRenderers[r2][c2] = tr1;
+      if (tr1) { tr1.row = r2; tr1.col = c2; tr1.baseX = x1To; tr1.baseY = y1To; }
+      if (tr2) { tr2.row = r1; tr2.col = c1; tr2.baseX = x2To; tr2.baseY = y2To; }
+      if (callback) callback();
+    }
+  }
+  requestAnimationFrame(frame);
 }
 
 function swapRenderers(r1, c1, r2, c2) {
@@ -2129,17 +2191,73 @@ function processMatchChain() {
     // Process ice damage
     const iceDamaged = IceManager.processIceDamage(GAME.board, GAME.layout, clearedTiles, GAME.rows, GAME.cols);
 
-    // Clear matched tiles
+    // Update ice tile renderers and spawn ice particles
+    for (const ice of iceDamaged) {
+      const tr = getTileRenderer(ice.row, ice.col);
+      if (tr) {
+        tr.tile.iceLayer = ice.newLayer;
+        tr.drawIce();
+        tr.drawIceCracks();
+      }
+      // Ice crystal particles
+      const ipx = GAME.boardOffsetX + ice.col * GAME.cellSize + GAME.cellSize / 2;
+      const ipy = GAME.boardOffsetY + ice.row * GAME.cellSize + GAME.cellSize / 2;
+      if (ice.melted) {
+        // Full melt - big ice crystal burst + water ripple
+        for (let i = 0; i < 12; i++) {
+          const angle = (Math.PI * 2 * i) / 12;
+          GAME.particlePool.spawn(ipx + Math.cos(angle) * 5, ipy + Math.sin(angle) * 5, 0x6ECFF6, 2, 3);
+        }
+        GAME.fxSystem.shockwave(ipx, ipy, GAME.cellSize * 1.5);
+        showFloatingScoreText(ipx, ipy - 10, '冰融!', 0x6ECFF6);
+      } else {
+        // Partial damage - small ice crystals
+        for (let i = 0; i < 6; i++) {
+          GAME.particlePool.spawn(ipx + (Math.random() - 0.5) * GAME.cellSize, ipy + (Math.random() - 0.5) * GAME.cellSize, 0xAADDFF, 1, 2);
+        }
+      }
+    }
+
+    // Lightning link effect between matched tiles, then clear
+    for (const match of classified) {
+      // Draw lightning between consecutive tiles in the match
+      for (let i = 0; i < match.tiles.length - 1; i++) {
+        const t1 = match.tiles[i];
+        const t2 = match.tiles[i + 1];
+        const x1 = GAME.boardOffsetX + t1.col * GAME.cellSize + GAME.cellSize / 2;
+        const y1 = GAME.boardOffsetY + t1.row * GAME.cellSize + GAME.cellSize / 2;
+        const x2 = GAME.boardOffsetX + t2.col * GAME.cellSize + GAME.cellSize / 2;
+        const y2 = GAME.boardOffsetY + t2.row * GAME.cellSize + GAME.cellSize / 2;
+        drawLightningLink(x1, y1, x2, y2, COLORS[match.color].fill);
+      }
+    }
+
+    // Clear matched tiles with enhanced effects
     for (const t of clearedTiles) {
       if (GAME.board[t.row][t.col]) {
-        // Particle burst
-        const color = COLORS[GAME.board[t.row][t.col].color].fill;
+        const tile = GAME.board[t.row][t.col];
+        const color = COLORS[tile.color].fill;
         const px = GAME.boardOffsetX + t.col * GAME.cellSize + GAME.cellSize / 2;
         const py = GAME.boardOffsetY + t.row * GAME.cellSize + GAME.cellSize / 2;
-        GAME.particlePool.spawn(px, py, color, 6, 3);
+
+        // Particle burst
+        GAME.particlePool.spawn(px, py, color, 8, 4);
+
+        // Random bonus effect: fireworks, butterfly, or star burst
+        const bonusType = randInt(3);
+        if (bonusType === 0) {
+          // Mini firework
+          GAME.fxSystem.fireworks(px, py);
+          GAME.particlePool.spawn(px, py, color, 6, 5);
+        } else if (bonusType === 1) {
+          // Butterfly effect - flying away
+          spawnButterfly(px, py, color);
+        } else {
+          // Star burst
+          spawnStarBurst(px, py, color);
+        }
 
         // Special tile effects
-        const tile = GAME.board[t.row][t.col];
         if (tile.type === TILE_TYPE.ROW_BLAST) {
           GAME.fxSystem.laserRow(GAME.boardOffsetX, py, GAME.cols * GAME.cellSize);
         } else if (tile.type === TILE_TYPE.COL_BLAST) {
@@ -2193,14 +2311,14 @@ function processMatchChain() {
     let stepScore = 0;
     for (const match of classified) {
       let perTile;
-      if (match.length >= 5) perTile = 200;
-      else if (match.length === 4) perTile = 120;
-      else perTile = 60;
+      if (match.length >= 5) perTile = 30;
+      else if (match.length === 4) perTile = 20;
+      else perTile = 10;
       stepScore += perTile * match.length;
 
       // Special tile bonus
       if (match.specialType !== TILE_TYPE.NORMAL) {
-        stepScore += 100;
+        stepScore += 15;
       }
     }
     stepScore = Math.round(stepScore * chainMultiplier);
@@ -2401,6 +2519,83 @@ function showFloatingText(x, y, text, color) {
 }
 
 // ============================================================
+//  ENHANCED VISUAL EFFECTS
+// ============================================================
+function drawLightningLink(x1, y1, x2, y2, color) {
+  const segments = 6;
+  const dx = (x2 - x1) / segments;
+  const dy = (y2 - y1) / segments;
+  const bolt = new PIXI.Graphics();
+  bolt.moveTo(x1, y1);
+  for (let i = 1; i < segments; i++) {
+    const jitter = 8;
+    bolt.lineTo(x1 + dx * i + (Math.random() - 0.5) * jitter, y1 + dy * i + (Math.random() - 0.5) * jitter);
+  }
+  bolt.lineTo(x2, y2);
+  bolt.stroke({ width: 3, color: color, alpha: 0.9 });
+  // Glow
+  bolt.stroke({ width: 6, color: 0xFFFFFF, alpha: 0.3 });
+  GAME.fxLayer.addChild(bolt);
+  GAME.fullscreenFx.push({ obj: bolt, vx: 0, vy: 0, life: 1.0, decay: 0.06, rotation: 0 });
+}
+
+function spawnButterfly(x, y, color) {
+  const butterfly = new PIXI.Graphics();
+  const wingSize = 6 + Math.random() * 4;
+  // Left wing
+  butterfly.ellipse(-wingSize * 0.5, -2, wingSize, wingSize * 0.7);
+  butterfly.fill({ color: color, alpha: 0.8 });
+  // Right wing
+  butterfly.ellipse(wingSize * 0.5, -2, wingSize, wingSize * 0.7);
+  butterfly.fill({ color: color, alpha: 0.8 });
+  // Body
+  butterfly.ellipse(0, 0, 2, 5);
+  butterfly.fill({ color: 0x333333, alpha: 0.9 });
+  butterfly.x = x;
+  butterfly.y = y;
+  GAME.fullscreenFxLayer.addChild(butterfly);
+  const angle = Math.random() * Math.PI * 2;
+  GAME.fullscreenFx.push({
+    obj: butterfly,
+    vx: Math.cos(angle) * 3,
+    vy: Math.sin(angle) * 3 - 2,
+    life: 1.0, decay: 0.012,
+    rotation: 0, wingPhase: 0,
+    isButterfly: true,
+  });
+}
+
+function spawnStarBurst(x, y, color) {
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI * 2 * i) / 6;
+    const dist = 15 + Math.random() * 10;
+    const star = new PIXI.Graphics();
+    const sx = x + Math.cos(angle) * dist;
+    const sy = y + Math.sin(angle) * dist;
+    const sz = 4 + Math.random() * 3;
+    // 4-point star
+    star.moveTo(sx, sy - sz);
+    star.lineTo(sx + sz * 0.3, sy - sz * 0.3);
+    star.lineTo(sx + sz, sy);
+    star.lineTo(sx + sz * 0.3, sy + sz * 0.3);
+    star.lineTo(sx, sy + sz);
+    star.lineTo(sx - sz * 0.3, sy + sz * 0.3);
+    star.lineTo(sx - sz, sy);
+    star.lineTo(sx - sz * 0.3, sy - sz * 0.3);
+    star.closePath();
+    star.fill({ color: color, alpha: 0.9 });
+    GAME.fullscreenFxLayer.addChild(star);
+    GAME.fullscreenFx.push({
+      obj: star,
+      vx: Math.cos(angle) * 2,
+      vy: Math.sin(angle) * 2,
+      life: 1.0, decay: 0.02,
+      rotation: (Math.random() - 0.5) * 0.2,
+    });
+  }
+}
+
+// ============================================================
 //  ITEMS (cost score to use)
 // ============================================================
 function useItem(itemType) {
@@ -2458,6 +2653,8 @@ function spendScore(cost, itemType) {
   }
   // Reset overflow if score drops below cap
   if (GAME.score < SCORE_CAP) GAME.scoreOverflow = false;
+  // Check for level down after spending
+  checkLevelUp();
 }
 
 function spawnStarFall(x, y) {
@@ -2610,14 +2807,23 @@ function useBomb(row, col) {
 }
 
 // ============================================================
-//  LEVEL UP (auto-progression)
+//  LEVEL UP / DOWN (auto-progression)
 // ============================================================
 function checkLevelUp() {
-  const nextLevel = GAME.level + 1;
-  if (nextLevel > DIFFICULTIES.length) return; // Max level reached
-  const threshold = LEVEL_UP_SCORES[Math.min(GAME.level - 1, LEVEL_UP_SCORES.length - 1)];
-  if (GAME.score >= threshold && GAME.level < DIFFICULTIES.length) {
-    levelUp();
+  // Check for level down first (score dropped below threshold)
+  if (GAME.level > 1) {
+    const downThreshold = LEVEL_DOWN_SCORES[GAME.level - 2];
+    if (GAME.score < downThreshold) {
+      levelDown();
+      return;
+    }
+  }
+  // Check for level up
+  if (GAME.level < DIFFICULTIES.length) {
+    const upThreshold = LEVEL_UP_SCORES[Math.min(GAME.level - 1, LEVEL_UP_SCORES.length - 1)];
+    if (GAME.score >= upThreshold) {
+      levelUp();
+    }
   }
 }
 
@@ -2648,8 +2854,6 @@ function levelUp() {
   // Level up effects
   const cx = GAME.app.screen.width / 2;
   const cy = GAME.app.screen.height / 2;
-
-  // Big text
   showFloatingText(cx, cy - 30, '升级! Lv.' + GAME.level, 0xFFD32A);
   showFloatingText(cx, cy + 10, newDiff.name, 0xFFE066);
 
@@ -2662,11 +2866,51 @@ function levelUp() {
       GAME.particlePool.spawn(fx, fy, COLORS[randInt(COLORS.length)].fill, 15, 6);
     }, i * 150);
   }
-
-  // Shockwave
   GAME.fxSystem.shockwave(cx, cy, GAME.app.screen.width * 0.6);
 
-  // Compute new layout and render
+  computeLayout();
+  renderAll();
+  updateUI();
+  saveProgress();
+}
+
+function levelDown() {
+  GAME.level--;
+  const newDiff = DIFFICULTIES[Math.min(GAME.level - 1, DIFFICULTIES.length - 1)];
+  GAME.difficulty = newDiff;
+  GAME.rows = newDiff.rows;
+  GAME.cols = newDiff.cols;
+  GAME.numColors = newDiff.colors;
+
+  // Select new layout
+  const layoutName = newDiff.layouts[randInt(newDiff.layouts.length)];
+  const layoutFn = LAYOUTS[layoutName];
+  GAME.layout = layoutFn(newDiff.rows, newDiff.cols);
+
+  // Generate new board
+  let attempts = 0;
+  do {
+    GAME.layout = layoutFn(newDiff.rows, newDiff.cols);
+    GAME.board = BoardManager.generateBoard(newDiff.rows, newDiff.cols, newDiff.colors, GAME.layout, newDiff.obstacles, newDiff.ices, newDiff.iceMaxLayers);
+    attempts++;
+  } while (!DeadlockDetector.hasValidMove(GAME.board, GAME.layout, GAME.rows, GAME.cols) && attempts < 10);
+
+  $('diff-label').textContent = newDiff.name;
+
+  // Level down effects
+  const cx = GAME.app.screen.width / 2;
+  const cy = GAME.app.screen.height / 2;
+  showFloatingText(cx, cy - 30, '降级 Lv.' + GAME.level, 0xEF5B5B);
+  showFloatingText(cx, cy + 10, newDiff.name, 0xFFA0A0);
+
+  // Blue shockwave (sad effect)
+  GAME.fxSystem.shockwave(cx, cy, GAME.app.screen.width * 0.4);
+  for (let i = 0; i < 15; i++) {
+    const angle = (Math.PI * 2 * i) / 15;
+    const d = 50 + Math.random() * 80;
+    GAME.particlePool.spawn(cx + Math.cos(angle) * d, cy + Math.sin(angle) * d, 0x5B8DEF, 2, 3);
+  }
+
   computeLayout();
   renderAll();
   updateUI();
@@ -3029,15 +3273,20 @@ function tick() {
     }
   }
 
-  // Fullscreen effects (fireworks, meteors, koi, rockets, peach blossoms, falling stars)
+  // Fullscreen effects (fireworks, meteors, koi, rockets, peach blossoms, falling stars, butterflies)
   for (let i = GAME.fullscreenFx.length - 1; i >= 0; i--) {
     const fx = GAME.fullscreenFx[i];
     fx.obj.x += fx.vx;
     fx.obj.y += fx.vy;
     if (fx.rotation) fx.obj.rotation += fx.rotation;
+    // Butterfly wing flapping
+    if (fx.isButterfly) {
+      fx.wingPhase += 0.3;
+      fx.obj.scale.x = 0.8 + Math.sin(fx.wingPhase) * 0.3;
+    }
     fx.life -= fx.decay;
     fx.obj.alpha = clamp(fx.life, 0, 1);
-    if (fx.life <= 0 || fx.obj.y > GAME.app.screen.height + 50 || fx.obj.x > GAME.app.screen.width + 50) {
+    if (fx.life <= 0 || fx.obj.y > GAME.app.screen.height + 50 || fx.obj.x > GAME.app.screen.width + 50 || fx.obj.x < -50) {
       fx.obj.destroy();
       GAME.fullscreenFx.splice(i, 1);
     }
