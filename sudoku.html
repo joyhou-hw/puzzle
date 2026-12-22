@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#f0f4f8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>数独 · WebGL</title>
 <script src="pixi.min.js"></script>
 <style>
@@ -392,7 +395,7 @@ const THEME = {
   boardBg: 0x0a1628, boardBg2: 0x1a2a48,
   cellLight: 0xfafcfe, cellDark: 0xeef2f7, // alternating cell backgrounds
   cellBorder: 0xd0dae5, cellRadius: 5,
-  gridThin: 0x9aa6b4, gridThick: 0x5a6a80, gridBorder: 0x3a4a60,
+  gridThin: 0x6a7a8e, gridThick: 0x3a4a60, gridBorder: 0x2a3a50,
   givenText: 0x1a2332, userText: 0x5b8def, conflictText: 0xef5b5b, conflictTextGiven: 0xb03030, noteText: 0x8090a0,
   selectedBg: 0x5b8def, selectedAlpha: 0.22, sameValBg: 0x5b8def, sameValAlpha: 0.12,
   unitBg: 0x5b8def, unitAlpha: 0.06,
@@ -803,21 +806,21 @@ class GameRenderer {
       for (let bc2 = 0; bc2 < s; bc2 += bc) {
         const boxIdx = Math.floor(br2 / br) + Math.floor(bc2 / bc);
         if (boxIdx % 2 === 1) {
-          g.beginFill(THEME.cellDark, 0.5);
+          g.beginFill(THEME.cellDark, 0.35);
           g.roundRect(ox + bc2 * cs + 1, oy + br2 * cs + 1, bc * cs - 2, br * cs - 2, 3);
           g.endFill();
         }
       }
     }
     // Thin lines
-    g.lineStyle(1, THEME.gridThin, 0.9);
+    g.lineStyle(1.5, THEME.gridThin, 1);
     for (let i = 1; i < s; i++) {
       if (i % bc === 0 || i % br === 0) continue;
       g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs);
       g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs);
     }
     // Box lines (thick)
-    g.lineStyle(2.5, THEME.gridThick, 1);
+    g.lineStyle(3, THEME.gridThick, 1);
     for (let i = 0; i <= s; i += bc) { g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs); }
     for (let i = 0; i <= s; i += br) { g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs); }
     // Outer border
