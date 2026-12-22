@@ -146,6 +146,17 @@ body { display: flex; flex-direction: column; }
 .modal-stat-row .stat-label { color: var(--text-muted); }
 .modal-stat-row .stat-value { font-weight: 600; font-variant-numeric: tabular-nums; }
 .modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.auto-next-hint {
+  text-align: center;
+  color: #80c4f0;
+  font-size: 13px;
+  margin: 8px 0 12px;
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
 
 /* ---- Pause Overlay ---- */
 .pause-overlay {
@@ -261,9 +272,11 @@ body { display: flex; flex-direction: column; }
     <div class="modal-title win">🎉 通关！</div>
     <div class="modal-stars" id="complete-stars">⭐⭐⭐</div>
     <div class="modal-stats" id="complete-stats"></div>
+    <div class="auto-next-hint" id="auto-next-hint">3秒后自动进入下一关...</div>
     <div class="modal-actions">
       <button class="btn-secondary" id="btn-replay">再来一局</button>
-      <button class="btn-primary" id="btn-back-menu-win" style="padding:10px 28px;font-size:14px">返回菜单</button>
+      <button class="btn-primary" id="btn-next-level" style="padding:10px 28px;font-size:14px">下一关 ▶</button>
+      <button class="btn-secondary" id="btn-back-menu-win" style="padding:10px 28px;font-size:14px">返回菜单</button>
     </div>
   </div>
 </div>
@@ -311,12 +324,54 @@ const AVATAR_COLORS = [
 
 // ============================== Difficulty Configs ==============================
 const DIFFICULTIES = [
-  { name: '入门', rows: 4, cols: 6,  types: 6  },
-  { name: '简单', rows: 4, cols: 8,  types: 8  },
-  { name: '中等', rows: 6, cols: 8,  types: 12 },
-  { name: '困难', rows: 6, cols: 10, types: 15 },
-  { name: '专家', rows: 8, cols: 10, types: 20 },
-  { name: '大师', rows: 6, cols: 10, types: 30 },
+  {
+    name: '入门', variants: [
+      { rows: 4, cols: 6,  types: 6  },
+      { rows: 6, cols: 4,  types: 6  },
+      { rows: 3, cols: 8,  types: 6  },
+      { rows: 8, cols: 3,  types: 6  },
+    ]
+  },
+  {
+    name: '简单', variants: [
+      { rows: 4, cols: 8,  types: 8  },
+      { rows: 8, cols: 4,  types: 8  },
+      { rows: 4, cols: 8,  types: 8  },
+      { rows: 8, cols: 4,  types: 8  },
+    ]
+  },
+  {
+    name: '中等', variants: [
+      { rows: 6, cols: 8,  types: 12 },
+      { rows: 8, cols: 6,  types: 12 },
+      { rows: 4, cols: 12, types: 12 },
+      { rows: 12, cols: 4, types: 12 },
+    ]
+  },
+  {
+    name: '困难', variants: [
+      { rows: 6, cols: 10, types: 15 },
+      { rows: 10, cols: 6, types: 15 },
+      { rows: 5, cols: 12, types: 15 },
+      { rows: 12, cols: 5, types: 15 },
+    ]
+  },
+  {
+    name: '专家', variants: [
+      { rows: 8, cols: 10, types: 20 },
+      { rows: 10, cols: 8, types: 20 },
+      { rows: 5, cols: 16, types: 20 },
+      { rows: 16, cols: 5, types: 20 },
+    ]
+  },
+  {
+    name: '大师', variants: [
+      { rows: 6, cols: 10, types: 30 },
+      { rows: 10, cols: 6, types: 30 },
+      { rows: 5, cols: 12, types: 30 },
+      { rows: 12, cols: 5, types: 30 },
+    ]
+  },
 ];
 
 const LAYOUTS = [
@@ -867,9 +922,11 @@ class LianliankanGame {
   constructor(diffIndex) {
     this.diffIndex = diffIndex;
     const diff = DIFFICULTIES[diffIndex];
-    this.rows = diff.rows;
-    this.cols = diff.cols;
-    this.types = diff.types;
+    // Randomly pick a variant
+    const variant = diff.variants[Math.floor(Math.random() * diff.variants.length)];
+    this.rows = variant.rows;
+    this.cols = variant.cols;
+    this.types = variant.types;
     this.diffName = diff.name;
 
     this.grid = [];
@@ -2126,7 +2183,7 @@ class App {
     DIFFICULTIES.forEach((d, i) => {
       const card = document.createElement('button');
       card.className = 'diff-card' + (i === 0 ? ' selected' : '');
-      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.rows}×${d.cols}</span><span class="dc-time">${d.types}种图案</span>`;
+      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.variants.length}种布局</span><span class="dc-time">${d.variants[0].types}种图案</span>`;
       card.onclick = () => {
         document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('selected'));
         card.classList.add('selected');
@@ -2151,8 +2208,9 @@ class App {
     $('btn-shuffle-top').onclick = () => this.useShuffle();
 
     // Modal buttons
-    $('btn-replay').onclick = () => { this.hideModal('complete-modal'); this.startNewGame(this.game.diffIndex); };
-    $('btn-back-menu-win').onclick = () => { this.hideModal('complete-modal'); window.location.href = 'menu.html'; };
+    $('btn-replay').onclick = () => { this.clearAutoTimers(); this.hideModal('complete-modal'); this.startNextLevel(); };
+    $('btn-next-level').onclick = () => { this.clearAutoTimers(); this.hideModal('complete-modal'); this.startNextLevel(); };
+    $('btn-back-menu-win').onclick = () => { this.clearAutoTimers(); this.hideModal('complete-modal'); window.location.href = 'menu.html'; };
     $('btn-replay-fail').onclick = () => { this.hideModal('fail-modal'); this.startNewGame(this.game.diffIndex); };
     $('btn-back-menu-fail').onclick = () => { this.hideModal('fail-modal'); window.location.href = 'menu.html'; };
   }
@@ -2188,6 +2246,34 @@ class App {
       this.game.generate();
       await this.startGame();
     }, 50);
+  }
+
+  startNextLevel() {
+    // Clear auto-next timer and countdown
+    if (this._autoNextTimer) { clearTimeout(this._autoNextTimer); this._autoNextTimer = null; }
+    if (this._countdownInterval) { clearInterval(this._countdownInterval); this._countdownInterval = null; }
+
+    // Determine next difficulty: 50% stay, 25% up, 25% down
+    const currentIdx = this.game ? this.game.diffIndex : 0;
+    let nextIdx;
+    const roll = Math.random();
+    if (roll < 0.25 && currentIdx > 0) {
+      // Go down one level
+      nextIdx = currentIdx - 1;
+    } else if (roll < 0.50 && currentIdx < DIFFICULTIES.length - 1) {
+      // Go up one level
+      nextIdx = currentIdx + 1;
+    } else {
+      // Stay at current level (re-roll with new variant)
+      nextIdx = currentIdx;
+    }
+
+    this.startNewGame(nextIdx);
+  }
+
+  clearAutoTimers() {
+    if (this._autoNextTimer) { clearTimeout(this._autoNextTimer); this._autoNextTimer = null; }
+    if (this._countdownInterval) { clearInterval(this._countdownInterval); this._countdownInterval = null; }
   }
 
   continueGame() {
@@ -2364,6 +2450,24 @@ class App {
       <div class="modal-stat-row"><span class="stat-label">消除对数</span><span class="stat-value">${this.game.pairsEliminated}</span></div>
     `;
     setTimeout(() => $('complete-modal').classList.add('show'), 800);
+
+    // Show countdown
+    let countdown = 3;
+    $('auto-next-hint').textContent = `${countdown}秒后自动进入下一关...`;
+    this._countdownInterval = setInterval(() => {
+      countdown--;
+      if (countdown > 0) {
+        $('auto-next-hint').textContent = `${countdown}秒后自动进入下一关...`;
+      } else {
+        clearInterval(this._countdownInterval);
+      }
+    }, 1000);
+
+    // Auto-advance after 3 seconds
+    this._autoNextTimer = setTimeout(() => {
+      this.hideModal('complete-modal');
+      this.startNextLevel();
+    }, 3800); // 800ms delay for modal + 3000ms countdown
   }
 
   handleFail() {
