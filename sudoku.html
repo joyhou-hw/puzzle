@@ -389,6 +389,7 @@ const STORAGE_KEYS = { PROGRESS: 'sudoku_progress_v1', RECORDS: 'sudoku_records_
 // Light theme colors for WebGL rendering
 const THEME = {
   bg: 0xeef2f6, gridBg: 0xffffff,
+  boardBg: 0x0a1628, boardBg2: 0x1a2a48,
   cellLight: 0xfafcfe, cellDark: 0xeef2f7, // alternating cell backgrounds
   cellBorder: 0xd0dae5, cellRadius: 5,
   gridThin: 0xd8dfe6, gridThick: 0xa0b0c4, gridBorder: 0x7888a0,
@@ -399,6 +400,7 @@ const THEME = {
   starColors: [0x5b8def, 0xa78bfa, 0xf0a020, 0x48dbfb, 0xf06292],
   burstCorrect: 0x5b8def, burstConflict: 0xef5b5b, burstGold: 0xf0a020,
   bgParticleColors: [0x5b8def, 0xa78bfa, 0x48dbfb, 0xf0a020, 0xf06292],
+  fireworkColors: [0xff5577, 0x55ff77, 0x5577ff, 0xffff55, 0xff55ff, 0x55ffff, 0xffa500, 0xff55aa],
 };
 
 // Easter egg: tap these sequences on the number pad to auto-fill the selected cell
@@ -412,6 +414,7 @@ const EGG_TIMEOUT = 2000; // ms between taps to complete sequence
 // ============================== Utilities ==============================
 const $ = id => document.getElementById(id);
 function rand(n) { return Math.floor(Math.random() * n); }
+function randFloat(n) { return Math.random() * n; }
 function shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function fmtTime(s) { const m = Math.floor(s / 60), ss = s % 60; return `${m}:${ss.toString().padStart(2, '0')}`; }
@@ -744,20 +747,20 @@ class SudokuGame {
 class GameRenderer {
   constructor(game, app) {
     this.game = game; this.app = app;
-    this.bgImageLayer = new PIXI.Container();
     this.bgLayer = new PIXI.Container();
     this.gridLayer = new PIXI.Container();
     this.cellLayer = new PIXI.Container();
     this.fxLayer = new PIXI.Container();
     this.uiLayer = new PIXI.Container();
-    app.stage.addChild(this.bgImageLayer, this.bgLayer, this.gridLayer, this.cellLayer, this.fxLayer, this.uiLayer);
+    app.stage.addChild(this.bgLayer, this.gridLayer, this.cellLayer, this.fxLayer, this.uiLayer);
 
     this.cells = []; this.cellSize = 0; this.gridSize = 0;
     this.offsetX = 0; this.offsetY = 0;
     this.particles = []; this.bgParticles = [];
+    this.stars = []; this.hexagons = []; this.waves = []; this.bubbles = []; this.meteors = [];
+    this.time = 0;
     this.settings = Storage.loadSettings() || { autoCheck: true, highlightSame: true, highlightUnits: true, particles: true };
     this._pulsePhase = 0;
-    this.bgImageSprite = null;
   }
 
   init() {
@@ -765,7 +768,6 @@ class GameRenderer {
     this.drawGrid();
     this.createCells();
     this.initBackground();
-    this.loadBackgroundImage();
     this.updateAll();
     // Interaction
     this.app.stage.eventMode = 'static';
@@ -774,41 +776,6 @@ class GameRenderer {
     this.app.stage.on('pointertap', (e) => this.handleTap(e.global.x, e.global.y));
     // Animation loop
     this.app.ticker.add(() => this.tick());
-  }
-
-  loadBackgroundImage() {
-    this.bgImageLayer.removeChildren();
-    this.bgImageSprite = null;
-    // Pick a random image from 1..600
-    const imgNum = 1 + Math.floor(Math.random() * 600);
-    const imgPath = `images/level-${imgNum}.jpg`;
-    const texture = PIXI.Assets.cache.get(imgPath);
-    if (texture) {
-      this.setupBgImage(texture);
-    } else {
-      PIXI.Assets.load(imgPath).then(tex => {
-        this.setupBgImage(tex);
-      }).catch(() => {
-        // Image failed to load, skip background image
-      });
-    }
-  }
-
-  setupBgImage(texture) {
-    const sprite = new PIXI.Sprite(texture);
-    const sw = this.app.screen.width, sh = this.app.screen.height;
-    const iw = texture.width, ih = texture.height;
-    // Cover the screen
-    const scale = Math.max(sw / iw, sh / ih);
-    sprite.scale.set(scale);
-    sprite.x = (sw - iw * scale) / 2;
-    sprite.y = (sh - ih * scale) / 2;
-    // Heavy blur + darken to create a dreamy background
-    const blurFilter = new PIXI.BlurFilter({ strength: 15, quality: 4 });
-    sprite.filters = [blurFilter];
-    sprite.alpha = 0.15;
-    this.bgImageLayer.addChild(sprite);
-    this.bgImageSprite = sprite;
   }
 
   calcLayout() {
@@ -1312,25 +1279,118 @@ class GameRenderer {
     this.bgLayer.removeChildren();
     this.bgParticles = [];
     const w = this.app.screen.width, h = this.app.screen.height;
-    const count = 30;
-    const colors = THEME.bgParticleColors;
-    for (let i = 0; i < count; i++) {
-      const g = new PIXI.Graphics();
-      const color = colors[rand(colors.length)];
-      const size = 1 + Math.random() * 2.5;
-      // Draw small star shape
-      g.beginFill(color, 0.04 + Math.random() * 0.06);
-      g.moveTo(0, -size); g.lineTo(size * 0.4, -size * 0.4); g.lineTo(size, 0);
-      g.lineTo(size * 0.4, size * 0.4); g.lineTo(0, size); g.lineTo(-size * 0.4, size * 0.4);
-      g.lineTo(-size, 0); g.lineTo(-size * 0.4, -size * 0.4); g.closePath(); g.endFill();
-      g.x = Math.random() * w;
-      g.y = Math.random() * h;
-      this.bgLayer.addChild(g);
-      this.bgParticles.push({
-        g, vx: (Math.random() - 0.5) * 0.12, vy: (Math.random() - 0.5) * 0.12,
-        baseAlpha: 0.03 + Math.random() * 0.06, phase: Math.random() * Math.PI * 2,
-      });
+    this.time = 0;
+
+    // Deep gradient background
+    const bgGfx = new PIXI.Graphics();
+    bgGfx.rect(0, 0, w, h).fill({ color: THEME.boardBg });
+    for (let i = 0; i < 20; i++) {
+      const ratio = i / 20;
+      const colorVal = this.lerpColor(THEME.boardBg, THEME.boardBg2, ratio);
+      bgGfx.rect(0, ratio * h, w, h / 20 + 1).fill({ color: colorVal, alpha: 0.5 });
     }
+    this.bgLayer.addChild(bgGfx);
+
+    // Stars
+    this.stars = [];
+    for (let i = 0; i < 80; i++) {
+      const star = new PIXI.Graphics();
+      const sz = randFloat(1.5) + 0.5;
+      star.circle(0, 0, sz).fill({ color: 0xffffff, alpha: randFloat(0.6) + 0.3 });
+      star.x = randFloat(w);
+      star.y = randFloat(h);
+      star._phase = randFloat(Math.PI * 2);
+      star._speed = randFloat(0.5) + 0.3;
+      this.bgLayer.addChild(star);
+      this.stars.push(star);
+    }
+
+    // Floating hexagon fragments
+    this.hexagons = [];
+    for (let i = 0; i < 12; i++) {
+      const hex = new PIXI.Graphics();
+      const size = randFloat(15) + 10;
+      const color = THEME.bgParticleColors[rand(THEME.bgParticleColors.length)];
+      this.drawHexagon(hex, 0, 0, size);
+      hex.fill({ color, alpha: 0.12 });
+      hex.stroke({ width: 1.5, color, alpha: 0.3 });
+      hex.x = randFloat(w);
+      hex.y = randFloat(h);
+      hex._phase = randFloat(Math.PI * 2);
+      hex._speedX = (randFloat(0.3) - 0.15) * 20;
+      hex._speedY = (randFloat(0.3) - 0.15) * 20;
+      hex._rotSpeed = (randFloat(0.3) - 0.15) * 0.5;
+      this.bgLayer.addChild(hex);
+      this.hexagons.push(hex);
+    }
+
+    // Ocean waves
+    this.waves = [];
+    for (let i = 0; i < 5; i++) {
+      const wave = new PIXI.Graphics();
+      wave._baseY = h * 0.7 + i * 30;
+      wave._amp = 15 + i * 5;
+      wave._freq = 0.008 + i * 0.002;
+      wave._speed = 0.3 + i * 0.1;
+      wave._color = THEME.bgParticleColors[i % THEME.bgParticleColors.length];
+      this.bgLayer.addChild(wave);
+      this.waves.push(wave);
+    }
+
+    // Bubbles
+    this.bubbles = [];
+    for (let i = 0; i < 15; i++) {
+      const bubble = new PIXI.Graphics();
+      const sz = randFloat(4) + 2;
+      bubble.circle(0, 0, sz).fill({ color: 0xffffff, alpha: 0.15 });
+      bubble.circle(-sz * 0.3, -sz * 0.3, sz * 0.3).fill({ color: 0xffffff, alpha: 0.3 });
+      bubble.x = randFloat(w);
+      bubble.y = randFloat(h);
+      bubble._speed = randFloat(20) + 10;
+      bubble._drift = (randFloat(0.5) - 0.25) * 10;
+      bubble._size = sz;
+      this.bgLayer.addChild(bubble);
+      this.bubbles.push(bubble);
+    }
+
+    // Meteor system
+    this.meteors = [];
+    this._meteorTimer = 0;
+  }
+
+  drawHexagon(gfx, x, y, size) {
+    const points = [];
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 3) * i - Math.PI / 6;
+      points.push(x + Math.cos(angle) * size, y + Math.sin(angle) * size);
+    }
+    gfx.poly(points);
+  }
+
+  lerpColor(c1, c2, t) {
+    const r1 = (c1 >> 16) & 0xff, g1 = (c1 >> 8) & 0xff, b1 = c1 & 0xff;
+    const r2 = (c2 >> 16) & 0xff, g2 = (c2 >> 8) & 0xff, b2 = c2 & 0xff;
+    const r = Math.round(r1 + (r2 - r1) * t);
+    const g = Math.round(g1 + (g2 - g1) * t);
+    const b = Math.round(b1 + (b2 - b1) * t);
+    return (r << 16) | (g << 8) | b;
+  }
+
+  spawnMeteor() {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const meteor = new PIXI.Graphics();
+    const len = randFloat(40) + 20;
+    meteor.moveTo(0, 0).lineTo(len, len * 0.3);
+    meteor.stroke({ width: 2, color: 0xffffff, alpha: 0.8, cap: 'round' });
+    meteor.circle(0, 0, 2).fill({ color: 0xffffff, alpha: 1 });
+    meteor.x = randFloat(w * 0.5);
+    meteor.y = randFloat(h * 0.3);
+    meteor._vx = randFloat(200) + 150;
+    meteor._vy = randFloat(100) + 50;
+    meteor._life = 1;
+    this.bgLayer.addChild(meteor);
+    this.meteors.push(meteor);
   }
 
   // ---- Tick ----
@@ -1352,15 +1412,80 @@ class GameRenderer {
         this.particles.splice(i, 1);
       }
     }
-    // Update background
+    // Background animations
+    this.time += delta * 0.001;
+    const dt = delta * 0.001;
     const w = this.app.screen.width, h = this.app.screen.height;
-    this._pulsePhase += delta * 0.001;
-    for (const bp of this.bgParticles) {
-      bp.g.x += bp.vx * delta * 0.06;
-      bp.g.y += bp.vy * delta * 0.06;
-      if (bp.g.x < 0) bp.g.x = w; if (bp.g.x > w) bp.g.x = 0;
-      if (bp.g.y < 0) bp.g.y = h; if (bp.g.y > h) bp.g.y = 0;
-      bp.g.alpha = bp.baseAlpha * (0.5 + 0.5 * Math.sin(this._pulsePhase + bp.phase));
+    this._pulsePhase += dt;
+
+    // Animate stars
+    if (this.stars) {
+      for (const star of this.stars) {
+        star.alpha = 0.3 + Math.sin(this.time * star._speed + star._phase) * 0.3 + 0.3;
+      }
+    }
+
+    // Animate hexagons
+    if (this.hexagons) {
+      for (const hex of this.hexagons) {
+        hex.x += hex._speedX * dt;
+        hex.y += hex._speedY * dt;
+        hex.rotation += hex._rotSpeed * dt;
+        if (hex.x < -50) hex.x = w + 50;
+        if (hex.x > w + 50) hex.x = -50;
+        if (hex.y < -50) hex.y = h + 50;
+        if (hex.y > h + 50) hex.y = -50;
+      }
+    }
+
+    // Animate waves
+    if (this.waves) {
+      for (const wave of this.waves) {
+        wave.clear();
+        wave.moveTo(0, wave._baseY);
+        for (let x = 0; x <= w; x += 4) {
+          const y = wave._baseY + Math.sin(x * wave._freq + this.time * wave._speed) * wave._amp;
+          wave.lineTo(x, y);
+        }
+        wave.lineTo(w, h);
+        wave.lineTo(0, h);
+        wave.closePath();
+        wave.fill({ color: wave._color, alpha: 0.06 });
+        wave.stroke({ width: 1, color: wave._color, alpha: 0.15 });
+      }
+    }
+
+    // Animate bubbles
+    if (this.bubbles) {
+      for (const bubble of this.bubbles) {
+        bubble.y -= bubble._speed * dt;
+        bubble.x += Math.sin(this.time * 2 + bubble._size) * bubble._drift * dt;
+        if (bubble.y < -20) {
+          bubble.y = h + 20;
+          bubble.x = randFloat(w);
+        }
+      }
+    }
+
+    // Spawn and animate meteors
+    if (this.meteors) {
+      this._meteorTimer += dt;
+      if (this._meteorTimer > 3 + randFloat(4)) {
+        this._meteorTimer = 0;
+        this.spawnMeteor();
+      }
+      for (let i = this.meteors.length - 1; i >= 0; i--) {
+        const m = this.meteors[i];
+        m.x += m._vx * dt;
+        m.y += m._vy * dt;
+        m._life -= dt * 0.5;
+        m.alpha = m._life;
+        if (m._life <= 0) {
+          if (m.parent) m.parent.removeChild(m);
+          m.destroy();
+          this.meteors.splice(i, 1);
+        }
+      }
     }
     // Update star twinkles
     if (this.cellStars) {
@@ -1397,15 +1522,6 @@ class GameRenderer {
     for (let r = 0; r < this.game.size; r++)
       for (let c = 0; c < this.game.size; c++)
         if (this.game.given[r][c]) this.createStarForCell(r, c);
-    // Reposition background image
-    if (this.bgImageSprite && this.bgImageSprite.texture) {
-      const tex = this.bgImageSprite.texture;
-      const iw = tex.width, ih = tex.height;
-      const scale = Math.max(w / iw, h / ih);
-      this.bgImageSprite.scale.set(scale);
-      this.bgImageSprite.x = (w - iw * scale) / 2;
-      this.bgImageSprite.y = (h - ih * scale) / 2;
-    }
     this.initBackground();
     this.updateAll();
   }
@@ -1860,13 +1976,11 @@ class App {
 
     // Clear renderer
     if (this.renderer) {
-      this.renderer.bgImageLayer.removeChildren();
       this.renderer.bgLayer.removeChildren();
       this.renderer.gridLayer.removeChildren();
       this.renderer.cellLayer.removeChildren();
       this.renderer.fxLayer.removeChildren();
       this.renderer.cellStars = [];
-      this.renderer.bgImageSprite = null;
       this.renderer = null;
     }
     this.game = null;
