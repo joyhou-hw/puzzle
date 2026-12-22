@@ -1,0 +1,272 @@
+{
+  "0": {
+    "file": "avatar_diting.png",
+    "category": "avatar",
+    "name": "diting",
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+  },
+  "1": {
+    "file": "avatar_fengxi.png",
+    "category": "avatar",
+    "name": "fengxi",
+    "x": 48,
+    "y": 0,
+    "w": 48,
+    "h": 48
+  },
+  "2": {
+    "file": "avatar_laojun.png",
+    "category": "avatar",
+    "name": "laojun",
+    "x": 96,
+    "y": 0,
+    "w": 48,
+    "h": 48
+  },
+  "3": {
+    "file": "avatar_ruoshui.png",
+    "category": "avatar",
+    "name": "ruoshui",
+    "x": 144,
+    "y": 0,
+    "w": 48,
+    "h": 48
+  },
+  "4": {
+    "file": "avatar_shanxin.png",
+    "category": "avatar",
+    "name": "shanxin",
+    "x": 192,
+    "y": 0,
+    "w": 48,
+    "h": 48
+  },
+  "5": {
+    "file": "avatar_wuxian.png",
+    "category": "avatar",
+    "name": "wuxian",
+    "x": 240,
+    "y": 0,
+    "w": 48,
+    "h": 48
+  },
+  "6": {
+    "file": "avatar_xiaobai.png",
+    "category": "avatar",
+    "name": "xiaobai",
+    "x": 0,
+    "y": 48,
+    "w": 48,
+    "h": 48
+  },
+  "7": {
+    "file": "avatar_xiaohei.png",
+    "category": "avatar",
+    "name": "xiaohei",
+    "x": 48,
+    "y": 48,
+    "w": 48,
+    "h": 48
+  },
+  "8": {
+    "file": "avatar_xuanli.png",
+    "category": "avatar",
+    "name": "xuanli",
+    "x": 96,
+    "y": 48,
+    "w": 48,
+    "h": 48
+  },
+  "9": {
+    "file": "avatar_xuhuai.png",
+    "category": "avatar",
+    "name": "xuhuai",
+    "x": 144,
+    "y": 48,
+    "w": 48,
+    "h": 48
+  },
+  "10": {
+    "file": "land_ancient_tree.png",
+    "category": "land",
+    "name": "ancient_tree",
+    "x": 192,
+    "y": 48,
+    "w": 48,
+    "h": 48
+  },
+  "11": {
+    "file": "land_bamboo.png",
+    "category": "land",
+    "name": "bamboo",
+    "x": 240,
+    "y": 48,
+    "w": 48,
+    "h": 48
+  },
+  "12": {
+    "file": "land_bridge.png",
+    "category": "land",
+    "name": "bridge",
+    "x": 0,
+    "y": 96,
+    "w": 48,
+    "h": 48
+  },
+  "13": {
+    "file": "land_gate.png",
+    "category": "land",
+    "name": "gate",
+    "x": 48,
+    "y": 96,
+    "w": 48,
+    "h": 48
+  },
+  "14": {
+    "file": "land_lantern.png",
+    "category": "land",
+    "name": "lantern",
+    "x": 96,
+    "y": 96,
+    "w": 48,
+    "h": 48
+  },
+  "15": {
+    "file": "land_mountain.png",
+    "category": "land",
+    "name": "mountain",
+    "x": 144,
+    "y": 96,
+    "w": 48,
+    "h": 48
+  },
+  "16": {
+    "file": "land_pavilion.png",
+    "category": "land",
+    "name": "pavilion",
+    "x": 192,
+    "y": 96,
+    "w": 48,
+    "h": 48
+  },
+  "17": {
+    "file": "land_stream.png",
+    "category": "land",
+    "name": "stream",
+    "x": 240,
+    "y": 96,
+    "w": 48,
+    "h": 48
+  },
+  "18": {
+    "file": "land_temple.png",
+    "category": "land",
+    "name": "temple",
+    "x": 0,
+    "y": 144,
+    "w": 48,
+    "h": 48
+  },
+  "19": {
+    "file": "land_treehouse.png",
+    "category": "land",
+    "name": "treehouse",
+    "x": 48,
+    "y": 144,
+    "w": 48,
+    "h": 48
+  },
+  "20": {
+    "file": "mark_bell.png",
+    "category": "mark",
+    "name": "bell",
+    "x": 96,
+    "y": 144,
+    "w": 48,
+    "h": 48
+  },
+  "21": {
+    "file": "mark_cloud.png",
+    "category": "mark",
+    "name": "cloud",
+    "x": 144,
+    "y": 144,
+    "w": 48,
+    "h": 48
+  },
+  "22": {
+    "file": "mark_compass.png",
+    "category": "mark",
+    "name": "compass",
+    "x": 192,
+    "y": 144,
+    "w": 48,
+    "h": 48
+  },
+  "23": {
+    "file": "mark_jade.png",
+    "category": "mark",
+    "name": "jade",
+    "x": 240,
+    "y": 144,
+    "w": 48,
+    "h": 48
+  },
+  "24": {
+    "file": "mark_moon.png",
+    "category": "mark",
+    "name": "moon",
+    "x": 0,
+    "y": 192,
+    "w": 48,
+    "h": 48
+  },
+  "25": {
+    "file": "mark_orb.png",
+    "category": "mark",
+    "name": "orb",
+    "x": 48,
+    "y": 192,
+    "w": 48,
+    "h": 48
+  },
+  "26": {
+    "file": "mark_paw.png",
+    "category": "mark",
+    "name": "paw",
+    "x": 96,
+    "y": 192,
+    "w": 48,
+    "h": 48
+  },
+  "27": {
+    "file": "mark_rune.png",
+    "category": "mark",
+    "name": "rune",
+    "x": 144,
+    "y": 192,
+    "w": 48,
+    "h": 48
+  },
+  "28": {
+    "file": "mark_seal.png",
+    "category": "mark",
+    "name": "seal",
+    "x": 192,
+    "y": 192,
+    "w": 48,
+    "h": 48
+  },
+  "29": {
+    "file": "mark_talisman.png",
+    "category": "mark",
+    "name": "talisman",
+    "x": 240,
+    "y": 192,
+    "w": 48,
+    "h": 48
+  }
+}
