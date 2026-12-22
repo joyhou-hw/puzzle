@@ -395,7 +395,7 @@ const THEME = {
   boardBg: 0x0a1628, boardBg2: 0x1a2a48,
   cellLight: 0xfafcfe, cellDark: 0xeef2f7, // alternating cell backgrounds
   cellBorder: 0xd0dae5, cellRadius: 5,
-  gridThin: 0x6a7a8e, gridThick: 0x3a4a60, gridBorder: 0x2a3a50,
+  gridThin: 0xd0dae4, gridThick: 0xa0acbc, gridBorder: 0x8090a0,
   givenText: 0x1a2332, userText: 0x5b8def, conflictText: 0xef5b5b, conflictTextGiven: 0xb03030, noteText: 0x8090a0,
   selectedBg: 0x5b8def, selectedAlpha: 0.22, sameValBg: 0x5b8def, sameValAlpha: 0.12,
   unitBg: 0x5b8def, unitAlpha: 0.06,
@@ -813,23 +813,28 @@ class GameRenderer {
       }
     }
     // Thin lines (PixiJS v8: must call stroke() to render)
+    // Vertical thin lines: skip column-box boundaries (multiples of bc only)
     g.beginPath();
-    g.lineStyle(1.5, THEME.gridThin, 1);
+    g.lineStyle(1, THEME.gridThin, 1);
     for (let i = 1; i < s; i++) {
-      if (i % bc === 0 || i % br === 0) continue;
+      if (i % bc === 0) continue;
       g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs);
+    }
+    // Horizontal thin lines: skip row-box boundaries (multiples of br only)
+    for (let i = 1; i < s; i++) {
+      if (i % br === 0) continue;
       g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs);
     }
     g.stroke();
     // Box lines (thick)
     g.beginPath();
-    g.lineStyle(3, THEME.gridThick, 1);
+    g.lineStyle(1.5, THEME.gridThick, 1);
     for (let i = 0; i <= s; i += bc) { g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs); }
     for (let i = 0; i <= s; i += br) { g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs); }
     g.stroke();
     // Outer border
     g.beginPath();
-    g.lineStyle(3, THEME.gridBorder, 1);
+    g.lineStyle(2, THEME.gridBorder, 1);
     g.roundRect(ox, oy, gs, gs, 6);
     g.stroke();
     this.gridLayer.addChild(g);
