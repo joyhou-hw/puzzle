@@ -475,6 +475,16 @@ function shuffleArray(arr) {
 }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  const r = Math.round(f(0) * 255);
+  const g = Math.round(f(8) * 255);
+  const b = Math.round(f(4) * 255);
+  return (r << 16) | (g << 8) | b;
+}
 function $(id) { return document.getElementById(id); }
 
 // ============================================================
@@ -3423,10 +3433,10 @@ function activateConsciousTile() {
   const cs = GAME.cellSize;
   const cx = cs / 2, cy = cs / 2;
 
-  // Create orbiting stars container
+  // Create orbiting stars container — positioned at tile CENTER
   const container = new PIXI.Container();
-  container.x = GAME.boardOffsetX + pick.c * cs;
-  container.y = GAME.boardOffsetY + pick.r * cs;
+  container.x = GAME.boardOffsetX + pick.c * cs + cx;
+  container.y = GAME.boardOffsetY + pick.r * cs + cy;
   GAME.tileLayer.addChild(container);
 
   // Orbiting particle stars
@@ -3457,10 +3467,12 @@ function activateConsciousTile() {
     phase: 0,
     life: 2500, // 2.5s charge time
     tr,
+    shakePhase: 0,
+    colorPhase: 0,
   };
 
   showFloatingScoreText(
-    GAME.boardOffsetX + pick.c * cs + cs / 2,
+    GAME.boardOffsetX + pick.c * cs + cx,
     GAME.boardOffsetY + pick.r * cs - 5,
     '意识觉醒!', 0x00FF88
   );
@@ -4044,9 +4056,34 @@ function tick() {
     const ct = GAME.consciousTile;
     ct.phase += 0.12;
     ct.life -= GAME.app.ticker.deltaMS;
-    // Orbiting particles + pulsing
-    const cx = GAME.boardOffsetX + ct.c * GAME.cellSize + GAME.cellSize / 2;
-    const cy = GAME.boardOffsetY + ct.r * GAME.cellSize + GAME.cellSize / 2;
+    ct.shakePhase += 0.3;
+    ct.colorPhase += 0.05;
+    const cs = GAME.cellSize;
+    const cx = cs / 2, cy = cs / 2;
+    // Container stays at tile center — apply shake offset
+    const shakeX = Math.sin(ct.shakePhase * 1.7) * 2;
+    const shakeY = Math.cos(ct.shakePhase * 2.3) * 2;
+    ct.container.x = GAME.boardOffsetX + ct.c * cs + cx + shakeX;
+    ct.container.y = GAME.boardOffsetY + ct.r * cs + cy + shakeY;
+    // Shake the tile renderer too
+    if (ct.tr) {
+      const baseX = GAME.boardOffsetX + ct.c * cs;
+      const baseY = GAME.boardOffsetY + ct.r * cs;
+      ct.tr.container.x = baseX + shakeX;
+      ct.tr.container.y = baseY + shakeY;
+    }
+    // Continuous color shift on the tile
+    if (ct.tr && ct.tr.gem) {
+      const hueShift = (ct.colorPhase % 1) * 360;
+      const h = Math.floor(hueShift);
+      const s = 80, l = 60;
+      const colorVal = hslToHex(h, s, l);
+      ct.tr.gem.tint = colorVal;
+      // Also tint the icon sprite
+      if (ct.tr.iconSprite) {
+        ct.tr.iconSprite.tint = 0xFFFFFF; // keep icon bright
+      }
+    }
     // Update orbiting stars
     for (const star of ct.stars) {
       star.gfx.clear();
@@ -4060,10 +4097,12 @@ function tick() {
     // Pulsing ring
     ct.ring.clear();
     const pulse = Math.sin(ct.phase * 1.5) * 0.5 + 0.5;
-    ct.ring.circle(0, 0, GAME.cellSize * (0.4 + pulse * 0.1));
+    ct.ring.circle(0, 0, cs * (0.4 + pulse * 0.1));
     ct.ring.stroke({ width: 2, color: 0x00FF88, alpha: 0.5 + pulse * 0.3 });
     // Execute effect when timer expires
     if (ct.life <= 0) {
+      // Reset tile tint before executing
+      if (ct.tr && ct.tr.gem) ct.tr.gem.tint = 0xFFFFFF;
       executeConsciousEffect(ct);
       // Cleanup
       for (const star of ct.stars) star.gfx.destroy();
