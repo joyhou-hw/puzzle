@@ -323,54 +323,37 @@ const AVATAR_COLORS = [
 ];
 
 // ============================== Difficulty Configs ==============================
+// Each difficulty has a grid range and type range; actual values are randomized per game.
 const DIFFICULTIES = [
   {
-    name: '入门', variants: [
-      { rows: 4, cols: 6,  types: 6  },
-      { rows: 6, cols: 4,  types: 6  },
-      { rows: 3, cols: 8,  types: 6  },
-      { rows: 8, cols: 3,  types: 6  },
-    ]
+    name: '入门',
+    grids: [[4,6],[6,4],[3,8],[8,3]],
+    typeRange: [6, 6],
   },
   {
-    name: '简单', variants: [
-      { rows: 4, cols: 8,  types: 8  },
-      { rows: 8, cols: 4,  types: 8  },
-      { rows: 4, cols: 8,  types: 8  },
-      { rows: 8, cols: 4,  types: 8  },
-    ]
+    name: '简单',
+    grids: [[4,8],[8,4],[4,10],[10,4]],
+    typeRange: [8, 10],
   },
   {
-    name: '中等', variants: [
-      { rows: 6, cols: 8,  types: 12 },
-      { rows: 8, cols: 6,  types: 12 },
-      { rows: 4, cols: 12, types: 12 },
-      { rows: 12, cols: 4, types: 12 },
-    ]
+    name: '中等',
+    grids: [[6,8],[8,6],[4,12],[12,4],[6,10],[10,6]],
+    typeRange: [10, 14],
   },
   {
-    name: '困难', variants: [
-      { rows: 6, cols: 10, types: 15 },
-      { rows: 10, cols: 6, types: 15 },
-      { rows: 5, cols: 12, types: 15 },
-      { rows: 12, cols: 5, types: 15 },
-    ]
+    name: '困难',
+    grids: [[6,10],[10,6],[5,12],[12,5],[6,12],[12,6],[8,10],[10,8]],
+    typeRange: [12, 18],
   },
   {
-    name: '专家', variants: [
-      { rows: 8, cols: 10, types: 20 },
-      { rows: 10, cols: 8, types: 20 },
-      { rows: 5, cols: 16, types: 20 },
-      { rows: 16, cols: 5, types: 20 },
-    ]
+    name: '专家',
+    grids: [[8,10],[10,8],[5,16],[16,5],[8,12],[12,8],[6,16],[16,6]],
+    typeRange: [16, 24],
   },
   {
-    name: '大师', variants: [
-      { rows: 6, cols: 10, types: 30 },
-      { rows: 10, cols: 6, types: 30 },
-      { rows: 5, cols: 12, types: 30 },
-      { rows: 12, cols: 5, types: 30 },
-    ]
+    name: '大师',
+    grids: [[6,12],[12,6],[8,12],[12,8],[10,12],[12,10],[6,16],[16,6]],
+    typeRange: [20, 30],
   },
 ];
 
@@ -922,11 +905,23 @@ class LianliankanGame {
   constructor(diffIndex) {
     this.diffIndex = diffIndex;
     const diff = DIFFICULTIES[diffIndex];
-    // Randomly pick a variant
-    const variant = diff.variants[Math.floor(Math.random() * diff.variants.length)];
-    this.rows = variant.rows;
-    this.cols = variant.cols;
-    this.types = variant.types;
+    // Randomly pick a grid from the grid pool
+    const grid = diff.grids[Math.floor(Math.random() * diff.grids.length)];
+    this.rows = grid[0];
+    this.cols = grid[1];
+    // Randomly pick types within the type range
+    const [minT, maxT] = diff.typeRange;
+    let types = minT + Math.floor(Math.random() * (maxT - minT + 1));
+    // Ensure total cells is divisible by types and result is even pairs
+    const total = this.rows * this.cols;
+    if (total % types !== 0) {
+      types = Math.max(2, Math.min(types, total));
+      // Find nearest types that divides total evenly
+      for (let t = types; t >= 2; t--) {
+        if (total % t === 0) { types = t; break; }
+      }
+    }
+    this.types = types;
     this.diffName = diff.name;
 
     this.grid = [];
@@ -2183,7 +2178,9 @@ class App {
     DIFFICULTIES.forEach((d, i) => {
       const card = document.createElement('button');
       card.className = 'diff-card' + (i === 0 ? ' selected' : '');
-      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.variants.length}种布局</span><span class="dc-time">${d.variants[0].types}种图案</span>`;
+      const [minT, maxT] = d.typeRange;
+      const typeStr = minT === maxT ? `${minT}种` : `${minT}-${maxT}种`;
+      card.innerHTML = `<span class="dc-name">${d.name}</span><span class="dc-info">${d.grids.length}种布局</span><span class="dc-time">${typeStr}图案</span>`;
       card.onclick = () => {
         document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('selected'));
         card.classList.add('selected');
