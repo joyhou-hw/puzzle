@@ -297,7 +297,7 @@ const COLORS = [
 
 const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'heart', 'hexagon', 'pentagon', 'cross', 'crescent'];
 
-const TILE_TYPE = { NORMAL: 0, ROW_BLAST: 1, COL_BLAST: 2, AREA_BOMB: 3, RAINBOW: 4 };
+const TILE_TYPE = { NORMAL: 0, ROW_BLAST: 1, COL_BLAST: 2, AREA_BOMB: 3, RAINBOW: 4, AWAKENED: 5 };
 const CELL_STATUS = { ACTIVE: 0, DISABLED: 1, OBSTACLE: 2 };
 
 // ============================================================
@@ -610,7 +610,7 @@ class BoardManager {
 // ============================================================
 class MatchDetector {
   static findMatches(board, layout, rows, cols) {
-    const matches = [];
+    const rawMatches = [];
     // Horizontal scan
     for (let r = 0; r < rows; r++) {
       let runStart = -1, runColor = -1, runTiles = [];
@@ -622,7 +622,7 @@ class MatchDetector {
           else runTiles.push({ row: r, col: c });
         } else {
           if (runTiles.length >= 3) {
-            matches.push({ type: 'horizontal', color: runColor, tiles: [...runTiles], length: runTiles.length });
+            rawMatches.push({ type: 'horizontal', color: runColor, tiles: [...runTiles], length: runTiles.length });
           }
           if (isMatchable) {
             runStart = c; runColor = color; runTiles = [{ row: r, col: c }];
@@ -643,7 +643,7 @@ class MatchDetector {
           else runTiles.push({ row: r, col: c });
         } else {
           if (runTiles.length >= 3) {
-            matches.push({ type: 'vertical', color: runColor, tiles: [...runTiles], length: runTiles.length });
+            rawMatches.push({ type: 'vertical', color: runColor, tiles: [...runTiles], length: runTiles.length });
           }
           if (isMatchable) {
             runStart = r; runColor = color; runTiles = [{ row: r, col: c }];
@@ -652,6 +652,42 @@ class MatchDetector {
           }
         }
       }
+    }
+    // Merge overlapping matches of same color into L/T shapes
+    const used = new Set();
+    const matches = [];
+    for (let i = 0; i < rawMatches.length; i++) {
+      if (used.has(i)) continue;
+      let combined = [...rawMatches[i].tiles];
+      let combinedType = rawMatches[i].type;
+      let color = rawMatches[i].color;
+      let merged = true;
+      while (merged) {
+        merged = false;
+        for (let j = 0; j < rawMatches.length; j++) {
+          if (j === i || used.has(j)) continue;
+          if (rawMatches[j].color !== color) continue;
+          // Check if any tile overlaps
+          const overlap = combined.some(t => rawMatches[j].tiles.some(ot => t.row === ot.row && t.col === ot.col));
+          if (overlap) {
+            used.add(j);
+            for (const t of rawMatches[j].tiles) {
+              if (!combined.some(ct => ct.row === t.row && ct.col === t.col)) combined.push(t);
+            }
+            combinedType = 'Lshape';
+            merged = true;
+          }
+        }
+      }
+      used.add(i);
+      const uniqueTiles = combined;
+      const isLShape = combinedType === 'Lshape';
+      matches.push({
+        type: isLShape ? 'Lshape' : rawMatches[i].type,
+        color,
+        tiles: uniqueTiles,
+        length: uniqueTiles.length,
+      });
     }
     return matches;
   }
@@ -662,27 +698,10 @@ class MatchDetector {
     for (const match of matches) {
       const key = match.tiles.map(t => `${t.row},${t.col}`).sort().join('|');
       if (used.has(key)) continue;
-      // Check for L/T shape: find overlapping tiles with other matches
-      let isLShape = false;
-      let combinedTiles = [...match.tiles];
-      for (const other of matches) {
-        if (other === match) continue;
-        const otherKey = other.tiles.map(t => `${t.row},${t.col}`).sort().join('|');
-        if (used.has(otherKey)) continue;
-        const overlap = match.tiles.some(t => other.tiles.some(ot => t.row === ot.row && t.col === ot.col));
-        if (overlap) {
-          isLShape = true;
-          used.add(otherKey);
-          for (const t of other.tiles) {
-            if (!combinedTiles.some(ct => ct.row === t.row && ct.col === t.col)) combinedTiles.push(t);
-          }
-        }
-      }
       used.add(key);
-      if (isLShape) {
-        result.push({ ...match, specialType: TILE_TYPE.AREA_BOMB, tiles: combinedTiles, length: combinedTiles.length });
-      } else if (match.length >= 5) {
-        result.push({ ...match, specialType: TILE_TYPE.AREA_BOMB });
+      if (match.type === 'Lshape' || match.length >= 5) {
+        // L/T shape or 5+ line: creates AWAKENED tile
+        result.push({ ...match, specialType: TILE_TYPE.AWAKENED });
       } else if (match.length === 4) {
         if (match.type === 'horizontal') result.push({ ...match, specialType: TILE_TYPE.ROW_BLAST });
         else result.push({ ...match, specialType: TILE_TYPE.COL_BLAST });
@@ -1367,11 +1386,22 @@ class TileRenderer {
       const cx = cs / 2;
       const cy = cs / 2;
       const pulse = Math.sin(this.pulsePhase) * 0.5 + 0.5;
-      this.specialRing.clear();
-      this.specialRing.circle(cx, cy, cs * 0.38);
-      this.specialRing.stroke({ width: 2 + pulse * 2, color: 0xF0A020, alpha: 0.6 + pulse * 0.4 });
-      const icons = { [TILE_TYPE.ROW_BLAST]: '↔', [TILE_TYPE.COL_BLAST]: '↕', [TILE_TYPE.AREA_BOMB]: '✦', [TILE_TYPE.RAINBOW]: '◉' };
-      this.specialIcon.text = icons[this.tile.type] || '';
+      if (this.tile.type === TILE_TYPE.AWAKENED) {
+        // Orange glowing double-ring with star
+        this.specialRing.clear();
+        this.specialRing.circle(cx, cy, cs * (0.36 + pulse * 0.06));
+        this.specialRing.stroke({ width: 2 + pulse * 3, color: 0xFF8C00, alpha: 0.5 + pulse * 0.4 });
+        this.specialRing.circle(cx, cy, cs * (0.45 + pulse * 0.08));
+        this.specialRing.stroke({ width: 1, color: 0xFFD700, alpha: 0.3 + pulse * 0.3 });
+        this.specialIcon.text = '★';
+        this.specialIcon.style.fill = 0xFF8C00;
+      } else {
+        this.specialRing.clear();
+        this.specialRing.circle(cx, cy, cs * 0.38);
+        this.specialRing.stroke({ width: 2 + pulse * 2, color: 0xF0A020, alpha: 0.6 + pulse * 0.4 });
+        const icons = { [TILE_TYPE.ROW_BLAST]: '↔', [TILE_TYPE.COL_BLAST]: '↕', [TILE_TYPE.AREA_BOMB]: '✦', [TILE_TYPE.RAINBOW]: '◉' };
+        this.specialIcon.text = icons[this.tile.type] || '';
+      }
     }
   }
 
@@ -2508,7 +2538,7 @@ function processMatchChain() {
       }
     }
 
-    // Create special tiles
+    // Create special tiles (including AWAKENED tiles from L/T/5+ matches)
     for (const sp of specialCleared) {
       GAME.board[sp.row][sp.col] = {
         color: sp.color,
@@ -2528,12 +2558,48 @@ function processMatchChain() {
       else if (sp.type === TILE_TYPE.COL_BLAST) { spLabel = '↕ 纵闪!'; spColor = 0x2ED573; }
       else if (sp.type === TILE_TYPE.AREA_BOMB) { spLabel = '✦ 炸弹!'; spColor = 0xFF4757; }
       else if (sp.type === TILE_TYPE.RAINBOW) { spLabel = '◉ 彩虹!'; spColor = 0xFFD32A; }
+      else if (sp.type === TILE_TYPE.AWAKENED) { spLabel = '★ 觉醒!'; spColor = 0xFF8C00; }
       if (spLabel) {
         showFloatingScoreText(spx, spy - 15, spLabel, spColor);
       }
       // Radiating ring effect
       GAME.fxSystem.shockwave(spx, spy, GAME.cellSize * 2);
       GAME.particlePool.spawn(spx, spy, spColor, 10, 4);
+      // For AWAKENED tiles, add orbiting stars visual by setting renderer
+      if (sp.type === TILE_TYPE.AWAKENED) {
+        const tr = getTileRenderer(sp.row, sp.col);
+        if (tr) {
+          tr.tile.type = TILE_TYPE.AWAKENED;
+          tr.updateSpecial();
+        }
+      }
+    }
+
+    // Trigger existing AWAKENED tiles that are near the cleared tiles
+    // (exclude newly created AWAKENED tiles — they should persist until next clear)
+    const newAwakenedKeys = new Set(specialCleared
+      .filter(sp => sp.type === TILE_TYPE.AWAKENED)
+      .map(sp => `${sp.row},${sp.col}`));
+    const awakenedTriggered = [];
+    for (let r = 0; r < GAME.rows; r++) {
+      for (let c = 0; c < GAME.cols; c++) {
+        const tile = GAME.board[r][c];
+        if (tile && tile.type === TILE_TYPE.AWAKENED) {
+          // Skip newly created awakened tiles
+          if (newAwakenedKeys.has(`${r},${c}`)) continue;
+          // Check if any cleared tile was adjacent (within 1 cell)
+          const nearCleared = clearedTiles.some(t =>
+            Math.abs(t.row - r) <= 1 && Math.abs(t.col - c) <= 1
+          );
+          if (nearCleared) {
+            awakenedTriggered.push({ r, c });
+          }
+        }
+      }
+    }
+    // Execute awakened tile effects (bomb or convert)
+    for (const aw of awakenedTriggered) {
+      triggerAwakenedTile(aw.r, aw.c);
     }
 
     // Calculate score
@@ -3818,6 +3884,123 @@ function spawnDropTrail(x, y, type, color) {
     life: 1, decay: 0.015,
     rotation: (Math.random() - 0.5) * 0.15,
   });
+}
+
+// ============================================================
+//  AWAKENED TILE — triggered when itself or adjacent tiles are cleared
+//  Randomly executes: bomb (3x3 explosion) or convert (row/col color change)
+// ============================================================
+function triggerAwakenedTile(r, c) {
+  const tile = GAME.board[r][c];
+  if (!tile || tile.type !== TILE_TYPE.AWAKENED) return;
+
+  const cs = GAME.cellSize;
+  const px = GAME.boardOffsetX + c * cs + cs / 2;
+  const py = GAME.boardOffsetY + r * cs + cs / 2;
+
+  // Lightning self-effect
+  GAME.fxSystem.shockwave(px, py, cs * 2);
+  GAME.particlePool.spawn(px, py, 0xFF8C00, 12, 5);
+
+  // Choose effect: bomb or convert
+  const effect = Math.random() < 0.5 ? 'bomb' : 'convert';
+
+  // Convert AWAKENED tile back to normal first
+  tile.type = TILE_TYPE.NORMAL;
+  const tr = getTileRenderer(r, c);
+  if (tr) { tr.tile.type = TILE_TYPE.NORMAL; tr.updateSpecial(); }
+
+  if (effect === 'bomb') {
+    showFloatingScoreText(px, py - 15, '觉醒爆炸!', 0xFF4757);
+    // Clear 3x3 area
+    const bombCleared = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < GAME.rows && nc >= 0 && nc < GAME.cols &&
+            GAME.layout[nr][nc] === CELL_STATUS.ACTIVE && GAME.board[nr][nc] &&
+            GAME.board[nr][nc].iceLayer === 0) {
+          bombCleared.push({ row: nr, col: nc });
+        }
+      }
+    }
+    // Clear tiles
+    for (const t of bombCleared) {
+      const tTile = GAME.board[t.row][t.col];
+      if (tTile) {
+        const tpx = GAME.boardOffsetX + t.col * cs + cs / 2;
+        const tpy = GAME.boardOffsetY + t.row * cs + cs / 2;
+        GAME.particlePool.spawn(tpx, tpy, COLORS[tTile.color].fill, 6, 4);
+      }
+      GAME.board[t.row][t.col] = null;
+    }
+    GAME.fxSystem.shockwave(px, py, cs * 2.5);
+  } else {
+    showFloatingScoreText(px, py - 15, '觉醒变色!', 0xFFD93D);
+    // Convert a row or column to this tile's color
+    const isRow = Math.random() < 0.5;
+    const convertColor = tile.color;
+    let converted = 0;
+    if (isRow) {
+      for (let cc = 0; cc < GAME.cols; cc++) {
+        if (GAME.layout[r][cc] === CELL_STATUS.ACTIVE && GAME.board[r][cc] &&
+            GAME.board[r][cc].iceLayer === 0) {
+          GAME.board[r][cc].color = convertColor;
+          const tTr = getTileRenderer(r, cc);
+          if (tTr) {
+            tTr.tile.color = convertColor;
+            tTr.drawGem();
+            if (tTr.iconSprite) { tTr.container.removeChild(tTr.iconSprite); tTr.iconSprite.destroy(); tTr.iconSprite = null; }
+            if (TILE_ICON_TEXTURE && COLOR_ICON_MAP[convertColor] !== undefined) {
+              const iconIdx = COLOR_ICON_MAP[convertColor];
+              const iconInfo = TILE_ICON_MAP[iconIdx];
+              if (iconInfo) {
+                const frame = new PIXI.Rectangle(iconInfo.x, iconInfo.y, TILE_ICON_SIZE, TILE_ICON_SIZE);
+                tTr.iconSprite = new PIXI.Sprite(new PIXI.Texture({ source: TILE_ICON_TEXTURE, frame }));
+                tTr.iconSprite.anchor.set(0.5);
+                tTr.iconSprite.x = tTr.cellSize / 2;
+                tTr.iconSprite.y = tTr.cellSize / 2;
+                const sz = (tTr.cellSize - tTr.cellSize * 0.16) * 0.72;
+                tTr.iconSprite.width = sz; tTr.iconSprite.height = sz;
+                tTr.iconSprite.alpha = 0.92;
+                tTr.container.addChild(tTr.iconSprite);
+              }
+            }
+          }
+          converted++;
+        }
+      }
+    } else {
+      for (let rr = 0; rr < GAME.rows; rr++) {
+        if (GAME.layout[rr][c] === CELL_STATUS.ACTIVE && GAME.board[rr][c] &&
+            GAME.board[rr][c].iceLayer === 0) {
+          GAME.board[rr][c].color = convertColor;
+          const tTr = getTileRenderer(rr, c);
+          if (tTr) {
+            tTr.tile.color = convertColor;
+            tTr.drawGem();
+            if (tTr.iconSprite) { tTr.container.removeChild(tTr.iconSprite); tTr.iconSprite.destroy(); tTr.iconSprite = null; }
+            if (TILE_ICON_TEXTURE && COLOR_ICON_MAP[convertColor] !== undefined) {
+              const iconIdx = COLOR_ICON_MAP[convertColor];
+              const iconInfo = TILE_ICON_MAP[iconIdx];
+              if (iconInfo) {
+                const frame = new PIXI.Rectangle(iconInfo.x, iconInfo.y, TILE_ICON_SIZE, TILE_ICON_SIZE);
+                tTr.iconSprite = new PIXI.Sprite(new PIXI.Texture({ source: TILE_ICON_TEXTURE, frame }));
+                tTr.iconSprite.anchor.set(0.5);
+                tTr.iconSprite.x = tTr.cellSize / 2;
+                tTr.iconSprite.y = tTr.cellSize / 2;
+                const sz = (tTr.cellSize - tTr.cellSize * 0.16) * 0.72;
+                tTr.iconSprite.width = sz; tTr.iconSprite.height = sz;
+                tTr.iconSprite.alpha = 0.92;
+                tTr.container.addChild(tTr.iconSprite);
+              }
+            }
+          }
+          converted++;
+        }
+      }
+    }
+  }
 }
 
 // ============================================================
