@@ -812,20 +812,26 @@ class GameRenderer {
         }
       }
     }
-    // Thin lines
+    // Thin lines (PixiJS v8: must call stroke() to render)
+    g.beginPath();
     g.lineStyle(1.5, THEME.gridThin, 1);
     for (let i = 1; i < s; i++) {
       if (i % bc === 0 || i % br === 0) continue;
       g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs);
       g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs);
     }
+    g.stroke();
     // Box lines (thick)
+    g.beginPath();
     g.lineStyle(3, THEME.gridThick, 1);
     for (let i = 0; i <= s; i += bc) { g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs); }
     for (let i = 0; i <= s; i += br) { g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs); }
+    g.stroke();
     // Outer border
+    g.beginPath();
     g.lineStyle(3, THEME.gridBorder, 1);
     g.roundRect(ox, oy, gs, gs, 6);
+    g.stroke();
     this.gridLayer.addChild(g);
   }
 
