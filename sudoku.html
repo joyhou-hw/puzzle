@@ -392,7 +392,7 @@ const THEME = {
   boardBg: 0x0a1628, boardBg2: 0x1a2a48,
   cellLight: 0xfafcfe, cellDark: 0xeef2f7, // alternating cell backgrounds
   cellBorder: 0xd0dae5, cellRadius: 5,
-  gridThin: 0xd8dfe6, gridThick: 0xa0b0c4, gridBorder: 0x7888a0,
+  gridThin: 0x9aa6b4, gridThick: 0x5a6a80, gridBorder: 0x3a4a60,
   givenText: 0x1a2332, userText: 0x5b8def, conflictText: 0xef5b5b, conflictTextGiven: 0xb03030, noteText: 0x8090a0,
   selectedBg: 0x5b8def, selectedAlpha: 0.22, sameValBg: 0x5b8def, sameValAlpha: 0.12,
   unitBg: 0x5b8def, unitAlpha: 0.06,
@@ -810,18 +810,18 @@ class GameRenderer {
       }
     }
     // Thin lines
-    g.lineStyle(1, THEME.gridThin, 0.6);
+    g.lineStyle(1, THEME.gridThin, 0.9);
     for (let i = 1; i < s; i++) {
       if (i % bc === 0 || i % br === 0) continue;
       g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs);
       g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs);
     }
     // Box lines (thick)
-    g.lineStyle(2, THEME.gridThick, 0.8);
+    g.lineStyle(2.5, THEME.gridThick, 1);
     for (let i = 0; i <= s; i += bc) { g.moveTo(ox + i * cs, oy); g.lineTo(ox + i * cs, oy + gs); }
     for (let i = 0; i <= s; i += br) { g.moveTo(ox, oy + i * cs); g.lineTo(ox + gs, oy + i * cs); }
     // Outer border
-    g.lineStyle(2.5, THEME.gridBorder, 1);
+    g.lineStyle(3, THEME.gridBorder, 1);
     g.roundRect(ox, oy, gs, gs, 6);
     this.gridLayer.addChild(g);
   }
