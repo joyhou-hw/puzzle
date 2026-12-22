@@ -1302,6 +1302,39 @@ class TileRenderer {
     this.container.addChild(this.iceCracks);
   }
 
+  updateIcon() {
+    // Remove old icon if any
+    if (this.iconSprite) {
+      if (this.iconSprite.parent) this.iconSprite.parent.removeChild(this.iconSprite);
+      this.iconSprite.destroy();
+      this.iconSprite = null;
+    }
+    // Create icon if texture is loaded and tile is normal type
+    if (TILE_ICON_TEXTURE && this.tile.type === TILE_TYPE.NORMAL && COLOR_ICON_MAP[this.tile.color] !== undefined) {
+      const cs = this.cellSize;
+      const cx = cs / 2;
+      const cy = cs / 2;
+      const pad = cs * 0.08;
+      const size = cs - pad * 2;
+      const iconIdx = COLOR_ICON_MAP[this.tile.color];
+      const iconInfo = TILE_ICON_MAP[iconIdx];
+      if (iconInfo) {
+        const frame = new PIXI.Rectangle(iconInfo.x, iconInfo.y, TILE_ICON_SIZE, TILE_ICON_SIZE);
+        this.iconSprite = new PIXI.Sprite(new PIXI.Texture({ source: TILE_ICON_TEXTURE, frame }));
+        this.iconSprite.anchor.set(0.5);
+        this.iconSprite.x = cx;
+        this.iconSprite.y = cy;
+        const iconSize = size * 0.72;
+        this.iconSprite.width = iconSize;
+        this.iconSprite.height = iconSize;
+        this.iconSprite.alpha = 0.92;
+        // Insert above gem but below shapeMarker/specialRing
+        const gemIdx = this.container.children.indexOf(this.gem);
+        this.container.addChildAt(this.iconSprite, gemIdx + 1);
+      }
+    }
+  }
+
   drawGem() {
     const cs = this.cellSize;
     const pad = cs * 0.08;
@@ -1698,6 +1731,12 @@ async function init() {
   // Load tile icon sprite sheet texture
   PIXI.Assets.load(TILE_ICON_SPRITE_SRC).then(tex => {
     TILE_ICON_TEXTURE = tex;
+    // Update icons on all existing tile renderers
+    if (GAME.tileRenderers) {
+      for (const tr of GAME.tileRenderers) {
+        if (tr) tr.updateIcon();
+      }
+    }
     if (GAME.state === 'PLAYING' || GAME.state === 'PAUSED') {
       renderAll();
     }
@@ -2029,6 +2068,148 @@ function continueGame(data) {
   renderAll();
 
   scheduleItemHint();
+}
+
+// ============================================================
+//  EASTER EGG — triple-click "连击" to convert a row/col/area
+//  to a single color with gorgeous butterfly swarm effect
+// ============================================================
+function triggerEasterEgg() {
+  if (GAME.state !== 'PLAYING' || GAME.animating) return;
+  if (!GAME.board || !GAME.rows || !GAME.cols) return;
+
+  // Pick a random color from the current palette
+  const targetColor = randInt(GAME.numColors);
+  // Choose effect type: row, column, or 3x3 area
+  const effectType = randInt(3); // 0=row, 1=col, 2=area
+  const centerR = randInt(GAME.rows);
+  const centerC = randInt(GAME.cols);
+  const cs = GAME.cellSize;
+  const affected = [];
+
+  if (effectType === 0) {
+    // Convert entire row
+    for (let c = 0; c < GAME.cols; c++) {
+      if (GAME.layout[centerR][c] === CELL_STATUS.ACTIVE && GAME.board[centerR][c] &&
+          GAME.board[centerR][c].iceLayer === 0 && GAME.board[centerR][c].type === TILE_TYPE.NORMAL) {
+        affected.push({ r: centerR, c });
+      }
+    }
+  } else if (effectType === 1) {
+    // Convert entire column
+    for (let r = 0; r < GAME.rows; r++) {
+      if (GAME.layout[r][centerC] === CELL_STATUS.ACTIVE && GAME.board[r][centerC] &&
+          GAME.board[r][centerC].iceLayer === 0 && GAME.board[r][centerC].type === TILE_TYPE.NORMAL) {
+        affected.push({ r, c: centerC });
+      }
+    }
+  } else {
+    // Convert 3x3 area
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const r = centerR + dr, c = centerC + dc;
+        if (r >= 0 && r < GAME.rows && c >= 0 && c < GAME.cols &&
+            GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c] &&
+            GAME.board[r][c].iceLayer === 0 && GAME.board[r][c].type === TILE_TYPE.NORMAL) {
+          affected.push({ r, c });
+        }
+      }
+    }
+  }
+
+  if (affected.length === 0) return;
+
+  // Change all affected tiles to target color
+  for (const t of affected) {
+    GAME.board[t.r][t.c].color = targetColor;
+    const tr = getTileRenderer(t.r, t.c);
+    if (tr) {
+      tr.tile.color = targetColor;
+      tr.drawGem();
+      tr.updateIcon();
+    }
+  }
+
+  // Spawn butterflies at each affected tile
+  for (const t of affected) {
+    const px = GAME.boardOffsetX + t.c * cs + cs / 2;
+    const py = GAME.boardOffsetY + t.r * cs + cs / 2;
+    // Spawn 2-3 butterflies per tile
+    const numButterflies = 2 + randInt(2);
+    for (let i = 0; i < numButterflies; i++) {
+      spawnEasterButterfly(px, py, COLORS[targetColor].fill);
+    }
+    // Sparkle
+    GAME.particlePool.spawn(px, py, COLORS[targetColor].fill, 6, 5);
+  }
+
+  // Central shockwave
+  const cx = GAME.boardOffsetX + centerC * cs + cs / 2;
+  const cy = GAME.boardOffsetY + centerR * cs + cs / 2;
+  GAME.fxSystem.shockwave(cx, cy, cs * 4);
+
+  // Floating text
+  showFloatingScoreText(cx, cy - 30, '彩蛋! 蝴蝶风暴!', 0xFF69B4);
+
+  // Auto-detect matches after conversion (delayed to let effects play)
+  setTimeout(() => {
+    if (GAME.state === 'PLAYING') {
+      processStep();
+    }
+  }, 600);
+}
+
+function spawnEasterButterfly(x, y, color) {
+  // Create butterfly as a PIXI Container with two wings
+  const butterfly = new PIXI.Container();
+  butterfly.x = x;
+  butterfly.y = y;
+
+  // Left wing
+  const leftWing = new PIXI.Graphics();
+  leftWing.ellipse(-6, -2, 7, 9);
+  leftWing.ellipse(-5, 6, 5, 6);
+  leftWing.fill({ color: color, alpha: 0.85 });
+  leftWing.stroke({ width: 1, color: 0xFFFFFF, alpha: 0.4 });
+  // Right wing
+  const rightWing = new PIXI.Graphics();
+  rightWing.ellipse(6, -2, 7, 9);
+  rightWing.ellipse(5, 6, 5, 6);
+  rightWing.fill({ color: color, alpha: 0.85 });
+  rightWing.stroke({ width: 1, color: 0xFFFFFF, alpha: 0.4 });
+  // Body
+  const body = new PIXI.Graphics();
+  body.ellipse(0, 0, 1.5, 8);
+  body.fill({ color: 0x333344 });
+  // Antennae
+  body.moveTo(0, -6);
+  body.lineTo(-2, -10);
+  body.moveTo(0, -6);
+  body.lineTo(2, -10);
+  body.stroke({ width: 0.8, color: 0x333344 });
+
+  butterfly.addChild(leftWing);
+  butterfly.addChild(rightWing);
+  butterfly.addChild(body);
+  butterfly._leftWing = leftWing;
+  butterfly._rightWing = rightWing;
+  butterfly._wingPhase = Math.random() * Math.PI * 2;
+
+  // Random flight direction
+  const angle = Math.random() * Math.PI * 2;
+  const speed = 1.5 + Math.random() * 2;
+
+  GAME.fullscreenFxLayer.addChild(butterfly);
+  GAME.fullscreenFx.push({
+    obj: butterfly,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed - 1, // slight upward drift
+    life: 1.0,
+    decay: 0.006 + Math.random() * 0.004,
+    rotation: (Math.random() - 0.5) * 0.05,
+    isButterfly: true,
+    wingPhase: Math.random() * Math.PI * 2,
+  });
 }
 
 // ============================================================
@@ -4440,6 +4621,25 @@ document.addEventListener('DOMContentLoaded', () => {
     $('tool-hint').onclick = () => useItem('hint');
     $('tool-shuffle').onclick = () => useItem('shuffle');
     $('tool-bomb').onclick = () => useItem('bomb');
+
+    // Easter egg: triple-click on "连击" label
+    (() => {
+      const chainLabel = document.querySelector('.stat-chip.moves .stat-label');
+      if (!chainLabel) return;
+      let chainClickCount = 0;
+      let chainClickTimer = null;
+      chainLabel.style.cursor = 'pointer';
+      chainLabel.style.userSelect = 'none';
+      chainLabel.addEventListener('click', () => {
+        chainClickCount++;
+        clearTimeout(chainClickTimer);
+        chainClickTimer = setTimeout(() => { chainClickCount = 0; }, 800);
+        if (chainClickCount >= 3) {
+          chainClickCount = 0;
+          triggerEasterEgg();
+        }
+      });
+    })();
     $('btn-result-menu').onclick = () => {
       $('result-modal').classList.remove('show');
       Storage.clearProgress();
