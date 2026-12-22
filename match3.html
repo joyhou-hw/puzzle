@@ -1,0 +1,2629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f0f4f8">
+<title>消消乐 · WebGL</title>
+<script src="pixi.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg:#f0f4f8; --surface:#fff; --surface-muted:#eef2f6;
+  --text:#1a2332; --text-muted:#6b7a8d; --border:rgba(26,35,50,0.10);
+  --brand:#5b8def; --brand-soft:rgba(91,141,239,0.1); --brand-text:#2d5cb8;
+  --accent:#a78bfa; --danger:#ef5b5b; --warning:#f0a020; --gold:#f0a020;
+  --shadow:0 2px 12px rgba(100,120,140,0.15);
+  --shadow-lg:0 8px 32px rgba(100,120,140,0.20);
+  --radius:8px; --radius-card:16px;
+  --font-sans: -apple-system, "SF Pro Text", "PingFang SC", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+html, body {
+  height: 100%; background: var(--bg); color: var(--text);
+  font: 14px/1.5 var(--font-sans); overflow: hidden; overscroll-behavior: none;
+}
+body { display: flex; flex-direction: column; }
+
+/* ---- Topbar ---- */
+.topbar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9fb 100%);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 6px rgba(100,120,140,0.08); z-index: 10;
+}
+.topbar .btn-back {
+  padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px;
+  cursor: pointer; white-space: nowrap; transition: all 0.15s; box-shadow: var(--shadow);
+  text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+}
+.topbar .btn-back:active { background: var(--brand-soft); color: var(--brand-text); }
+.topbar .stat-group { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; justify-content: center; }
+.topbar .stat-chip {
+  display: flex; flex-direction: column; align-items: center; padding: 2px 14px;
+  border-radius: 12px; background: var(--surface-muted); min-width: 60px;
+}
+.topbar .stat-chip .stat-label { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; }
+.topbar .stat-chip .stat-value { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--brand); }
+.topbar .stat-chip.moves .stat-value { color: var(--warning); }
+.topbar .diff-label {
+  font-size: 11px; color: var(--text-muted); padding: 3px 10px;
+  background: var(--surface-muted); border-radius: 12px; white-space: nowrap; font-weight: 500;
+}
+.topbar .spacer { flex: 0 0 auto; }
+.topbar .btn-icon {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 16px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s;
+  box-shadow: var(--shadow);
+}
+.topbar .btn-icon:active { background: var(--brand-soft); color: var(--brand); }
+
+/* ---- Game Container ---- */
+#game-container {
+  flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden;
+  background: linear-gradient(180deg, #1a0a2e 0%, #1e1a4e 50%, #1a2a4e 100%);
+}
+#game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+/* ---- Toolbar ---- */
+.toolbar {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+  gap: 8px; padding: 6px 12px; padding-bottom: max(6px, env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--border);
+}
+.tool-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 16px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface-muted); color: var(--text); font: inherit; font-size: 11px;
+  cursor: pointer; transition: all 0.15s; min-width: 56px; box-shadow: var(--shadow);
+}
+.tool-btn:active { background: var(--brand-soft); transform: scale(0.96); }
+.tool-btn .tool-icon { font-size: 18px; line-height: 1; }
+.tool-btn .tool-label { font-size: 10px; color: var(--text-muted); }
+.tool-btn.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-text); }
+.tool-btn.active .tool-label { color: var(--brand); }
+.tool-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ---- Screens / Overlays ---- */
+.screen-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: linear-gradient(180deg, #1a0a2e 0%, #2d1b4e 33%, #1a2a4e 66%, #1e3a5f 100%);
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 24px; gap: 20px; overflow-y: auto;
+}
+.screen-overlay.hidden { display: none; }
+.screen-title {
+  font-size: 36px; font-weight: 800; color: var(--brand);
+  text-shadow: 0 2px 16px rgba(91,141,239,0.20); letter-spacing: 4px;
+}
+.screen-subtitle { font-size: 12px; color: var(--text-muted); margin-top: -12px; letter-spacing: 2px; }
+.section { width: 100%; max-width: 360px; }
+.section-title { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+.option-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.option-btn {
+  padding: 14px 8px; border-radius: var(--radius); border: 2px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; text-align: center; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.option-btn .opt-desc { display: block; font-size: 10px; font-weight: 400; color: var(--text-muted); margin-top: 2px; }
+.option-btn .opt-stars { font-size: 11px; color: var(--gold); margin-top: 4px; }
+.option-btn:active { transform: scale(0.96); }
+.option-btn.selected {
+  border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text);
+  box-shadow: 0 0 16px rgba(91,141,239,0.25);
+}
+.btn-primary {
+  padding: 14px 48px; border-radius: 28px; border: none;
+  background: linear-gradient(135deg, #5b8def, #7b6ef6); color: #fff; font: inherit;
+  font-size: 16px; font-weight: 700; cursor: pointer; transition: all 0.15s;
+  box-shadow: 0 4px 20px rgba(91,141,239,0.35);
+}
+.btn-primary:active { transform: scale(0.97); box-shadow: 0 2px 10px rgba(91,141,239,0.3); }
+.btn-secondary {
+  padding: 10px 32px; border-radius: 24px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+  cursor: pointer; transition: all 0.15s; box-shadow: var(--shadow);
+}
+.btn-secondary:active { background: var(--surface-muted); transform: scale(0.97); }
+.btn-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+/* ---- Modal ---- */
+.modal-mask {
+  position: fixed; inset: 0; z-index: 200; background: rgba(26,35,50,0.4);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s; backdrop-filter: blur(8px);
+}
+.modal-mask.show { opacity: 1; pointer-events: auto; }
+.modal-card {
+  background: var(--surface); border-radius: var(--radius-card); padding: 32px 28px;
+  max-width: 320px; width: 100%; text-align: center;
+  border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+}
+.modal-title { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+.modal-title.win { color: var(--gold); text-shadow: 0 2px 16px rgba(240,160,32,0.25); }
+.modal-title.lose { color: var(--danger); }
+.modal-subtitle { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; }
+.modal-stars { font-size: 32px; margin-bottom: 12px; letter-spacing: 4px; }
+.modal-stars .star-active { color: var(--gold); }
+.modal-stars .star-inactive { color: var(--border); }
+.modal-stats { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.modal-stat-row { display: flex; justify-content: space-between; font-size: 14px; }
+.modal-stat-row .stat-label { color: var(--text-muted); }
+.modal-stat-row .stat-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ---- Pause Overlay ---- */
+.pause-overlay {
+  position: absolute; inset: 0; z-index: 50; background: rgba(10,10,30,0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  backdrop-filter: blur(8px); pointer-events: none; opacity: 0; transition: opacity 0.3s;
+}
+.pause-overlay.show { opacity: 1; pointer-events: auto; }
+.pause-icon { font-size: 48px; opacity: 0.6; }
+.pause-text { font-size: 18px; font-weight: 600; color: #ccc; }
+
+/* ---- Target progress bar ---- */
+.target-progress {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 6px; max-width: 200px; min-width: 80px;
+}
+.target-progress .progress-bar {
+  flex: 1 1 auto; height: 8px; border-radius: 999px; background: var(--surface-muted); overflow: hidden;
+}
+.target-progress .progress-fill {
+  height: 100%; width: 0%; background: linear-gradient(90deg, var(--brand), var(--accent));
+  border-radius: 999px; transition: width 0.3s ease;
+}
+.target-progress .progress-text { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- Topbar -->
+<div class="topbar" id="topbar" style="display:none;">
+  <a class="btn-back" href="menu.html">‹ 返回</a>
+  <div class="stat-chip">
+    <span class="stat-label">分数</span>
+    <span class="stat-value" id="score-display">0</span>
+  </div>
+  <div class="stat-chip moves">
+    <span class="stat-label">步数</span>
+    <span class="stat-value" id="moves-display">0</span>
+  </div>
+  <div class="target-progress">
+    <div class="progress-bar"><div class="progress-fill" id="target-fill"></div></div>
+    <span class="progress-text" id="target-text">0 / 2000</span>
+  </div>
+  <span class="diff-label" id="diff-label">入门</span>
+  <div class="spacer"></div>
+  <button class="btn-icon" id="btn-pause">⏸</button>
+</div>
+
+<!-- Game Container -->
+<div id="game-container">
+  <canvas id="game-canvas"></canvas>
+  <div class="pause-overlay" id="pause-overlay">
+    <div class="pause-icon">⏸</div>
+    <div class="pause-text">已暂停</div>
+    <button class="btn-primary" id="btn-resume">继续游戏</button>
+  </div>
+</div>
+
+<!-- Toolbar -->
+<div class="toolbar" id="toolbar" style="display:none;">
+  <button class="tool-btn" id="tool-hint">
+    <span class="tool-icon">💡</span>
+    <span class="tool-label">提示</span>
+  </button>
+  <button class="tool-btn" id="tool-shuffle">
+    <span class="tool-icon">🔀</span>
+    <span class="tool-label">洗牌</span>
+  </button>
+  <button class="tool-btn" id="tool-bomb">
+    <span class="tool-icon">💣</span>
+    <span class="tool-label">炸弹</span>
+  </button>
+</div>
+
+<!-- Start Screen -->
+<div class="screen-overlay" id="start-screen">
+  <div class="screen-title">消消乐</div>
+  <div class="screen-subtitle">MATCH 3 PUZZLE</div>
+  <div class="section">
+    <div class="section-title">选择难度</div>
+    <div class="option-grid" id="difficulty-grid"></div>
+  </div>
+  <div class="btn-row">
+    <button class="btn-primary" id="btn-start">开始游戏</button>
+    <button class="btn-secondary" id="btn-continue" style="display:none;">继续上次</button>
+  </div>
+</div>
+
+<!-- Win/Lose Modal -->
+<div class="modal-mask" id="result-modal">
+  <div class="modal-card">
+    <div class="modal-title" id="result-title">胜利！</div>
+    <div class="modal-subtitle" id="result-subtitle"></div>
+    <div class="modal-stars" id="result-stars"></div>
+    <div class="modal-stats">
+      <div class="modal-stat-row"><span class="stat-label">最终得分</span><span class="stat-value" id="result-score">0</span></div>
+      <div class="modal-stat-row"><span class="stat-label">目标分数</span><span class="stat-value" id="result-target">0</span></div>
+      <div class="modal-stat-row"><span class="stat-label">剩余步数</span><span class="stat-value" id="result-moves">0</span></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="btn-result-menu">返回菜单</button>
+      <button class="btn-primary" id="btn-result-replay">再玩一次</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ============================================================
+//  CONSTANTS
+// ============================================================
+const DIFFICULTIES = [
+  { name: '入门', rows: 6,  cols: 6,  colors: 5,  targetScore: 2000,  moves: 25, layouts: ['rectangle'], obstacles: 0, ices: 0, iceMaxLayers: 0 },
+  { name: '简单', rows: 7,  cols: 7,  colors: 6,  targetScore: 4000,  moves: 25, layouts: ['rectangle'], obstacles: 0, ices: 1, iceMaxLayers: 1 },
+  { name: '中等', rows: 8,  cols: 8,  colors: 7,  targetScore: 8000,  moves: 22, layouts: ['cross'], obstacles: 2, ices: 2, iceMaxLayers: 2 },
+  { name: '困难', rows: 8,  cols: 8,  colors: 8,  targetScore: 12000, moves: 20, layouts: ['diamond', 'lShape'], obstacles: 4, ices: 3, iceMaxLayers: 2 },
+  { name: '专家', rows: 9,  cols: 9,  colors: 9,  targetScore: 20000, moves: 20, layouts: ['ring', 'zShape'], obstacles: 5, ices: 4, iceMaxLayers: 3 },
+  { name: '大师', rows: 10, cols: 10, colors: 10, targetScore: 30000, moves: 18, layouts: ['honeycomb', 'cross', 'diamond', 'lShape', 'ring'], obstacles: 6, ices: 5, iceMaxLayers: 3 },
+];
+
+const COLORS = [
+  { fill: 0xFF4757, light: 0xFF6B81, glow: 0xFF4757 },
+  { fill: 0xFFA502, light: 0xFFBE33, glow: 0xFFA502 },
+  { fill: 0xFFD32A, light: 0xFFE066, glow: 0xFFD32A },
+  { fill: 0x2ED573, light: 0x5BE584, glow: 0x2ED573 },
+  { fill: 0x1E90FF, light: 0x4DA6FF, glow: 0x1E90FF },
+  { fill: 0x9B59B6, light: 0xB366CC, glow: 0x9B59B6 },
+  { fill: 0xE84393, light: 0xF368A0, glow: 0xE84393 },
+  { fill: 0x00CEC9, light: 0x33D6D2, glow: 0x00CEC9 },
+  { fill: 0xFD79A8, light: 0xFD9CB8, glow: 0xFD79A8 },
+  { fill: 0x6C5CE7, light: 0x8A7EEC, glow: 0x6C5CE7 },
+];
+
+const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'heart', 'hexagon', 'pentagon', 'cross', 'crescent'];
+
+const TILE_TYPE = { NORMAL: 0, ROW_BLAST: 1, COL_BLAST: 2, AREA_BOMB: 3, RAINBOW: 4 };
+const CELL_STATUS = { ACTIVE: 0, DISABLED: 1, OBSTACLE: 2 };
+
+// ============================================================
+//  LAYOUT TEMPLATES
+// ============================================================
+function layoutRectangle(rows, cols) {
+  const grid = [];
+  for (let r = 0; r < rows; r++) {
+    grid[r] = [];
+    for (let c = 0; c < cols; c++) grid[r][c] = CELL_STATUS.ACTIVE;
+  }
+  return grid;
+}
+
+function layoutCross(rows, cols) {
+  const grid = layoutRectangle(rows, cols);
+  const trimR = Math.floor(rows / 4);
+  const trimC = Math.floor(cols / 4);
+  for (let r = 0; r < trimR; r++) {
+    for (let c = 0; c < trimC; c++) {
+      grid[r][c] = CELL_STATUS.DISABLED;
+      grid[r][cols - 1 - c] = CELL_STATUS.DISABLED;
+      grid[rows - 1 - r][c] = CELL_STATUS.DISABLED;
+      grid[rows - 1 - r][cols - 1 - c] = CELL_STATUS.DISABLED;
+    }
+  }
+  return grid;
+}
+
+function layoutDiamond(rows, cols) {
+  const grid = [];
+  const cr = (rows - 1) / 2, cc = (cols - 1) / 2;
+  const maxDist = Math.min(rows, cols) / 2;
+  for (let r = 0; r < rows; r++) {
+    grid[r] = [];
+    for (let c = 0; c < cols; c++) {
+      const dist = Math.abs(r - cr) + Math.abs(c - cc);
+      grid[r][c] = dist <= maxDist ? CELL_STATUS.ACTIVE : CELL_STATUS.DISABLED;
+    }
+  }
+  return grid;
+}
+
+function layoutLShape(rows, cols) {
+  const grid = layoutRectangle(rows, cols);
+  const splitC = Math.ceil(cols * 0.5);
+  const splitR = Math.ceil(rows * 0.375);
+  for (let r = 0; r < splitR; r++) {
+    for (let c = splitC; c < cols; c++) grid[r][c] = CELL_STATUS.DISABLED;
+  }
+  return grid;
+}
+
+function layoutRing(rows, cols) {
+  const grid = layoutRectangle(rows, cols);
+  const innerStartR = Math.floor(rows * 0.25);
+  const innerEndR = Math.ceil(rows * 0.75);
+  const innerStartC = Math.floor(cols * 0.25);
+  const innerEndC = Math.ceil(cols * 0.75);
+  for (let r = innerStartR; r < innerEndR; r++) {
+    for (let c = innerStartC; c < innerEndC; c++) grid[r][c] = CELL_STATUS.DISABLED;
+  }
+  return grid;
+}
+
+function layoutZShape(rows, cols) {
+  const grid = [];
+  const offset = Math.floor(cols / 3);
+  for (let r = 0; r < rows; r++) {
+    grid[r] = [];
+    for (let c = 0; c < cols; c++) {
+      let active = false;
+      const band = Math.floor(r / Math.ceil(rows / 3));
+      if (band === 0) {
+        active = c >= offset;
+      } else if (band === 1) {
+        active = true;
+      } else {
+        active = c < cols - offset;
+      }
+      grid[r][c] = active ? CELL_STATUS.ACTIVE : CELL_STATUS.DISABLED;
+    }
+  }
+  return grid;
+}
+
+function layoutHoneycomb(rows, cols) {
+  const grid = [];
+  const cr = (rows - 1) / 2, cc = (cols - 1) / 2;
+  const ra = rows / 2, ca = cols / 2;
+  for (let r = 0; r < rows; r++) {
+    grid[r] = [];
+    for (let c = 0; c < cols; c++) {
+      const dr = (r - cr) / ra;
+      const dc = (c - cc) / ca;
+      const dist = dr * dr + dc * dc;
+      grid[r][c] = dist <= 1.05 ? CELL_STATUS.ACTIVE : CELL_STATUS.DISABLED;
+    }
+  }
+  return grid;
+}
+
+const LAYOUTS = {
+  rectangle: layoutRectangle,
+  cross: layoutCross,
+  diamond: layoutDiamond,
+  lShape: layoutLShape,
+  ring: layoutRing,
+  zShape: layoutZShape,
+  honeycomb: layoutHoneycomb,
+};
+
+// ============================================================
+//  UTILITY
+// ============================================================
+function randInt(n) { return Math.floor(Math.random() * n); }
+function shuffleArray(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = randInt(i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function $(id) { return document.getElementById(id); }
+
+// ============================================================
+//  BOARD MANAGER
+// ============================================================
+class BoardManager {
+  static generateBoard(rows, cols, numColors, layout, obstacles, ices, iceMaxLayers) {
+    const board = [];
+    for (let r = 0; r < rows; r++) {
+      board[r] = [];
+      for (let c = 0; c < cols; c++) {
+        board[r][c] = null;
+      }
+    }
+    // Place tiles on ACTIVE cells
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (layout[r][c] === CELL_STATUS.ACTIVE) {
+          let color, attempts = 0;
+          do {
+            color = randInt(numColors);
+            attempts++;
+          } while (this.wouldCauseMatch(board, layout, r, c, color) && attempts < 50);
+          board[r][c] = {
+            color: color,
+            type: TILE_TYPE.NORMAL,
+            iceLayer: 0,
+            phase: Math.random() * Math.PI * 2,
+          };
+        }
+      }
+    }
+    // Place obstacles
+    const activeCells = [];
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++)
+        if (layout[r][c] === CELL_STATUS.ACTIVE) activeCells.push({ r, c });
+    shuffleArray(activeCells);
+    let obPlaced = 0;
+    for (const cell of activeCells) {
+      if (obPlaced >= obstacles) break;
+      // Don't place obstacles on the edges to avoid blocking columns entirely
+      if (cell.r === 0) continue;
+      layout[cell.r][cell.c] = CELL_STATUS.OBSTACLE;
+      board[cell.r][cell.c] = null;
+      obPlaced++;
+    }
+    // Place ice on remaining active cells
+    const remainingActive = activeCells.filter(cell => layout[cell.r][cell.c] === CELL_STATUS.ACTIVE && board[cell.r][cell.c] !== null);
+    shuffleArray(remainingActive);
+    let icePlaced = 0;
+    for (const cell of remainingActive) {
+      if (icePlaced >= ices) break;
+      if (board[cell.r][cell.c]) {
+        board[cell.r][cell.c].iceLayer = 1 + randInt(iceMaxLayers || 1);
+        icePlaced++;
+      }
+    }
+    return board;
+  }
+
+  static wouldCauseMatch(board, layout, r, c, color) {
+    // Check horizontal: two to the left
+    if (c >= 2 && layout[r][c-1] === CELL_STATUS.ACTIVE && layout[r][c-2] === CELL_STATUS.ACTIVE &&
+        board[r][c-1] && board[r][c-2] &&
+        board[r][c-1].color === color && board[r][c-2].color === color) return true;
+    // Check vertical: two above
+    if (r >= 2 && layout[r-1][c] === CELL_STATUS.ACTIVE && layout[r-2][c] === CELL_STATUS.ACTIVE &&
+        board[r-1][c] && board[r-2][c] &&
+        board[r-1][c].color === color && board[r-2][c].color === color) return true;
+    // Check horizontal: one left + one right
+    if (c >= 1 && c + 1 < board[0].length && layout[r][c-1] === CELL_STATUS.ACTIVE && layout[r][c+1] === CELL_STATUS.ACTIVE &&
+        board[r][c-1] && board[r][c+1] &&
+        board[r][c-1].color === color && board[r][c+1].color === color) return true;
+    // Check vertical: one above + one below
+    if (r >= 1 && r + 1 < board.length && layout[r-1][c] === CELL_STATUS.ACTIVE && layout[r+1][c] === CELL_STATUS.ACTIVE &&
+        board[r-1][c] && board[r+1][c] &&
+        board[r-1][c].color === color && board[r+1][c].color === color) return true;
+    // Check two to the right
+    if (c + 2 < board[0].length && layout[r][c+1] === CELL_STATUS.ACTIVE && layout[r][c+2] === CELL_STATUS.ACTIVE &&
+        board[r][c+1] && board[r][c+2] &&
+        board[r][c+1].color === color && board[r][c+2].color === color) return true;
+    // Check two below
+    if (r + 2 < board.length && layout[r+1][c] === CELL_STATUS.ACTIVE && layout[r+2][c] === CELL_STATUS.ACTIVE &&
+        board[r+1][c] && board[r+2][c] &&
+        board[r+1][c].color === color && board[r+2][c].color === color) return true;
+    return false;
+  }
+
+  static isMatchable(board, layout, r, c) {
+    if (r < 0 || r >= board.length || c < 0 || c >= board[0].length) return false;
+    if (layout[r][c] !== CELL_STATUS.ACTIVE) return false;
+    if (!board[r][c]) return false;
+    if (board[r][c].iceLayer > 0) return false;
+    return true;
+  }
+
+  static isSwappable(board, layout, r, c) {
+    return this.isMatchable(board, layout, r, c);
+  }
+
+  static swap(board, r1, c1, r2, c2) {
+    const tmp = board[r1][c1];
+    board[r1][c1] = board[r2][c2];
+    board[r2][c2] = tmp;
+  }
+}
+
+// ============================================================
+//  MATCH DETECTOR
+// ============================================================
+class MatchDetector {
+  static findMatches(board, layout, rows, cols) {
+    const matches = [];
+    // Horizontal scan
+    for (let r = 0; r < rows; r++) {
+      let runStart = -1, runColor = -1, runTiles = [];
+      for (let c = 0; c <= cols; c++) {
+        const isMatchable = c < cols && BoardManager.isMatchable(board, layout, r, c);
+        const color = isMatchable ? board[r][c].color : -1;
+        const isMatchType = isMatchable && board[r][c].type === TILE_TYPE.NORMAL;
+        if (isMatchType && (runColor === -1 || color === runColor)) {
+          if (runStart === -1) { runStart = c; runColor = color; runTiles = [{ row: r, col: c }]; }
+          else runTiles.push({ row: r, col: c });
+        } else {
+          if (runTiles.length >= 3) {
+            matches.push({ type: 'horizontal', color: runColor, tiles: [...runTiles], length: runTiles.length });
+          }
+          if (isMatchType) {
+            runStart = c; runColor = color; runTiles = [{ row: r, col: c }];
+          } else {
+            runStart = -1; runColor = -1; runTiles = [];
+          }
+        }
+      }
+    }
+    // Vertical scan
+    for (let c = 0; c < cols; c++) {
+      let runStart = -1, runColor = -1, runTiles = [];
+      for (let r = 0; r <= rows; r++) {
+        const isMatchable = r < rows && BoardManager.isMatchable(board, layout, r, c);
+        const color = isMatchable ? board[r][c].color : -1;
+        const isMatchType = isMatchable && board[r][c].type === TILE_TYPE.NORMAL;
+        if (isMatchType && (runColor === -1 || color === runColor)) {
+          if (runStart === -1) { runStart = r; runColor = color; runTiles = [{ row: r, col: c }]; }
+          else runTiles.push({ row: r, col: c });
+        } else {
+          if (runTiles.length >= 3) {
+            matches.push({ type: 'vertical', color: runColor, tiles: [...runTiles], length: runTiles.length });
+          }
+          if (isMatchType) {
+            runStart = r; runColor = color; runTiles = [{ row: r, col: c }];
+          } else {
+            runStart = -1; runColor = -1; runTiles = [];
+          }
+        }
+      }
+    }
+    return matches;
+  }
+
+  static classifyAndAssignSpecials(matches) {
+    const result = [];
+    const used = new Set();
+    for (const match of matches) {
+      const key = match.tiles.map(t => `${t.row},${t.col}`).sort().join('|');
+      if (used.has(key)) continue;
+      // Check for L/T shape: find overlapping tiles with other matches
+      let isLShape = false;
+      let combinedTiles = [...match.tiles];
+      for (const other of matches) {
+        if (other === match) continue;
+        const otherKey = other.tiles.map(t => `${t.row},${t.col}`).sort().join('|');
+        if (used.has(otherKey)) continue;
+        const overlap = match.tiles.some(t => other.tiles.some(ot => t.row === ot.row && t.col === ot.col));
+        if (overlap) {
+          isLShape = true;
+          used.add(otherKey);
+          for (const t of other.tiles) {
+            if (!combinedTiles.some(ct => ct.row === t.row && ct.col === t.col)) combinedTiles.push(t);
+          }
+        }
+      }
+      used.add(key);
+      if (isLShape) {
+        result.push({ ...match, specialType: TILE_TYPE.AREA_BOMB, tiles: combinedTiles, length: combinedTiles.length });
+      } else if (match.length >= 5) {
+        result.push({ ...match, specialType: TILE_TYPE.AREA_BOMB });
+      } else if (match.length === 4) {
+        if (match.type === 'horizontal') result.push({ ...match, specialType: TILE_TYPE.ROW_BLAST });
+        else result.push({ ...match, specialType: TILE_TYPE.COL_BLAST });
+      } else {
+        result.push({ ...match, specialType: TILE_TYPE.NORMAL });
+      }
+    }
+    return result;
+  }
+}
+
+// ============================================================
+//  GRAVITY PROCESSOR
+// ============================================================
+class GravityProcessor {
+  static applyGravity(board, layout, rows, cols) {
+    const moves = [];
+    for (let c = 0; c < cols; c++) {
+      // Split column into segments by OBSTACLE rows
+      const segments = [];
+      let segStart = 0;
+      for (let r = 0; r <= rows; r++) {
+        if (r === rows || layout[r][c] === CELL_STATUS.OBSTACLE) {
+          if (segStart < r) segments.push([segStart, r - 1]);
+          segStart = r + 1;
+        }
+      }
+      for (const [startR, endR] of segments) {
+        // Collect non-null tiles that can fall (iceLayer === 0), preserving ice tiles in place
+        const fallTiles = [];
+        const iceTiles = [];
+        for (let r = startR; r <= endR; r++) {
+          if (board[r][c]) {
+            if (board[r][c].iceLayer > 0) {
+              iceTiles.push({ tile: board[r][c], origR: r });
+            } else {
+              fallTiles.push({ tile: board[r][c], origR: r });
+            }
+          }
+        }
+        // Rebuild segment: ice tiles stay at their positions, fall tiles fill gaps
+        // First clear segment
+        for (let r = startR; r <= endR; r++) board[r][c] = null;
+        // Place ice tiles back at original positions
+        for (const it of iceTiles) board[it.origR][c] = it.tile;
+        // Place fall tiles from bottom up, skipping ice positions
+        let writeR = endR;
+        for (let i = fallTiles.length - 1; i >= 0; i--) {
+          while (writeR >= startR && board[writeR][c] !== null) writeR--;
+          if (writeR < startR) break;
+          const ft = fallTiles[i];
+          if (ft.origR !== writeR) {
+            moves.push({ from: { r: ft.origR, c }, to: { r: writeR, c }, isNew: false });
+          }
+          board[writeR][c] = ft.tile;
+          writeR--;
+        }
+        // Fill remaining ACTIVE empty cells with new tiles
+        for (let r = writeR; r >= startR; r--) {
+          if (board[r][c] === null && layout[r][c] === CELL_STATUS.ACTIVE) {
+            board[r][c] = {
+              color: randInt(GAME.numColors),
+              type: TILE_TYPE.NORMAL,
+              iceLayer: 0,
+              phase: Math.random() * Math.PI * 2,
+            };
+            moves.push({ from: { r: startR - 1, c }, to: { r, c }, isNew: true });
+          }
+        }
+      }
+    }
+    return moves;
+  }
+}
+
+// ============================================================
+//  SPECIAL TILE MANAGER
+// ============================================================
+class SpecialTileManager {
+  static activateSpecial(board, layout, row, col, rows, cols, targetColor) {
+    const cleared = [];
+    const tile = board[row] && board[row][col];
+    if (!tile) return cleared;
+    switch (tile.type) {
+      case TILE_TYPE.ROW_BLAST:
+        for (let c = 0; c < cols; c++) {
+          if (layout[row][c] === CELL_STATUS.OBSTACLE) break;
+          if (layout[row][c] === CELL_STATUS.ACTIVE && board[row][c]) {
+            if (board[row][c].iceLayer === 0) {
+              cleared.push({ row, col: c });
+            }
+          }
+        }
+        break;
+      case TILE_TYPE.COL_BLAST:
+        for (let r = 0; r < rows; r++) {
+          if (layout[r][col] === CELL_STATUS.OBSTACLE) break;
+          if (layout[r][col] === CELL_STATUS.ACTIVE && board[r][col]) {
+            if (board[r][col].iceLayer === 0) {
+              cleared.push({ row: r, col });
+            }
+          }
+        }
+        break;
+      case TILE_TYPE.AREA_BOMB:
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = row + dr, nc = col + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols &&
+                layout[nr][nc] === CELL_STATUS.ACTIVE && board[nr][nc] &&
+                board[nr][nc].iceLayer === 0) {
+              cleared.push({ row: nr, col: nc });
+            }
+          }
+        }
+        break;
+      case TILE_TYPE.RAINBOW:
+        const color = targetColor !== undefined ? targetColor : tile.color;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (layout[r][c] === CELL_STATUS.ACTIVE && board[r][c] &&
+                board[r][c].color === color && board[r][c].iceLayer === 0) {
+              cleared.push({ row: r, col: c });
+            }
+          }
+        }
+        break;
+    }
+    return cleared;
+  }
+}
+
+// ============================================================
+//  ICE MANAGER
+// ============================================================
+class IceManager {
+  static processIceDamage(board, layout, clearedTiles, rows, cols) {
+    const damaged = [];
+    const checked = new Set();
+    for (const ct of clearedTiles) {
+      const neighbors = [
+        { r: ct.row - 1, c: ct.col },
+        { r: ct.row + 1, c: ct.col },
+        { r: ct.row, c: ct.col - 1 },
+        { r: ct.row, c: ct.col + 1 },
+      ];
+      for (const n of neighbors) {
+        if (n.r >= 0 && n.r < rows && n.c >= 0 && n.c < cols &&
+            layout[n.r][n.c] === CELL_STATUS.ACTIVE && board[n.r][n.c] &&
+            board[n.r][n.c].iceLayer > 0) {
+          const key = `${n.r},${n.c}`;
+          if (checked.has(key)) continue;
+          checked.add(key);
+          board[n.r][n.c].iceLayer--;
+          damaged.push({ row: n.r, col: n.c, newLayer: board[n.r][n.c].iceLayer, melted: board[n.r][n.c].iceLayer === 0 });
+        }
+      }
+    }
+    return damaged;
+  }
+
+  static bombIceDamage(board, layout, centerRow, centerCol, rows, cols) {
+    const damaged = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = centerRow + dr, nc = centerCol + dc;
+        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols &&
+            layout[nr][nc] === CELL_STATUS.ACTIVE && board[nr][nc] &&
+            board[nr][nc].iceLayer > 0) {
+          board[nr][nc].iceLayer--;
+          damaged.push({ row: nr, col: nc, newLayer: board[nr][nc].iceLayer, melted: board[nr][nc].iceLayer === 0 });
+        }
+      }
+    }
+    return damaged;
+  }
+}
+
+// ============================================================
+//  DEADLOCK DETECTOR
+// ============================================================
+class DeadlockDetector {
+  static hasValidMove(board, layout, rows, cols) {
+    const hint = this.findHint(board, layout, rows, cols);
+    return hint !== null;
+  }
+
+  static findHint(board, layout, rows, cols) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!BoardManager.isSwappable(board, layout, r, c)) continue;
+        // Try swap right
+        if (c + 1 < cols && BoardManager.isSwappable(board, layout, r, c + 1)) {
+          BoardManager.swap(board, r, c, r, c + 1);
+          const matches = MatchDetector.findMatches(board, layout, rows, cols);
+          BoardManager.swap(board, r, c, r, c + 1);
+          if (matches.length > 0) return [{ r, c }, { r, c: c + 1 }];
+        }
+        // Try swap down
+        if (r + 1 < rows && BoardManager.isSwappable(board, layout, r + 1, c)) {
+          BoardManager.swap(board, r, c, r + 1, c);
+          const matches = MatchDetector.findMatches(board, layout, rows, cols);
+          BoardManager.swap(board, r, c, r + 1, c);
+          if (matches.length > 0) return [{ r, c }, { r: r + 1, c }];
+        }
+      }
+    }
+    return null;
+  }
+
+  static shuffle(board, layout, rows, cols) {
+    const swappable = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (BoardManager.isSwappable(board, layout, r, c)) swappable.push({ r, c });
+      }
+    }
+    if (swappable.length < 2) return;
+    const colors = swappable.map(s => board[s.r][s.c].color);
+    shuffleArray(colors);
+    for (let i = 0; i < swappable.length; i++) {
+      board[swappable[i].r][swappable[i].c].color = colors[i];
+    }
+  }
+}
+
+// ============================================================
+//  STORAGE
+// ============================================================
+class Storage {
+  static saveProgress(data) {
+    try { localStorage.setItem('match3_progress', JSON.stringify(data)); } catch (e) {}
+  }
+  static loadProgress() {
+    try { return JSON.parse(localStorage.getItem('match3_progress')); } catch (e) { return null; }
+  }
+  static clearProgress() {
+    try { localStorage.removeItem('match3_progress'); } catch (e) {}
+  }
+  static saveRecord(diffIndex, score, stars, completed) {
+    try {
+      const records = this.loadRecords() || {};
+      const key = String(diffIndex);
+      if (!records[key] || score > records[key].bestScore) {
+        records[key] = { bestScore: score, stars, completed };
+      } else if (stars > records[key].stars) {
+        records[key].stars = stars;
+      }
+      localStorage.setItem('match3_records', JSON.stringify(records));
+    } catch (e) {}
+  }
+  static loadRecords() {
+    try { return JSON.parse(localStorage.getItem('match3_records')); } catch (e) { return null; }
+  }
+}
+
+// ============================================================
+//  SHAPE DRAWING HELPERS
+// ============================================================
+function drawShape(gfx, shape, cx, cy, size, color, alpha) {
+  gfx.clear();
+  const s = size;
+  switch (shape) {
+    case 'circle':
+      gfx.circle(cx, cy, s);
+      break;
+    case 'square':
+      gfx.rect(cx - s, cy - s, s * 2, s * 2);
+      break;
+    case 'triangle':
+      gfx.moveTo(cx, cy - s);
+      gfx.lineTo(cx + s * 0.866, cy + s * 0.5);
+      gfx.lineTo(cx - s * 0.866, cy + s * 0.5);
+      gfx.lineTo(cx, cy - s);
+      break;
+    case 'diamond':
+      gfx.moveTo(cx, cy - s);
+      gfx.lineTo(cx + s * 0.7, cy);
+      gfx.lineTo(cx, cy + s);
+      gfx.lineTo(cx - s * 0.7, cy);
+      gfx.lineTo(cx, cy - s);
+      break;
+    case 'star':
+      for (let i = 0; i < 10; i++) {
+        const angle = (Math.PI * 2 * i) / 10 - Math.PI / 2;
+        const r = i % 2 === 0 ? s : s * 0.4;
+        const px = cx + Math.cos(angle) * r;
+        const py = cy + Math.sin(angle) * r;
+        if (i === 0) gfx.moveTo(px, py);
+        else gfx.lineTo(px, py);
+      }
+      gfx.lineTo(cx, cy - s);
+      break;
+    case 'heart':
+      gfx.moveTo(cx, cy + s * 0.5);
+      gfx.bezierCurveTo(cx - s * 1.2, cy - s * 0.2, cx - s * 0.5, cy - s, cx, cy - s * 0.2);
+      gfx.bezierCurveTo(cx + s * 0.5, cy - s, cx + s * 1.2, cy - s * 0.2, cx, cy + s * 0.5);
+      break;
+    case 'hexagon':
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI * 2 * i) / 6;
+        const px = cx + Math.cos(angle) * s;
+        const py = cy + Math.sin(angle) * s;
+        if (i === 0) gfx.moveTo(px, py);
+        else gfx.lineTo(px, py);
+      }
+      gfx.lineTo(cx + s, cy);
+      break;
+    case 'pentagon':
+      for (let i = 0; i < 5; i++) {
+        const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
+        const px = cx + Math.cos(angle) * s;
+        const py = cy + Math.sin(angle) * s;
+        if (i === 0) gfx.moveTo(px, py);
+        else gfx.lineTo(px, py);
+      }
+      gfx.lineTo(cx, cy - s);
+      break;
+    case 'cross':
+      const t = s * 0.35;
+      gfx.moveTo(cx - t, cy - s);
+      gfx.lineTo(cx + t, cy - s);
+      gfx.lineTo(cx + t, cy - t);
+      gfx.lineTo(cx + s, cy - t);
+      gfx.lineTo(cx + s, cy + t);
+      gfx.lineTo(cx + t, cy + t);
+      gfx.lineTo(cx + t, cy + s);
+      gfx.lineTo(cx - t, cy + s);
+      gfx.lineTo(cx - t, cy + t);
+      gfx.lineTo(cx - s, cy + t);
+      gfx.lineTo(cx - s, cy - t);
+      gfx.lineTo(cx - t, cy - t);
+      gfx.lineTo(cx - t, cy - s);
+      break;
+    case 'crescent':
+      gfx.arc(cx, cy, s, -Math.PI * 0.3, Math.PI * 0.3, true);
+      gfx.arc(cx + s * 0.3, cy, s * 0.9, Math.PI * 0.3, -Math.PI * 0.3, false);
+      break;
+    default:
+      gfx.circle(cx, cy, s);
+      break;
+  }
+  gfx.fill({ color, alpha });
+}
+
+// ============================================================
+//  PARTICLE POOL
+// ============================================================
+class ParticlePool {
+  constructor() {
+    this.particles = [];
+    this.maxParticles = 200;
+  }
+  spawn(x, y, color, count, speed) {
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= this.maxParticles) break;
+      const angle = Math.random() * Math.PI * 2;
+      const spd = speed * (0.5 + Math.random() * 0.8);
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - speed * 0.3,
+        life: 1.0,
+        decay: 0.02 + Math.random() * 0.02,
+        size: 3 + Math.random() * 4,
+        color,
+        gravity: 0.15,
+      });
+    }
+  }
+  update() {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += p.gravity;
+      p.vx *= 0.97;
+      p.life -= p.decay;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+  render(gfx) {
+    for (const p of this.particles) {
+      const alpha = clamp(p.life, 0, 1);
+      gfx.circle(p.x, p.y, p.size * p.life);
+      gfx.fill({ color: p.color, alpha });
+    }
+  }
+  clear() { this.particles = []; }
+}
+
+// ============================================================
+//  FX SYSTEM (separate from particle pool)
+// ============================================================
+class FXSystem {
+  constructor() {
+    this.effects = [];
+  }
+  add(effect) { this.effects.push(effect); }
+  update() {
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      const e = this.effects[i];
+      e.life -= e.decay;
+      e.t += 1;
+      if (e.update) e.update();
+      if (e.life <= 0) this.effects.splice(i, 1);
+    }
+  }
+  render(gfx) {
+    for (const e of this.effects) {
+      e.render(gfx);
+    }
+  }
+  clear() { this.effects = []; }
+
+  laserRow(x, y, width) {
+    this.add({
+      type: 'laserRow', x, y, width, life: 1, decay: 0.08, t: 0,
+      render(g) {
+        const alpha = clamp(this.life, 0, 1);
+        g.rect(this.x, this.y - 8, this.width, 16);
+        g.fill({ color: 0xFFFFFF, alpha: alpha * 0.8 });
+        g.rect(this.x, this.y - 3, this.width, 6);
+        g.fill({ color: 0xFFE066, alpha });
+      }
+    });
+  }
+  laserCol(x, y, height) {
+    this.add({
+      type: 'laserCol', x, y, height, life: 1, decay: 0.08, t: 0,
+      render(g) {
+        const alpha = clamp(this.life, 0, 1);
+        g.rect(this.x - 8, this.y, 16, this.height);
+        g.fill({ color: 0xFFFFFF, alpha: alpha * 0.8 });
+        g.rect(this.x - 3, this.y, 6, this.height);
+        g.fill({ color: 0xFFE066, alpha });
+      }
+    });
+  }
+  shockwave(x, y, maxRadius) {
+    this.add({
+      type: 'shockwave', x, y, maxRadius, life: 1, decay: 0.05, t: 0,
+      render(g) {
+        const progress = 1 - this.life;
+        const r = this.maxRadius * progress;
+        g.circle(this.x, this.y, r);
+        g.stroke({ width: 4 * this.life, color: 0xFFE066, alpha: this.life });
+      }
+    });
+  }
+  chainWave(x, y, level) {
+    this.add({
+      type: 'chainWave', x, y, level, life: 1, decay: 0.06, t: 0,
+      render(g) {
+        const r = (1 - this.life) * 40 * (1 + this.level * 0.3);
+        g.circle(this.x, this.y, r);
+        g.stroke({ width: 3, color: 0xA78BFA, alpha: this.life * 0.7 });
+      }
+    });
+  }
+  fireworks(x, y) {
+    for (let i = 0; i < 5; i++) {
+      const angle = (Math.PI * 2 * i) / 5 + Math.random() * 0.3;
+      const dist = 20 + Math.random() * 30;
+      this.add({
+        type: 'firework', x, y, life: 1, decay: 0.04, t: 0,
+        angle, dist, color: COLORS[randInt(COLORS.length)].fill,
+        render(g) {
+          const px = this.x + Math.cos(this.angle) * this.dist * (1 - this.life);
+          const py = this.y + Math.sin(this.angle) * this.dist * (1 - this.life);
+          g.circle(px, py, 6 * this.life);
+          g.fill({ color: this.color, alpha: this.life });
+        }
+      });
+    }
+  }
+  floatingScore(x, y, text, color) {
+    this.add({
+      type: 'floatScore', x, y, text, color, life: 1, decay: 0.02, t: 0,
+      render(g) {
+        // Handled by text layer instead
+      }
+    });
+  }
+}
+
+// ============================================================
+//  RENDERERS
+// ============================================================
+class TileRenderer {
+  constructor(tile, cellSize, row, col) {
+    this.tile = tile;
+    this.cellSize = cellSize;
+    this.row = row;
+    this.col = col;
+    this.container = new PIXI.Container();
+    this.selected = false;
+    this.pulsePhase = 0;
+    this.build();
+  }
+
+  build() {
+    const cs = this.cellSize;
+    const pad = cs * 0.08;
+    const size = cs - pad * 2;
+    const cx = cs / 2;
+    const cy = cs / 2;
+
+    // Shadow
+    this.shadow = new PIXI.Graphics();
+    this.shadow.ellipse(cx, cy + size * 0.42, size * 0.35, size * 0.1);
+    this.shadow.fill({ color: 0x000000, alpha: 0.18 });
+    this.container.addChild(this.shadow);
+
+    // Gem
+    this.gem = new PIXI.Graphics();
+    this.drawGem();
+    this.container.addChild(this.gem);
+
+    // Shape marker
+    this.shapeMarker = new PIXI.Graphics();
+    drawShape(this.shapeMarker, SHAPES[this.tile.color], cx, cy, size * 0.22, 0xFFFFFF, 0.3);
+    this.container.addChild(this.shapeMarker);
+
+    // Highlight (selection)
+    this.highlight = new PIXI.Graphics();
+    this.highlight.visible = false;
+    this.container.addChild(this.highlight);
+
+    // Sparkle stars (selection effect)
+    this.sparkles = new PIXI.Container();
+    this.sparkles.visible = false;
+    this.container.addChild(this.sparkles);
+    this.sparkleStars = [];
+    for (let i = 0; i < 6; i++) {
+      const star = new PIXI.Graphics();
+      this.sparkles.addChild(star);
+      this.sparkleStars.push({
+        gfx: star,
+        angle: (Math.PI * 2 * i) / 6,
+        baseDist: size * 0.55,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    // Special ring
+    this.specialRing = new PIXI.Graphics();
+    this.specialRing.visible = false;
+    this.container.addChild(this.specialRing);
+
+    // Special icon
+    this.specialIcon = new PIXI.Text({
+      text: '',
+      style: { fontFamily: 'sans-serif', fontSize: Math.max(10, cs * 0.28), fill: 0xFFFFFF, fontWeight: 'bold' }
+    });
+    this.specialIcon.anchor.set(0.5);
+    this.specialIcon.x = cx;
+    this.specialIcon.y = cy;
+    this.specialIcon.visible = false;
+    this.container.addChild(this.specialIcon);
+
+    // Ice layer overlay
+    this.iceOverlay = new PIXI.Graphics();
+    this.drawIce();
+    this.container.addChild(this.iceOverlay);
+
+    // Ice cracks
+    this.iceCracks = new PIXI.Graphics();
+    this.drawIceCracks();
+    this.container.addChild(this.iceCracks);
+  }
+
+  drawGem() {
+    const cs = this.cellSize;
+    const pad = cs * 0.08;
+    const size = cs - pad * 2;
+    const r = size * 0.22;
+    const cx = cs / 2;
+    const cy = cs / 2;
+    const colorData = COLORS[this.tile.color];
+    this.gem.clear();
+    this.gem.roundRect(pad, pad, size, size, r);
+    this.gem.fill({ color: colorData.fill, alpha: 1 });
+    this.gem.stroke({ width: 2, color: colorData.light, alpha: 0.6 });
+    // Glossy highlight
+    this.gem.roundRect(pad + size * 0.12, pad + size * 0.08, size * 0.4, size * 0.3, r * 0.5);
+    this.gem.fill({ color: 0xFFFFFF, alpha: 0.25 });
+  }
+
+  drawIce() {
+    if (this.tile.iceLayer <= 0) {
+      this.iceOverlay.clear();
+      return;
+    }
+    const cs = this.cellSize;
+    const pad = cs * 0.04;
+    const size = cs - pad * 2;
+    const alpha = this.tile.iceLayer === 1 ? 0.35 : this.tile.iceLayer === 2 ? 0.55 : 0.75;
+    this.iceOverlay.clear();
+    this.iceOverlay.roundRect(pad, pad, size, size, size * 0.2);
+    this.iceOverlay.fill({ color: 0x6ECFF6, alpha });
+    this.iceOverlay.stroke({ width: 2, color: 0xFFFFFF, alpha: alpha * 0.8 });
+  }
+
+  drawIceCracks() {
+    if (this.tile.iceLayer < 2) {
+      this.iceCracks.clear();
+      return;
+    }
+    const cs = this.cellSize;
+    this.iceCracks.clear();
+    const cx = cs / 2;
+    const cy = cs / 2;
+    this.iceCracks.moveTo(cx - cs * 0.2, cy - cs * 0.15);
+    this.iceCracks.lineTo(cx + cs * 0.1, cy + cs * 0.05);
+    this.iceCracks.lineTo(cx + cs * 0.25, cy - cs * 0.2);
+    this.iceCracks.stroke({ width: 1.5, color: 0xFFFFFF, alpha: 0.6 });
+    this.iceCracks.moveTo(cx + cs * 0.15, cy + cs * 0.2);
+    this.iceCracks.lineTo(cx - cs * 0.1, cy + cs * 0.1);
+    this.iceCracks.stroke({ width: 1.5, color: 0xFFFFFF, alpha: 0.4 });
+  }
+
+  updateSelected(selected) {
+    this.selected = selected;
+    this.highlight.visible = selected;
+    this.sparkles.visible = selected;
+    if (selected) {
+      const cs = this.cellSize;
+      const pad = cs * 0.02;
+      const size = cs - pad * 2;
+      // Double-stroke highlight: outer glow + inner ring
+      this.highlight.clear();
+      // Outer glow ring (thicker, golden)
+      this.highlight.roundRect(pad - 1, pad - 1, size + 2, size + 2, size * 0.22);
+      this.highlight.stroke({ width: 4, color: 0xFFD700, alpha: 0.85 });
+      // Inner white ring
+      this.highlight.roundRect(pad + 2, pad + 2, size - 4, size - 4, size * 0.2);
+      this.highlight.stroke({ width: 2, color: 0xFFFFFF, alpha: 0.95 });
+      // Corner accent dots
+      const corners = [[pad, pad], [cs - pad, pad], [pad, cs - pad], [cs - pad, cs - pad]];
+      for (const [cx, cy] of corners) {
+        this.highlight.circle(cx, cy, 3);
+        this.highlight.fill({ color: 0xFFE066, alpha: 0.9 });
+      }
+    }
+  }
+
+  updateSpecial() {
+    const isSpecial = this.tile.type !== TILE_TYPE.NORMAL;
+    this.specialRing.visible = isSpecial;
+    this.specialIcon.visible = isSpecial;
+    if (isSpecial) {
+      const cs = this.cellSize;
+      const cx = cs / 2;
+      const cy = cs / 2;
+      const pulse = Math.sin(this.pulsePhase) * 0.5 + 0.5;
+      this.specialRing.clear();
+      this.specialRing.circle(cx, cy, cs * 0.38);
+      this.specialRing.stroke({ width: 2 + pulse * 2, color: 0xF0A020, alpha: 0.6 + pulse * 0.4 });
+      const icons = { [TILE_TYPE.ROW_BLAST]: '↔', [TILE_TYPE.COL_BLAST]: '↕', [TILE_TYPE.AREA_BOMB]: '✦', [TILE_TYPE.RAINBOW]: '◉' };
+      this.specialIcon.text = icons[this.tile.type] || '';
+    }
+  }
+
+  update(time) {
+    this.pulsePhase += 0.08;
+    // Floating animation — offset from base position, not overwrite
+    const floatY = Math.sin(time * 0.003 + this.tile.phase) * 2;
+    const baseX = GAME.boardOffsetX + this.col * GAME.cellSize;
+    const baseY = GAME.boardOffsetY + this.row * GAME.cellSize;
+    this.container.x = baseX;
+    this.container.y = baseY + floatY;
+    this.updateSpecial();
+
+    // Animate sparkle stars when selected
+    if (this.selected) {
+      const cs = this.cellSize;
+      const cx = cs / 2;
+      const cy = cs / 2;
+      for (const s of this.sparkleStars) {
+        const t = time * 0.005 + s.phase;
+        const dist = s.baseDist + Math.sin(t * 2) * 3;
+        const sx = cx + Math.cos(s.angle + t * 0.5) * dist;
+        const sy = cy + Math.sin(s.angle + t * 0.5) * dist;
+        const size = 2 + Math.abs(Math.sin(t * 3)) * 3;
+        const alpha = 0.4 + Math.abs(Math.sin(t * 2.5)) * 0.6;
+        s.gfx.clear();
+        // Draw 4-point star
+        s.gfx.moveTo(sx, sy - size);
+        s.gfx.lineTo(sx + size * 0.3, sy - size * 0.3);
+        s.gfx.lineTo(sx + size, sy);
+        s.gfx.lineTo(sx + size * 0.3, sy + size * 0.3);
+        s.gfx.lineTo(sx, sy + size);
+        s.gfx.lineTo(sx - size * 0.3, sy + size * 0.3);
+        s.gfx.lineTo(sx - size, sy);
+        s.gfx.lineTo(sx - size * 0.3, sy - size * 0.3);
+        s.gfx.closePath();
+        s.gfx.fill({ color: 0xFFE066, alpha });
+        s.gfx.stroke({ width: 0.5, color: 0xFFFFFF, alpha: alpha * 0.8 });
+      }
+    }
+
+    // Scale pulse for special tiles
+    if (this.tile.type !== TILE_TYPE.NORMAL) {
+      const s = 1 + Math.sin(this.pulsePhase * 0.5) * 0.03;
+      this.container.scale.set(s, s);
+    } else {
+      this.container.scale.set(1, 1);
+    }
+  }
+
+  destroy() {
+    this.container.destroy({ children: true });
+  }
+}
+
+class ObstacleRenderer {
+  constructor(cellSize, row, col) {
+    this.cellSize = cellSize;
+    this.row = row;
+    this.col = col;
+    this.container = new PIXI.Container();
+    this.shakePhase = 0;
+    this.hitTime = 0;
+    this.build();
+  }
+  build() {
+    const cs = this.cellSize;
+    const pad = cs * 0.06;
+    const size = cs - pad * 2;
+    // Rock body
+    this.body = new PIXI.Graphics();
+    this.body.roundRect(pad, pad, size, size, size * 0.15);
+    this.body.fill({ color: 0x3A3A3A, alpha: 0.95 });
+    this.body.stroke({ width: 2, color: 0x2A2A2A, alpha: 1 });
+    this.container.addChild(this.body);
+    // Cracks
+    this.cracks = new PIXI.Graphics();
+    const cx = cs / 2, cy = cs / 2;
+    this.cracks.moveTo(cx - size * 0.2, cy - size * 0.15);
+    this.cracks.lineTo(cx + size * 0.05, cy + size * 0.05);
+    this.cracks.lineTo(cx + size * 0.25, cy - size * 0.2);
+    this.cracks.stroke({ width: 1.5, color: 0x1A1A1A, alpha: 0.6 });
+    this.cracks.moveTo(cx + size * 0.15, cy + size * 0.2);
+    this.cracks.lineTo(cx - size * 0.1, cy + size * 0.1);
+    this.cracks.lineTo(cx - size * 0.25, cy + size * 0.25);
+    this.cracks.stroke({ width: 1.5, color: 0x1A1A1A, alpha: 0.5 });
+    this.container.addChild(this.cracks);
+    // Pulse ring
+    this.pulseRing = new PIXI.Graphics();
+    this.pulsePhase = 0;
+    this.container.addChild(this.pulseRing);
+  }
+  onHit() { this.hitTime = 20; }
+  update() {
+    this.pulsePhase += 0.04;
+    const cs = this.cellSize;
+    const cx = cs / 2, cy = cs / 2;
+    const pulse = Math.sin(this.pulsePhase) * 0.5 + 0.5;
+    this.pulseRing.clear();
+    this.pulseRing.circle(cx, cy, cs * 0.36);
+    this.pulseRing.stroke({ width: 1.5, color: 0x8B0000, alpha: 0.3 + pulse * 0.3 });
+    // Base position
+    const baseX = GAME.boardOffsetX + this.col * GAME.cellSize;
+    const baseY = GAME.boardOffsetY + this.row * GAME.cellSize;
+    if (this.hitTime > 0) {
+      this.hitTime--;
+      const shake = (Math.random() - 0.5) * 4;
+      this.container.x = baseX + shake;
+    } else {
+      this.container.x = baseX;
+    }
+    this.container.y = baseY;
+  }
+  destroy() { this.container.destroy({ children: true }); }
+}
+
+// ============================================================
+//  GAME CONTROLLER (Main)
+// ============================================================
+const GAME = {
+  // State
+  state: 'MENU',
+  app: null,
+  // Layers
+  bgLayer: null,
+  boardBgLayer: null,
+  tileLayer: null,
+  obstacleLayer: null,
+  fxLayer: null,
+  uiLayer: null,
+  // Game data
+  difficulty: null,
+  diffIndex: 0,
+  layout: null,
+  board: null,
+  rows: 0, cols: 0,
+  numColors: 5,
+  score: 0,
+  movesLeft: 0,
+  targetScore: 2000,
+  // Items
+  items: { hint: 3, shuffle: 2, bomb: 1 },
+  // Selection
+  selected: null,
+  // Animation
+  animating: false,
+  animQueue: [],
+  animTimer: 0,
+  // Rendering
+  cellSize: 40,
+  boardOffsetX: 0,
+  boardOffsetY: 0,
+  tileRenderers: [],
+  obstacleRenderers: [],
+  // FX
+  particlePool: null,
+  fxSystem: null,
+  // Background
+  bgParticles: [],
+  bgGraphics: null,
+  // Hint
+  hintCells: null,
+  hintTimer: 0,
+  // Bomb mode
+  bombMode: false,
+  // Chain
+  chainLevel: 0,
+  // Time
+  elapsedTime: 0,
+  // Resize
+  resizeObserver: null,
+};
+
+// ============================================================
+//  INIT
+// ============================================================
+async function init() {
+  const canvas = $('game-canvas');
+  const container = $('game-container');
+  const w = container.clientWidth || window.innerWidth;
+  const h = container.clientHeight || window.innerHeight;
+
+  GAME.app = new PIXI.Application();
+  await GAME.app.init({
+    canvas,
+    width: w,
+    height: h,
+    backgroundAlpha: 0,
+    antialias: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    autoDensity: true,
+  });
+
+  // Set up stage
+  GAME.app.stage.eventMode = 'static';
+  GAME.app.stage.hitArea = GAME.app.screen;
+  GAME.app.stage.on('pointertap', onPointerTap);
+
+  // Create layers
+  GAME.bgLayer = new PIXI.Container();
+  GAME.boardBgLayer = new PIXI.Container();
+  GAME.tileLayer = new PIXI.Container();
+  GAME.obstacleLayer = new PIXI.Container();
+  GAME.fxLayer = new PIXI.Container();
+  GAME.uiLayer = new PIXI.Container();
+  GAME.app.stage.addChild(GAME.bgLayer);
+  GAME.app.stage.addChild(GAME.boardBgLayer);
+  GAME.app.stage.addChild(GAME.tileLayer);
+  GAME.app.stage.addChild(GAME.obstacleLayer);
+  GAME.app.stage.addChild(GAME.fxLayer);
+  GAME.app.stage.addChild(GAME.uiLayer);
+
+  // Background
+  GAME.bgGraphics = new PIXI.Graphics();
+  GAME.bgLayer.addChild(GAME.bgGraphics);
+  initBackgroundParticles();
+  drawBackground(w, h);
+
+  // FX graphics
+  GAME.fxGfx = new PIXI.Graphics();
+  GAME.fxLayer.addChild(GAME.fxGfx);
+  GAME.particlePool = new ParticlePool();
+  GAME.fxSystem = new FXSystem();
+
+  // UI text layer
+  GAME.uiTexts = [];
+
+  // Ticker
+  GAME.app.ticker.add(() => tick());
+
+  // Resize
+  setupResize();
+
+  // Setup start screen
+  setupStartScreen();
+  showStartScreen();
+}
+
+function initBackgroundParticles() {
+  GAME.bgParticles = [];
+  // Star particles (twinkling stars)
+  for (let i = 0; i < 50; i++) {
+    GAME.bgParticles.push({
+      x: Math.random() * GAME.app.screen.width,
+      y: Math.random() * GAME.app.screen.height,
+      vx: (Math.random() - 0.5) * 0.15,
+      vy: (Math.random() - 0.5) * 0.15,
+      size: 1 + Math.random() * 2.5,
+      alpha: 0.3 + Math.random() * 0.5,
+      twinkle: Math.random() * Math.PI * 2,
+      twinkleSpeed: 0.02 + Math.random() * 0.04,
+      type: 'star',
+      color: [0xFFFFFF, 0xFFE066, 0x87CEEB, 0xFFB6C1][randInt(4)],
+    });
+  }
+  // Rainbow dust particles
+  for (let i = 0; i < 20; i++) {
+    GAME.bgParticles.push({
+      x: Math.random() * GAME.app.screen.width,
+      y: Math.random() * GAME.app.screen.height,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: (Math.random() - 0.5) * 0.3,
+      size: 2 + Math.random() * 4,
+      alpha: 0.08 + Math.random() * 0.15,
+      twinkle: 0,
+      twinkleSpeed: 0,
+      type: 'dust',
+      color: COLORS[randInt(Math.min(6, COLORS.length))].fill,
+    });
+  }
+}
+
+function drawBackground(w, h) {
+  const g = GAME.bgGraphics;
+  g.clear();
+  // Deep space gradient: dark indigo to dark purple to dark blue
+  const steps = 30;
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    let r, grn, b;
+    if (t < 0.33) {
+      // Top: deep indigo (#1a0a2e -> #2d1b4e)
+      const lt = t / 0.33;
+      r = Math.round(lerp(0x1a, 0x2d, lt));
+      grn = Math.round(lerp(0x0a, 0x1b, lt));
+      b = Math.round(lerp(0x2e, 0x4e, lt));
+    } else if (t < 0.66) {
+      // Middle: dark purple to dark blue (#2d1b4e -> #1a2a4e)
+      const lt = (t - 0.33) / 0.33;
+      r = Math.round(lerp(0x2d, 0x1a, lt));
+      grn = Math.round(lerp(0x1b, 0x2a, lt));
+      b = Math.round(lerp(0x4e, 0x4e, lt));
+    } else {
+      // Bottom: dark blue to slightly lighter (#1a2a4e -> #1e3a5f)
+      const lt = (t - 0.66) / 0.34;
+      r = Math.round(lerp(0x1a, 0x1e, lt));
+      grn = Math.round(lerp(0x2a, 0x3a, lt));
+      b = Math.round(lerp(0x4e, 0x5f, lt));
+    }
+    g.rect(0, (h / steps) * i, w, h / steps + 1);
+    g.fill({ color: (r << 16) | (grn << 8) | b, alpha: 1 });
+  }
+  // Rainbow arc overlay (subtle, top portion)
+  const arcCx = w / 2;
+  const arcCy = h * 0.9;
+  const arcR = Math.max(w, h) * 0.7;
+  const rainbowColors = [0xFF4757, 0xFFA502, 0xFFD32A, 0x2ED573, 0x1E90FF, 0x9B59B6];
+  for (let i = 0; i < rainbowColors.length; i++) {
+    g.arc(arcCx, arcCy, arcR - i * 6, Math.PI, Math.PI * 2);
+    g.stroke({ width: 4, color: rainbowColors[i], alpha: 0.08 });
+  }
+  // Subtle nebula clouds (radial soft spots)
+  const nebulaColors = [0x9B59B6, 0x1E90FF, 0xE84393];
+  for (let i = 0; i < 4; i++) {
+    const nx = Math.random() * w;
+    const ny = Math.random() * h * 0.7;
+    const nr = 60 + Math.random() * 100;
+    const nc = nebulaColors[i % nebulaColors.length];
+    for (let r = nr; r > 0; r -= 8) {
+      g.circle(nx, ny, r);
+      g.fill({ color: nc, alpha: 0.015 * (1 - r / nr) });
+    }
+  }
+  // Distant tiny stars (static dots)
+  for (let i = 0; i < 80; i++) {
+    const sx = Math.random() * w;
+    const sy = Math.random() * h;
+    const sr = 0.5 + Math.random() * 1;
+    g.circle(sx, sy, sr);
+    g.fill({ color: 0xFFFFFF, alpha: 0.3 + Math.random() * 0.3 });
+  }
+}
+
+function updateBackgroundParticles(w, h) {
+  for (const p of GAME.bgParticles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    if (p.x < -10) p.x = w + 10;
+    if (p.x > w + 10) p.x = -10;
+    if (p.y < -10) p.y = h + 10;
+    if (p.y > h + 10) p.y = -10;
+    if (p.type === 'star') p.twinkle += p.twinkleSpeed;
+  }
+}
+
+function renderBackgroundParticles(gfx) {
+  gfx.clear();
+  for (const p of GAME.bgParticles) {
+    if (p.type === 'star') {
+      const twinkle = 0.3 + Math.abs(Math.sin(p.twinkle)) * 0.7;
+      const alpha = p.alpha * twinkle;
+      // Star with cross sparkle
+      gfx.circle(p.x, p.y, p.size);
+      gfx.fill({ color: p.color, alpha });
+      if (twinkle > 0.6) {
+        // Cross sparkle lines
+        gfx.moveTo(p.x - p.size * 2, p.y);
+        gfx.lineTo(p.x + p.size * 2, p.y);
+        gfx.moveTo(p.x, p.y - p.size * 2);
+        gfx.lineTo(p.x, p.y + p.size * 2);
+        gfx.stroke({ width: 0.5, color: p.color, alpha: alpha * 0.5 });
+      }
+    } else {
+      // Dust particle
+      gfx.circle(p.x, p.y, p.size);
+      gfx.fill({ color: p.color, alpha: p.alpha });
+    }
+  }
+}
+
+// ============================================================
+//  START SCREEN
+// ============================================================
+function setupStartScreen() {
+  const grid = $('difficulty-grid');
+  grid.innerHTML = '';
+  const records = Storage.loadRecords() || {};
+  for (let i = 0; i < DIFFICULTIES.length; i++) {
+    const d = DIFFICULTIES[i];
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.dataset.diff = i;
+    const rec = records[String(i)];
+    let stars = '';
+    if (rec) {
+      stars = '<span class="opt-stars">' + '★'.repeat(rec.stars || 0) + '☆'.repeat(3 - (rec.stars || 0)) + '</span>';
+    }
+    btn.innerHTML = d.name + '<span class="opt-desc">' + d.rows + '×' + d.cols + ' · ' + d.colors + '色</span>' + stars;
+    btn.onclick = () => {
+      grid.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      GAME.diffIndex = i;
+    };
+    grid.appendChild(btn);
+  }
+  // Default select first
+  grid.children[0].classList.add('selected');
+  GAME.diffIndex = 0;
+
+  $('btn-start').onclick = () => {
+    Storage.clearProgress();
+    startGame(GAME.diffIndex);
+  };
+  $('btn-continue').onclick = () => {
+    const data = Storage.loadProgress();
+    if (data) continueGame(data);
+  };
+
+  // Show continue button if progress exists
+  const progress = Storage.loadProgress();
+  if (progress && progress.board) {
+    $('btn-continue').style.display = '';
+  } else {
+    $('btn-continue').style.display = 'none';
+  }
+}
+
+function showStartScreen() {
+  GAME.state = 'MENU';
+  $('start-screen').classList.remove('hidden');
+  $('topbar').style.display = 'none';
+  $('toolbar').style.display = 'none';
+  // Resize canvas to full container size
+  void $('game-container').offsetHeight;
+  const w = $('game-container').clientWidth;
+  const h = $('game-container').clientHeight;
+  if (w > 0 && h > 0) {
+    GAME.app.renderer.resize(w, h);
+    drawBackground(w, h);
+    initBackgroundParticles();
+  }
+  // Refresh continue button
+  const progress = Storage.loadProgress();
+  if (progress && progress.board) {
+    $('btn-continue').style.display = '';
+  } else {
+    $('btn-continue').style.display = 'none';
+  }
+}
+
+// ============================================================
+//  GAME START
+// ============================================================
+function startGame(diffIndex) {
+  const diff = DIFFICULTIES[diffIndex];
+  GAME.diffIndex = diffIndex;
+  GAME.difficulty = diff;
+  GAME.rows = diff.rows;
+  GAME.cols = diff.cols;
+  GAME.numColors = diff.colors;
+  GAME.targetScore = diff.targetScore;
+  GAME.movesLeft = diff.moves;
+  GAME.score = 0;
+  GAME.items = { hint: 3, shuffle: 2, bomb: 1 };
+  GAME.selected = null;
+  GAME.animating = false;
+  GAME.chainLevel = 0;
+  GAME.bombMode = false;
+
+  // Select layout
+  const layoutName = diff.layouts[randInt(diff.layouts.length)];
+  const layoutFn = LAYOUTS[layoutName];
+  GAME.layout = layoutFn(diff.rows, diff.cols);
+
+  // Generate board
+  let attempts = 0;
+  do {
+    GAME.layout = layoutFn(diff.rows, diff.cols);
+    GAME.board = BoardManager.generateBoard(diff.rows, diff.cols, diff.colors, GAME.layout, diff.obstacles, diff.ices, diff.iceMaxLayers);
+    attempts++;
+  } while (!DeadlockDetector.hasValidMove(GAME.board, GAME.layout, GAME.rows, GAME.cols) && attempts < 10);
+
+  // Show game UI
+  $('start-screen').classList.add('hidden');
+  $('topbar').style.display = '';
+  $('toolbar').style.display = '';
+  $('diff-label').textContent = diff.name;
+  updateUI();
+
+  GAME.state = 'PLAYING';
+  // Force reflow so container has correct dimensions
+  void $('game-container').offsetHeight;
+  // Resize canvas to match container
+  const cw = $('game-container').clientWidth;
+  const ch = $('game-container').clientHeight;
+  if (cw > 0 && ch > 0) GAME.app.renderer.resize(cw, ch);
+  drawBackground(cw, ch);
+  initBackgroundParticles();
+  computeLayout();
+  renderAll();
+  saveProgress();
+}
+
+function continueGame(data) {
+  GAME.diffIndex = data.diffIndex;
+  GAME.difficulty = DIFFICULTIES[data.diffIndex];
+  GAME.layout = data.layout;
+  GAME.board = data.board;
+  GAME.rows = data.rows;
+  GAME.cols = data.cols;
+  GAME.numColors = data.numColors;
+  GAME.score = data.score;
+  GAME.movesLeft = data.moves;
+  GAME.targetScore = data.targetScore;
+  GAME.items = data.items || { hint: 3, shuffle: 2, bomb: 1 };
+  GAME.selected = null;
+  GAME.animating = false;
+  GAME.chainLevel = 0;
+  GAME.bombMode = false;
+
+  $('start-screen').classList.add('hidden');
+  $('topbar').style.display = '';
+  $('toolbar').style.display = '';
+  $('diff-label').textContent = GAME.difficulty.name;
+  updateUI();
+
+  GAME.state = 'PLAYING';
+  // Force reflow so container has correct dimensions
+  void $('game-container').offsetHeight;
+  // Resize canvas to match container
+  const cw2 = $('game-container').clientWidth;
+  const ch2 = $('game-container').clientHeight;
+  if (cw2 > 0 && ch2 > 0) GAME.app.renderer.resize(cw2, ch2);
+  drawBackground(cw2, ch2);
+  initBackgroundParticles();
+  computeLayout();
+  renderAll();
+}
+
+// ============================================================
+//  LAYOUT COMPUTATION
+// ============================================================
+function computeLayout() {
+  const container = $('game-container');
+  let w = container.clientWidth;
+  let h = container.clientHeight;
+  // Fallback if container not laid out yet
+  if (w < 50 || h < 50) {
+    w = window.innerWidth;
+    h = window.innerHeight * 0.65;
+  }
+  let cs = Math.min(w / GAME.cols, h / GAME.rows) * 0.9;
+  cs = clamp(cs, 28, 64);
+  GAME.cellSize = cs;
+  const boardW = cs * GAME.cols;
+  const boardH = cs * GAME.rows;
+  GAME.boardOffsetX = (w - boardW) / 2;
+  GAME.boardOffsetY = (h - boardH) / 2;
+}
+
+// ============================================================
+//  RENDERING
+// ============================================================
+function renderAll() {
+  // Clear tile layer
+  for (let r = 0; r < GAME.tileRenderers.length; r++) {
+    if (GAME.tileRenderers[r]) {
+      for (let c = 0; c < GAME.tileRenderers[r].length; c++) {
+        if (GAME.tileRenderers[r][c]) GAME.tileRenderers[r][c].destroy();
+      }
+    }
+  }
+  GAME.tileRenderers = [];
+  GAME.tileLayer.removeChildren();
+
+  for (const ob of GAME.obstacleRenderers) ob.destroy();
+  GAME.obstacleRenderers = [];
+  GAME.obstacleLayer.removeChildren();
+
+  // Clear board bg
+  GAME.boardBgLayer.removeChildren();
+
+  const cs = GAME.cellSize;
+  // Draw board background
+  const bgGfx = new PIXI.Graphics();
+  for (let r = 0; r < GAME.rows; r++) {
+    for (let c = 0; c < GAME.cols; c++) {
+      const x = GAME.boardOffsetX + c * cs;
+      const y = GAME.boardOffsetY + r * cs;
+      if (GAME.layout[r][c] === CELL_STATUS.DISABLED) {
+        bgGfx.roundRect(x + 2, y + 2, cs - 4, cs - 4, 4);
+        bgGfx.fill({ color: 0x0A0A1A, alpha: 0.4 });
+      } else if (GAME.layout[r][c] === CELL_STATUS.ACTIVE) {
+        bgGfx.roundRect(x + 2, y + 2, cs - 4, cs - 4, 6);
+        bgGfx.fill({ color: 0xFFFFFF, alpha: 0.08 });
+        bgGfx.roundRect(x + 2, y + 2, cs - 4, cs - 4, 6);
+        bgGfx.stroke({ width: 1, color: 0x4A5A8A, alpha: 0.25 });
+      }
+    }
+  }
+  GAME.boardBgLayer.addChild(bgGfx);
+
+  // Render tiles
+  for (let r = 0; r < GAME.rows; r++) {
+    GAME.tileRenderers[r] = [];
+    for (let c = 0; c < GAME.cols; c++) {
+      if (GAME.layout[r][c] === CELL_STATUS.OBSTACLE) {
+        const ob = new ObstacleRenderer(cs, r, c);
+        ob.container.x = GAME.boardOffsetX + c * cs;
+        ob.container.y = GAME.boardOffsetY + r * cs;
+        GAME.obstacleLayer.addChild(ob.container);
+        GAME.obstacleRenderers.push(ob);
+        GAME.tileRenderers[r][c] = null;
+      } else if (GAME.board[r][c]) {
+        const tr = new TileRenderer(GAME.board[r][c], cs, r, c);
+        tr.container.x = GAME.boardOffsetX + c * cs;
+        tr.container.y = GAME.boardOffsetY + r * cs;
+        GAME.tileLayer.addChild(tr.container);
+        GAME.tileRenderers[r][c] = tr;
+      } else {
+        GAME.tileRenderers[r][c] = null;
+      }
+    }
+  }
+}
+
+function getTileRenderer(r, c) {
+  return GAME.tileRenderers[r] && GAME.tileRenderers[r][c] ? GAME.tileRenderers[r][c] : null;
+}
+
+function getCellFromPoint(x, y) {
+  const cs = GAME.cellSize;
+  const c = Math.floor((x - GAME.boardOffsetX) / cs);
+  const r = Math.floor((y - GAME.boardOffsetY) / cs);
+  if (r < 0 || r >= GAME.rows || c < 0 || c >= GAME.cols) return null;
+  return { r, c };
+}
+
+function isAdjacent(r1, c1, r2, c2) {
+  const dr = Math.abs(r1 - r2);
+  const dc = Math.abs(c1 - c2);
+  // Orthogonal adjacency
+  if (dr + dc === 1) return true;
+  // Diagonal adjacency for non-rectangle layouts
+  if (dr === 1 && dc === 1) return true;
+  return false;
+}
+
+// ============================================================
+//  POINTER TAP
+// ============================================================
+function onPointerTap(e) {
+  if (GAME.state !== 'PLAYING' || GAME.animating) return;
+  const pos = e.global;
+  const cell = getCellFromPoint(pos.x, pos.y);
+  if (!cell) return;
+  onTileTap(cell.r, cell.c);
+}
+
+function onTileTap(row, col) {
+  if (GAME.state !== 'PLAYING' || GAME.animating) return;
+
+  // Bomb mode
+  if (GAME.bombMode) {
+    if (GAME.layout[row][col] === CELL_STATUS.ACTIVE && GAME.board[row][col]) {
+      useBomb(row, col);
+    }
+    return;
+  }
+
+  if (GAME.layout[row][col] === CELL_STATUS.DISABLED || GAME.layout[row][col] === CELL_STATUS.OBSTACLE) return;
+  if (!GAME.board[row][col] || GAME.board[row][col].iceLayer > 0) {
+    // Can't select ice-wrapped tile
+    if (GAME.selected) {
+      deselectTile();
+    }
+    return;
+  }
+
+  if (!GAME.selected) {
+    selectTile(row, col);
+    return;
+  }
+
+  if (GAME.selected.r === row && GAME.selected.c === col) {
+    deselectTile();
+    return;
+  }
+
+  // Check adjacency
+  if (isAdjacent(GAME.selected.r, GAME.selected.c, row, col) &&
+      BoardManager.isSwappable(GAME.board, GAME.layout, row, col)) {
+    attemptSwap(GAME.selected.r, GAME.selected.c, row, col);
+  } else {
+    deselectTile();
+    selectTile(row, col);
+  }
+}
+
+function selectTile(r, c) {
+  GAME.selected = { r, c };
+  const tr = getTileRenderer(r, c);
+  if (tr) tr.updateSelected(true);
+}
+
+function deselectTile() {
+  if (GAME.selected) {
+    const tr = getTileRenderer(GAME.selected.r, GAME.selected.c);
+    if (tr) tr.updateSelected(false);
+    GAME.selected = null;
+  }
+  // Clear hint
+  GAME.hintCells = null;
+}
+
+// ============================================================
+//  SWAP & MATCH PROCESSING
+// ============================================================
+function attemptSwap(r1, c1, r2, c2) {
+  GAME.animating = true;
+  deselectTile();
+  BoardManager.swap(GAME.board, r1, c1, r2, c2);
+
+  const matches = MatchDetector.findMatches(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+
+  if (matches.length > 0) {
+    GAME.movesLeft--;
+    updateUI();
+    // Swap renderers to show the swap
+    swapRenderers(r1, c1, r2, c2);
+    setTimeout(() => {
+      processMatchChain();
+    }, 200);
+  } else {
+    // No match - show "失败" feedback, animate swap then swap back, keep second tile selected
+    swapRenderers(r1, c1, r2, c2);
+    // Show fail text
+    const fx = GAME.boardOffsetX + c2 * GAME.cellSize + GAME.cellSize / 2;
+    const fy = GAME.boardOffsetY + r2 * GAME.cellSize + GAME.cellSize / 2;
+    showFloatingScoreText(fx, fy - 10, '失败', 0xEF5B5B);
+    // Swap board back
+    BoardManager.swap(GAME.board, r1, c1, r2, c2);
+    setTimeout(() => {
+      // Swap renderers back
+      swapRenderers(r1, c1, r2, c2);
+      GAME.animating = false;
+      // Select the second tile (r2, c2) for continued play
+      selectTile(r2, c2);
+    }, 250);
+  }
+}
+
+function swapRenderers(r1, c1, r2, c2) {
+  const tr1 = getTileRenderer(r1, c1);
+  const tr2 = getTileRenderer(r2, c2);
+  // Update positions and row/col tracking
+  if (tr1) {
+    tr1.row = r2;
+    tr1.col = c2;
+    tr1.container.x = GAME.boardOffsetX + c2 * GAME.cellSize;
+    tr1.container.y = GAME.boardOffsetY + r2 * GAME.cellSize;
+  }
+  if (tr2) {
+    tr2.row = r1;
+    tr2.col = c1;
+    tr2.container.x = GAME.boardOffsetX + c1 * GAME.cellSize;
+    tr2.container.y = GAME.boardOffsetY + r1 * GAME.cellSize;
+  }
+  // Swap in array
+  if (GAME.tileRenderers[r1]) GAME.tileRenderers[r1][c1] = tr2;
+  if (GAME.tileRenderers[r2]) GAME.tileRenderers[r2][c2] = tr1;
+}
+
+// ============================================================
+//  PROCESS MATCH CHAIN
+// ============================================================
+function processMatchChain() {
+  GAME.chainLevel = 0;
+
+  function processStep() {
+    const matches = MatchDetector.findMatches(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+    if (matches.length === 0) {
+      GAME.animating = false;
+      // Check deadlock
+      if (!DeadlockDetector.hasValidMove(GAME.board, GAME.layout, GAME.rows, GAME.cols)) {
+        let shuffleAttempts = 0;
+        do {
+          DeadlockDetector.shuffle(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+          shuffleAttempts++;
+        } while (!DeadlockDetector.hasValidMove(GAME.board, GAME.layout, GAME.rows, GAME.cols) && shuffleAttempts < 20);
+        renderAll();
+        showFloatingText(GAME.app.screen.width / 2, GAME.app.screen.height / 2, '自动洗牌!', 0xA78BFA);
+      }
+      saveProgress();
+      checkWinLose();
+      return;
+    }
+
+    GAME.chainLevel++;
+    const classified = MatchDetector.classifyAndAssignSpecials(matches);
+
+    // Collect all cleared tiles
+    const clearedSet = new Set();
+    const clearedTiles = [];
+    let totalCleared = 0;
+
+    for (const match of classified) {
+      for (const t of match.tiles) {
+        const key = `${t.row},${t.col}`;
+        if (!clearedSet.has(key)) {
+          clearedSet.add(key);
+          clearedTiles.push(t);
+          totalCleared++;
+        }
+      }
+    }
+
+    // Activate specials that are in the cleared set
+    const specialCleared = [];
+    for (const match of classified) {
+      if (match.specialType !== TILE_TYPE.NORMAL) {
+        // Find the best position to create a special tile (center of match)
+        const centerIdx = Math.floor(match.tiles.length / 2);
+        const center = match.tiles[centerIdx];
+        // Check if center tile is already cleared (it should be, since it's in the match)
+        // We'll create a special tile at center, but first remove it from cleared
+        const centerKey = `${center.row},${center.col}`;
+        // Keep center for special creation
+        specialCleared.push({ row: center.row, col: center.col, type: match.specialType, color: match.color });
+      }
+    }
+
+    // Process ice damage
+    const iceDamaged = IceManager.processIceDamage(GAME.board, GAME.layout, clearedTiles, GAME.rows, GAME.cols);
+
+    // Clear matched tiles
+    for (const t of clearedTiles) {
+      if (GAME.board[t.row][t.col]) {
+        // Particle burst
+        const color = COLORS[GAME.board[t.row][t.col].color].fill;
+        const px = GAME.boardOffsetX + t.col * GAME.cellSize + GAME.cellSize / 2;
+        const py = GAME.boardOffsetY + t.row * GAME.cellSize + GAME.cellSize / 2;
+        GAME.particlePool.spawn(px, py, color, 6, 3);
+
+        // Special tile effects
+        const tile = GAME.board[t.row][t.col];
+        if (tile.type === TILE_TYPE.ROW_BLAST) {
+          GAME.fxSystem.laserRow(GAME.boardOffsetX, py, GAME.cols * GAME.cellSize);
+        } else if (tile.type === TILE_TYPE.COL_BLAST) {
+          GAME.fxSystem.laserCol(px, GAME.boardOffsetY, GAME.rows * GAME.cellSize);
+        } else if (tile.type === TILE_TYPE.AREA_BOMB) {
+          GAME.fxSystem.shockwave(px, py, GAME.cellSize * 3);
+        }
+      }
+      GAME.board[t.row][t.col] = null;
+    }
+
+    // Activate chain wave FX
+    if (GAME.chainLevel > 1) {
+      for (const t of clearedTiles) {
+        const px = GAME.boardOffsetX + t.col * GAME.cellSize + GAME.cellSize / 2;
+        const py = GAME.boardOffsetY + t.row * GAME.cellSize + GAME.cellSize / 2;
+        GAME.fxSystem.chainWave(px, py, GAME.chainLevel);
+      }
+    }
+
+    // Create special tiles
+    for (const sp of specialCleared) {
+      // Remove from cleared set if still there
+      // It was already cleared, so we need to recreate it
+      // But actually the special tile replaces the cleared tile
+      // Since we already set board to null, just create a new one
+      GAME.board[sp.row][sp.col] = {
+        color: sp.color,
+        type: sp.type,
+        iceLayer: 0,
+        phase: Math.random() * Math.PI * 2,
+      };
+      // Remove from clearedTiles so it doesn't get rendered as empty
+      // Actually, we need to re-render it
+    }
+
+    // Calculate score
+    const chainMultiplier = GAME.chainLevel * 0.5 + 0.5;
+    let stepScore = 0;
+    for (const match of classified) {
+      let perTile;
+      if (match.length >= 5) perTile = 200;
+      else if (match.length === 4) perTile = 120;
+      else perTile = 60;
+      stepScore += perTile * match.length;
+
+      // Special tile bonus
+      if (match.specialType !== TILE_TYPE.NORMAL) {
+        stepScore += 100;
+      }
+    }
+    stepScore = Math.round(stepScore * chainMultiplier);
+    GAME.score += stepScore;
+
+    // Floating score
+    if (clearedTiles.length > 0) {
+      const avgRow = clearedTiles.reduce((s, t) => s + t.row, 0) / clearedTiles.length;
+      const avgCol = clearedTiles.reduce((s, t) => s + t.col, 0) / clearedTiles.length;
+      const fx = GAME.boardOffsetX + avgCol * GAME.cellSize + GAME.cellSize / 2;
+      const fy = GAME.boardOffsetY + avgRow * GAME.cellSize + GAME.cellSize / 2;
+      showFloatingScoreText(fx, fy, '+' + stepScore, 0xFFE066);
+      if (GAME.chainLevel > 1) {
+        showFloatingScoreText(fx, fy - 20, '连击 x' + GAME.chainLevel, 0xA78BFA);
+      }
+    }
+
+    // Apply gravity
+    const gravityMoves = GravityProcessor.applyGravity(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+
+    updateUI();
+
+    // Animate gravity: move existing renderers, create new ones from above
+    animateGravity(gravityMoves, clearedTiles, () => {
+      setTimeout(processStep, 200);
+    });
+  }
+
+  processStep();
+}
+
+// ============================================================
+//  ANIMATE GRAVITY (slide down + lateral slide for obstacle-blocked)
+// ============================================================
+function animateGravity(gravityMoves, clearedTiles, callback) {
+  const cs = GAME.cellSize;
+  const animDuration = 280; // ms
+
+  // 1. Destroy renderers for cleared tiles
+  for (const t of clearedTiles) {
+    if (GAME.tileRenderers[t.row] && GAME.tileRenderers[t.row][t.col]) {
+      GAME.tileRenderers[t.row][t.col].destroy();
+      GAME.tileRenderers[t.row][t.col] = null;
+    }
+  }
+
+  // 2. Move existing tile renderers to their new positions (animated)
+  const movingRenderers = [];
+  for (const move of gravityMoves) {
+    if (move.isNew) continue;
+    const tr = getTileRenderer(move.from.r, move.from.c);
+    if (!tr) continue;
+    // Check if this is a lateral move (different column means obstacle redirect)
+    const isLateral = move.from.c !== move.to.c;
+    // Update renderer's row/col
+    tr.row = move.to.r;
+    tr.col = move.to.c;
+    // Start position (current)
+    const startX = GAME.boardOffsetX + move.from.c * cs;
+    const startY = GAME.boardOffsetY + move.from.r * cs;
+    // End position
+    const endX = GAME.boardOffsetX + move.to.c * cs;
+    const endY = GAME.boardOffsetY + move.to.r * cs;
+    tr.container.x = startX;
+    tr.container.y = startY;
+    movingRenderers.push({ tr, startX, startY, endX, endY, isLateral });
+    // Clear from old array position
+    if (GAME.tileRenderers[move.from.r]) GAME.tileRenderers[move.from.r][move.from.c] = null;
+  }
+
+  // 3. Create new tile renderers for new tiles (from above or from side)
+  const newRenderers = [];
+  for (const move of gravityMoves) {
+    if (!move.isNew) continue;
+    const tile = GAME.board[move.to.r][move.to.c];
+    if (!tile) continue;
+    const tr = new TileRenderer(tile, cs, move.to.r, move.to.c);
+    // Start from above the board (or from the side for lateral)
+    const startX = GAME.boardOffsetX + move.to.c * cs;
+    const startY = GAME.boardOffsetY + (move.from.r < 0 ? -cs : move.from.r) * cs;
+    tr.container.x = startX;
+    tr.container.y = startY;
+    const endX = GAME.boardOffsetX + move.to.c * cs;
+    const endY = GAME.boardOffsetY + move.to.r * cs;
+    GAME.tileLayer.addChild(tr.container);
+    newRenderers.push({ tr, startX, startY, endX, endY });
+  }
+
+  // 4. Animate all moving and new renderers
+  const startTime = performance.now();
+  function animateFrame() {
+    const elapsed = performance.now() - startTime;
+    const progress = clamp(elapsed / animDuration, 0, 1);
+    // Ease out cubic
+    const eased = 1 - Math.pow(1 - progress, 3);
+
+    for (const m of movingRenderers) {
+      m.tr.container.x = lerp(m.startX, m.endX, eased);
+      m.tr.container.y = lerp(m.startY, m.endY, eased);
+    }
+    for (const m of newRenderers) {
+      m.tr.container.x = lerp(m.startX, m.endX, eased);
+      m.tr.container.y = lerp(m.startY, m.endY, eased);
+    }
+
+    if (progress < 1) {
+      requestAnimationFrame(animateFrame);
+    } else {
+      // Finalize: update tileRenderers array
+      for (const m of movingRenderers) {
+        if (!GAME.tileRenderers[m.tr.row]) GAME.tileRenderers[m.tr.row] = [];
+        GAME.tileRenderers[m.tr.row][m.tr.col] = m.tr;
+      }
+      for (const m of newRenderers) {
+        if (!GAME.tileRenderers[m.tr.row]) GAME.tileRenderers[m.tr.row] = [];
+        GAME.tileRenderers[m.tr.row][m.tr.col] = m.tr;
+      }
+      callback();
+    }
+  }
+  requestAnimationFrame(animateFrame);
+}
+
+// ============================================================
+//  FLOATING TEXT
+// ============================================================
+function showFloatingScoreText(x, y, text, color) {
+  const t = new PIXI.Text({
+    text: text,
+    style: {
+      fontFamily: 'sans-serif',
+      fontSize: 18,
+      fill: color,
+      fontWeight: 'bold',
+      stroke: { color: 0x000000, width: 3 },
+    }
+  });
+  t.anchor.set(0.5);
+  t.x = x;
+  t.y = y;
+  t.alpha = 1;
+  GAME.uiLayer.addChild(t);
+  GAME.uiTexts.push({ obj: t, vy: -1.5, life: 1.0, decay: 0.015 });
+}
+
+function showFloatingText(x, y, text, color) {
+  const t = new PIXI.Text({
+    text: text,
+    style: {
+      fontFamily: 'sans-serif',
+      fontSize: 24,
+      fill: color,
+      fontWeight: 'bold',
+    }
+  });
+  t.anchor.set(0.5);
+  t.x = x;
+  t.y = y;
+  t.alpha = 1;
+  GAME.uiLayer.addChild(t);
+  GAME.uiTexts.push({ obj: t, vy: -1, life: 1.0, decay: 0.01 });
+}
+
+// ============================================================
+//  ITEMS
+// ============================================================
+function useItem(itemType) {
+  if (GAME.state !== 'PLAYING' || GAME.animating) return;
+
+  switch (itemType) {
+    case 'hint':
+      if (GAME.items.hint <= 0) return;
+      GAME.items.hint--;
+      const hint = DeadlockDetector.findHint(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+      if (hint) {
+        GAME.hintCells = hint;
+        GAME.hintTimer = 180; // 3 seconds at 60fps
+      }
+      break;
+    case 'shuffle':
+      if (GAME.items.shuffle <= 0) return;
+      GAME.items.shuffle--;
+      DeadlockDetector.shuffle(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+      renderAll();
+      showFloatingText(GAME.app.screen.width / 2, GAME.app.screen.height / 2, '洗牌!', 0x5B8DEF);
+      break;
+    case 'bomb':
+      if (GAME.items.bomb <= 0) return;
+      GAME.bombMode = !GAME.bombMode;
+      $('tool-bomb').classList.toggle('active', GAME.bombMode);
+      break;
+  }
+  updateUI();
+  saveProgress();
+}
+
+function useBomb(row, col) {
+  GAME.items.bomb--;
+  GAME.bombMode = false;
+  $('tool-bomb').classList.remove('active');
+  GAME.animating = true;
+
+  const cleared = [];
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const nr = row + dr, nc = col + dc;
+      if (nr >= 0 && nr < GAME.rows && nc >= 0 && nc < GAME.cols &&
+          GAME.layout[nr][nc] === CELL_STATUS.ACTIVE && GAME.board[nr][nc]) {
+        if (GAME.board[nr][nc].iceLayer === 0) {
+          cleared.push({ row: nr, col: nc });
+        }
+      }
+    }
+  }
+
+  // Ice damage
+  IceManager.bombIceDamage(GAME.board, GAME.layout, row, col, GAME.rows, GAME.cols);
+
+  // Clear tiles
+  for (const t of cleared) {
+    const color = COLORS[GAME.board[t.row][t.col].color].fill;
+    const px = GAME.boardOffsetX + t.col * GAME.cellSize + GAME.cellSize / 2;
+    const py = GAME.boardOffsetY + t.row * GAME.cellSize + GAME.cellSize / 2;
+    GAME.particlePool.spawn(px, py, color, 8, 4);
+    GAME.board[t.row][t.col] = null;
+  }
+
+  // Shockwave FX
+  const cx = GAME.boardOffsetX + col * GAME.cellSize + GAME.cellSize / 2;
+  const cy = GAME.boardOffsetY + row * GAME.cellSize + GAME.cellSize / 2;
+  GAME.fxSystem.shockwave(cx, cy, GAME.cellSize * 4);
+
+  // Score
+  GAME.score += cleared.length * 80;
+  showFloatingScoreText(cx, cy, '+' + (cleared.length * 80), 0xEF5B5B);
+
+  // Gravity
+  const gravityMoves = GravityProcessor.applyGravity(GAME.board, GAME.layout, GAME.rows, GAME.cols);
+  updateUI();
+
+  animateGravity(gravityMoves, cleared, () => {
+    setTimeout(() => {
+      // Process any cascade matches from the bomb
+      processMatchChain();
+    }, 200);
+  });
+}
+
+// ============================================================
+//  WIN / LOSE
+// ============================================================
+function checkWin() {
+  return GAME.score >= GAME.targetScore;
+}
+
+function checkLose() {
+  return GAME.movesLeft <= 0 && GAME.score < GAME.targetScore;
+}
+
+function checkWinLose() {
+  if (checkWin()) {
+    GAME.state = 'WIN';
+    showResult(true);
+  } else if (checkLose()) {
+    GAME.state = 'LOSE';
+    showResult(false);
+  }
+}
+
+function calculateStars() {
+  const ratio = GAME.score / GAME.targetScore;
+  if (ratio >= 2) return 3;
+  if (ratio >= 1.5) return 2;
+  return 1;
+}
+
+function showResult(win) {
+  const stars = calculateStars();
+  Storage.saveRecord(GAME.diffIndex, GAME.score, stars, win);
+  Storage.clearProgress();
+
+  $('result-title').textContent = win ? '胜利！' : '游戏结束';
+  $('result-title').className = 'modal-title ' + (win ? 'win' : 'lose');
+  $('result-subtitle').textContent = win ? '恭喜达成目标分数' : '步数已用完';
+  let starsHtml = '';
+  for (let i = 0; i < 3; i++) {
+    starsHtml += '<span class="' + (i < stars ? 'star-active' : 'star-inactive') + '">★</span>';
+  }
+  $('result-stars').innerHTML = starsHtml;
+  $('result-score').textContent = GAME.score;
+  $('result-target').textContent = GAME.targetScore;
+  $('result-moves').textContent = GAME.movesLeft;
+
+  if (win) {
+    // Fireworks
+    for (let i = 0; i < 5; i++) {
+      setTimeout(() => {
+        const x = GAME.boardOffsetX + randInt(GAME.cols) * GAME.cellSize + GAME.cellSize / 2;
+        const y = GAME.boardOffsetY + randInt(GAME.rows) * GAME.cellSize + GAME.cellSize / 2;
+        GAME.fxSystem.fireworks(x, y);
+        GAME.particlePool.spawn(x, y, COLORS[randInt(COLORS.length)].fill, 12, 5);
+      }, i * 200);
+    }
+  }
+
+  setTimeout(() => {
+    $('result-modal').classList.add('show');
+  }, 500);
+}
+
+// ============================================================
+//  UI UPDATE
+// ============================================================
+function updateUI() {
+  $('score-display').textContent = GAME.score;
+  $('moves-display').textContent = GAME.movesLeft;
+  const pct = clamp(GAME.score / GAME.targetScore * 100, 0, 100);
+  $('target-fill').style.width = pct + '%';
+  $('target-text').textContent = GAME.score + ' / ' + GAME.targetScore;
+
+  // Update tool buttons
+  $('tool-hint').disabled = GAME.items.hint <= 0;
+  $('tool-shuffle').disabled = GAME.items.shuffle <= 0;
+  $('tool-bomb').disabled = GAME.items.bomb <= 0;
+
+  // Show item counts
+  $('tool-hint').querySelector('.tool-label').textContent = '提示(' + GAME.items.hint + ')';
+  $('tool-shuffle').querySelector('.tool-label').textContent = '洗牌(' + GAME.items.shuffle + ')';
+  $('tool-bomb').querySelector('.tool-label').textContent = '炸弹(' + GAME.items.bomb + ')';
+}
+
+// ============================================================
+//  PROGRESS SAVE/LOAD
+// ============================================================
+function saveProgress() {
+  if (GAME.state !== 'PLAYING') return;
+  const data = {
+    diffIndex: GAME.diffIndex,
+    rows: GAME.rows,
+    cols: GAME.cols,
+    numColors: GAME.numColors,
+    layout: GAME.layout,
+    board: GAME.board,
+    score: GAME.score,
+    moves: GAME.movesLeft,
+    targetScore: GAME.targetScore,
+    items: GAME.items,
+  };
+  Storage.saveProgress(data);
+}
+
+// ============================================================
+//  PAUSE
+// ============================================================
+function togglePause() {
+  if (GAME.state === 'PLAYING') {
+    GAME.state = 'PAUSED';
+    $('pause-overlay').classList.add('show');
+  } else if (GAME.state === 'PAUSED') {
+    GAME.state = 'PLAYING';
+    $('pause-overlay').classList.remove('show');
+  }
+}
+
+// ============================================================
+//  RESIZE
+// ============================================================
+function setupResize() {
+  const container = $('game-container');
+  GAME.resizeObserver = new ResizeObserver(() => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    GAME.app.renderer.resize(w, h);
+    drawBackground(w, h);
+    initBackgroundParticles();
+    if (GAME.state === 'PLAYING' || GAME.state === 'PAUSED') {
+      computeLayout();
+      renderAll();
+    }
+  });
+  GAME.resizeObserver.observe(container);
+}
+
+// ============================================================
+//  TICK (main loop)
+// ============================================================
+function tick() {
+  GAME.elapsedTime += GAME.app.ticker.deltaMS;
+
+  // Background particles
+  updateBackgroundParticles(GAME.app.screen.width, GAME.app.screen.height);
+  if (!GAME.bgParticleGfx) {
+    GAME.bgParticleGfx = new PIXI.Graphics();
+    GAME.bgLayer.addChild(GAME.bgParticleGfx);
+  }
+  renderBackgroundParticles(GAME.bgParticleGfx);
+
+  // Tiles
+  if (GAME.state === 'PLAYING' || GAME.state === 'PAUSED') {
+    for (let r = 0; r < GAME.rows; r++) {
+      for (let c = 0; c < GAME.cols; c++) {
+        const tr = getTileRenderer(r, c);
+        if (tr) tr.update(GAME.elapsedTime);
+      }
+    }
+    for (const ob of GAME.obstacleRenderers) ob.update();
+
+    // Hint highlight
+    if (GAME.hintCells && GAME.hintTimer > 0) {
+      GAME.hintTimer--;
+      const pulse = Math.sin(GAME.elapsedTime * 0.01) * 0.5 + 0.5;
+      for (const cell of GAME.hintCells) {
+        const tr = getTileRenderer(cell.r, cell.c);
+        if (tr) {
+          tr.updateSelected(true);
+          tr.container.scale.set(1 + pulse * 0.1, 1 + pulse * 0.1);
+        }
+      }
+      if (GAME.hintTimer <= 0) {
+        for (const cell of GAME.hintCells) {
+          const tr = getTileRenderer(cell.r, cell.c);
+          if (tr) tr.updateSelected(false);
+        }
+        GAME.hintCells = null;
+      }
+    }
+  }
+
+  // Particles
+  GAME.particlePool.update();
+  GAME.fxSystem.update();
+
+  // Render FX
+  GAME.fxGfx.clear();
+  GAME.particlePool.render(GAME.fxGfx);
+  GAME.fxSystem.render(GAME.fxGfx);
+
+  // UI texts
+  for (let i = GAME.uiTexts.length - 1; i >= 0; i--) {
+    const ut = GAME.uiTexts[i];
+    ut.obj.y += ut.vy;
+    ut.life -= ut.decay;
+    ut.obj.alpha = clamp(ut.life, 0, 1);
+    if (ut.life <= 0) {
+      ut.obj.destroy();
+      GAME.uiTexts.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================
+//  EVENT LISTENERS
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  // Init PixiJS
+  init().then(() => {
+    // Setup buttons
+    $('btn-pause').onclick = togglePause;
+    $('btn-resume').onclick = togglePause;
+    $('tool-hint').onclick = () => useItem('hint');
+    $('tool-shuffle').onclick = () => useItem('shuffle');
+    $('tool-bomb').onclick = () => useItem('bomb');
+    $('btn-result-menu').onclick = () => {
+      $('result-modal').classList.remove('show');
+      showStartScreen();
+    };
+    $('btn-result-replay').onclick = () => {
+      $('result-modal').classList.remove('show');
+      startGame(GAME.diffIndex);
+    };
+  }).catch(err => {
+    console.error('Init error:', err);
+  });
+});
+</script>
+</body>
+</html>
