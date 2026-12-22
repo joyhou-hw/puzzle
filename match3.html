@@ -190,14 +190,14 @@ body { display: flex; flex-direction: column; }
     <span class="stat-value" id="score-display">0</span>
   </div>
   <div class="stat-chip moves">
-    <span class="stat-label">步数</span>
+    <span class="stat-label">连击</span>
     <span class="stat-value" id="moves-display">0</span>
   </div>
   <div class="target-progress">
     <div class="progress-bar"><div class="progress-fill" id="target-fill"></div></div>
-    <span class="progress-text" id="target-text">0 / 2000</span>
+    <span class="progress-text" id="target-text">Lv.1</span>
   </div>
-  <span class="diff-label" id="diff-label">入门</span>
+  <span class="diff-label" id="diff-label">Lv.1</span>
   <div class="spacer"></div>
   <button class="btn-icon" id="btn-pause">⏸</button>
 </div>
@@ -216,15 +216,15 @@ body { display: flex; flex-direction: column; }
 <div class="toolbar" id="toolbar" style="display:none;">
   <button class="tool-btn" id="tool-hint">
     <span class="tool-icon">💡</span>
-    <span class="tool-label">提示</span>
+    <span class="tool-label">提示 -50</span>
   </button>
   <button class="tool-btn" id="tool-shuffle">
     <span class="tool-icon">🔀</span>
-    <span class="tool-label">洗牌</span>
+    <span class="tool-label">洗牌 -200</span>
   </button>
   <button class="tool-btn" id="tool-bomb">
     <span class="tool-icon">💣</span>
-    <span class="tool-label">炸弹</span>
+    <span class="tool-label">炸弹 -500</span>
   </button>
 </div>
 
@@ -242,20 +242,18 @@ body { display: flex; flex-direction: column; }
   </div>
 </div>
 
-<!-- Win/Lose Modal -->
+<!-- Result Modal (only for manual quit) -->
 <div class="modal-mask" id="result-modal">
   <div class="modal-card">
-    <div class="modal-title" id="result-title">胜利！</div>
+    <div class="modal-title" id="result-title">游戏结束</div>
     <div class="modal-subtitle" id="result-subtitle"></div>
-    <div class="modal-stars" id="result-stars"></div>
     <div class="modal-stats">
       <div class="modal-stat-row"><span class="stat-label">最终得分</span><span class="stat-value" id="result-score">0</span></div>
-      <div class="modal-stat-row"><span class="stat-label">目标分数</span><span class="stat-value" id="result-target">0</span></div>
-      <div class="modal-stat-row"><span class="stat-label">剩余步数</span><span class="stat-value" id="result-moves">0</span></div>
+      <div class="modal-stat-row"><span class="stat-label">达到等级</span><span class="stat-value" id="result-target">Lv.1</span></div>
     </div>
     <div class="modal-actions">
       <button class="btn-secondary" id="btn-result-menu">返回菜单</button>
-      <button class="btn-primary" id="btn-result-replay">再玩一次</button>
+      <button class="btn-primary" id="btn-result-replay">重新开始</button>
     </div>
   </div>
 </div>
@@ -267,13 +265,21 @@ body { display: flex; flex-direction: column; }
 //  CONSTANTS
 // ============================================================
 const DIFFICULTIES = [
-  { name: '入门', rows: 6,  cols: 6,  colors: 5,  targetScore: 2000,  moves: 25, layouts: ['rectangle'], obstacles: 0, ices: 0, iceMaxLayers: 0 },
-  { name: '简单', rows: 7,  cols: 7,  colors: 6,  targetScore: 4000,  moves: 25, layouts: ['rectangle'], obstacles: 0, ices: 1, iceMaxLayers: 1 },
-  { name: '中等', rows: 8,  cols: 8,  colors: 7,  targetScore: 8000,  moves: 22, layouts: ['cross'], obstacles: 2, ices: 2, iceMaxLayers: 2 },
-  { name: '困难', rows: 8,  cols: 8,  colors: 8,  targetScore: 12000, moves: 20, layouts: ['diamond', 'lShape'], obstacles: 4, ices: 3, iceMaxLayers: 2 },
-  { name: '专家', rows: 9,  cols: 9,  colors: 9,  targetScore: 20000, moves: 20, layouts: ['ring', 'zShape'], obstacles: 5, ices: 4, iceMaxLayers: 3 },
-  { name: '大师', rows: 10, cols: 10, colors: 10, targetScore: 30000, moves: 18, layouts: ['honeycomb', 'cross', 'diamond', 'lShape', 'ring'], obstacles: 6, ices: 5, iceMaxLayers: 3 },
+  { name: 'Lv.1', rows: 6,  cols: 6,  colors: 5,  layouts: ['rectangle'], obstacles: 0, ices: 0, iceMaxLayers: 0 },
+  { name: 'Lv.2', rows: 7,  cols: 7,  colors: 6,  layouts: ['rectangle'], obstacles: 0, ices: 1, iceMaxLayers: 1 },
+  { name: 'Lv.3', rows: 7,  cols: 7,  colors: 6,  layouts: ['cross'], obstacles: 2, ices: 1, iceMaxLayers: 1 },
+  { name: 'Lv.4', rows: 8,  cols: 8,  colors: 7,  layouts: ['cross', 'diamond'], obstacles: 2, ices: 2, iceMaxLayers: 2 },
+  { name: 'Lv.5', rows: 8,  cols: 8,  colors: 7,  layouts: ['diamond', 'lShape'], obstacles: 4, ices: 3, iceMaxLayers: 2 },
+  { name: 'Lv.6', rows: 9,  cols: 9,  colors: 8,  layouts: ['ring', 'zShape'], obstacles: 4, ices: 3, iceMaxLayers: 3 },
+  { name: 'Lv.7', rows: 9,  cols: 9,  colors: 8,  layouts: ['honeycomb', 'cross', 'diamond'], obstacles: 5, ices: 4, iceMaxLayers: 3 },
+  { name: 'Lv.8', rows: 10, cols: 10, colors: 9,  layouts: ['honeycomb', 'ring', 'zShape', 'lShape'], obstacles: 5, ices: 4, iceMaxLayers: 3 },
+  { name: 'Lv.9', rows: 10, cols: 10, colors: 10, layouts: ['honeycomb', 'cross', 'diamond', 'ring', 'zShape'], obstacles: 6, ices: 5, iceMaxLayers: 3 },
+  { name: 'Lv.MAX', rows: 10, cols: 10, colors: 10, layouts: ['honeycomb', 'cross', 'diamond', 'ring', 'zShape', 'lShape'], obstacles: 6, ices: 5, iceMaxLayers: 3 },
 ];
+
+const SCORE_CAP = 9999;
+const LEVEL_UP_SCORES = [500, 1200, 2000, 3000, 4500, 6500, 9000, 9999];
+const ITEM_COSTS = { hint: 50, shuffle: 200, bomb: 500 };
 
 const COLORS = [
   { fill: 0xFF4757, light: 0xFF6B81, glow: 0xFF4757 },
@@ -1395,6 +1401,7 @@ const GAME = {
   obstacleLayer: null,
   fxLayer: null,
   uiLayer: null,
+  fullscreenFxLayer: null,
   // Game data
   difficulty: null,
   diffIndex: 0,
@@ -1403,10 +1410,10 @@ const GAME = {
   rows: 0, cols: 0,
   numColors: 5,
   score: 0,
-  movesLeft: 0,
-  targetScore: 2000,
-  // Items
-  items: { hint: 3, shuffle: 2, bomb: 1 },
+  displayScore: 0, // animated score for rolling effect
+  level: 1,
+  maxLevel: 1,
+  scoreOverflow: false,
   // Selection
   selected: null,
   // Animation
@@ -1422,6 +1429,7 @@ const GAME = {
   // FX
   particlePool: null,
   fxSystem: null,
+  fullscreenFx: [], // array of fullscreen effect objects
   // Background
   bgParticles: [],
   bgGraphics: null,
@@ -1432,10 +1440,16 @@ const GAME = {
   bombMode: false,
   // Chain
   chainLevel: 0,
+  maxChainLevel: 0,
+  chainComboTimer: 0,
   // Time
   elapsedTime: 0,
   // Resize
   resizeObserver: null,
+  // Item button hint effects
+  itemHintTimers: { hint: 0, shuffle: 0, bomb: 0 },
+  // Terrain change cooldown
+  terrainChangeCooldown: 0,
 };
 
 // ============================================================
@@ -1470,11 +1484,13 @@ async function init() {
   GAME.obstacleLayer = new PIXI.Container();
   GAME.fxLayer = new PIXI.Container();
   GAME.uiLayer = new PIXI.Container();
+  GAME.fullscreenFxLayer = new PIXI.Container();
   GAME.app.stage.addChild(GAME.bgLayer);
   GAME.app.stage.addChild(GAME.boardBgLayer);
   GAME.app.stage.addChild(GAME.tileLayer);
   GAME.app.stage.addChild(GAME.obstacleLayer);
   GAME.app.stage.addChild(GAME.fxLayer);
+  GAME.app.stage.addChild(GAME.fullscreenFxLayer);
   GAME.app.stage.addChild(GAME.uiLayer);
 
   // Background
@@ -1715,14 +1731,21 @@ function startGame(diffIndex) {
   GAME.rows = diff.rows;
   GAME.cols = diff.cols;
   GAME.numColors = diff.colors;
-  GAME.targetScore = diff.targetScore;
-  GAME.movesLeft = diff.moves;
   GAME.score = 0;
-  GAME.items = { hint: 3, shuffle: 2, bomb: 1 };
+  GAME.displayScore = 0;
+  GAME.level = 1;
+  GAME.maxLevel = 1;
+  GAME.scoreOverflow = false;
   GAME.selected = null;
   GAME.animating = false;
   GAME.chainLevel = 0;
+  GAME.maxChainLevel = 0;
+  GAME.chainComboTimer = 0;
   GAME.bombMode = false;
+  GAME.fullscreenFx = [];
+  GAME.fullscreenFxLayer.removeChildren();
+  GAME.terrainChangeCooldown = 0;
+  GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
 
   // Select layout
   const layoutName = diff.layouts[randInt(diff.layouts.length)];
@@ -1745,9 +1768,7 @@ function startGame(diffIndex) {
   updateUI();
 
   GAME.state = 'PLAYING';
-  // Force reflow so container has correct dimensions
   void $('game-container').offsetHeight;
-  // Resize canvas to match container
   const cw = $('game-container').clientWidth;
   const ch = $('game-container').clientHeight;
   if (cw > 0 && ch > 0) GAME.app.renderer.resize(cw, ch);
@@ -1756,6 +1777,9 @@ function startGame(diffIndex) {
   computeLayout();
   renderAll();
   saveProgress();
+
+  // Start random item hint timer
+  scheduleItemHint();
 }
 
 function continueGame(data) {
@@ -1766,25 +1790,30 @@ function continueGame(data) {
   GAME.rows = data.rows;
   GAME.cols = data.cols;
   GAME.numColors = data.numColors;
-  GAME.score = data.score;
-  GAME.movesLeft = data.moves;
-  GAME.targetScore = data.targetScore;
-  GAME.items = data.items || { hint: 3, shuffle: 2, bomb: 1 };
+  GAME.score = data.score || 0;
+  GAME.displayScore = GAME.score;
+  GAME.level = data.level || 1;
+  GAME.maxLevel = data.maxLevel || 1;
+  GAME.scoreOverflow = data.scoreOverflow || false;
   GAME.selected = null;
   GAME.animating = false;
   GAME.chainLevel = 0;
+  GAME.maxChainLevel = 0;
+  GAME.chainComboTimer = 0;
   GAME.bombMode = false;
+  GAME.fullscreenFx = [];
+  GAME.fullscreenFxLayer.removeChildren();
+  GAME.terrainChangeCooldown = 0;
+  GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
 
   $('start-screen').classList.add('hidden');
   $('topbar').style.display = '';
   $('toolbar').style.display = '';
-  $('diff-label').textContent = GAME.difficulty.name;
+  $('diff-label').textContent = DIFFICULTIES[Math.min(GAME.level - 1, DIFFICULTIES.length - 1)].name;
   updateUI();
 
   GAME.state = 'PLAYING';
-  // Force reflow so container has correct dimensions
   void $('game-container').offsetHeight;
-  // Resize canvas to match container
   const cw2 = $('game-container').clientWidth;
   const ch2 = $('game-container').clientHeight;
   if (cw2 > 0 && ch2 > 0) GAME.app.renderer.resize(cw2, ch2);
@@ -1792,6 +1821,8 @@ function continueGame(data) {
   initBackgroundParticles();
   computeLayout();
   renderAll();
+
+  scheduleItemHint();
 }
 
 // ============================================================
@@ -1981,8 +2012,6 @@ function attemptSwap(r1, c1, r2, c2) {
   const matches = MatchDetector.findMatches(GAME.board, GAME.layout, GAME.rows, GAME.cols);
 
   if (matches.length > 0) {
-    GAME.movesLeft--;
-    updateUI();
     // Swap renderers to show the swap
     swapRenderers(r1, c1, r2, c2);
     setTimeout(() => {
@@ -2048,8 +2077,18 @@ function processMatchChain() {
         renderAll();
         showFloatingText(GAME.app.screen.width / 2, GAME.app.screen.height / 2, '自动洗牌!', 0xA78BFA);
       }
+      // Track max chain for this combo
+      if (GAME.chainLevel > GAME.maxChainLevel) {
+        GAME.maxChainLevel = GAME.chainLevel;
+      }
+      // Trigger fullscreen bonus effects based on max chain
+      if (GAME.maxChainLevel >= 3) {
+        triggerChainBonus(GAME.maxChainLevel);
+        GAME.maxChainLevel = 0;
+      }
+      // Check level up
+      checkLevelUp();
       saveProgress();
-      checkWinLose();
       return;
     }
 
@@ -2132,6 +2171,21 @@ function processMatchChain() {
       // Remove this position from clearedTiles so animateGravity doesn't destroy its renderer
       const idx = clearedTiles.findIndex(t => t.row === sp.row && t.col === sp.col);
       if (idx >= 0) clearedTiles.splice(idx, 1);
+      // Special tile creation effect
+      const spx = GAME.boardOffsetX + sp.col * GAME.cellSize + GAME.cellSize / 2;
+      const spy = GAME.boardOffsetY + sp.row * GAME.cellSize + GAME.cellSize / 2;
+      let spLabel = '';
+      let spColor = 0xFFE066;
+      if (sp.type === TILE_TYPE.ROW_BLAST) { spLabel = '↔ 横闪!'; spColor = 0x1E90FF; }
+      else if (sp.type === TILE_TYPE.COL_BLAST) { spLabel = '↕ 纵闪!'; spColor = 0x2ED573; }
+      else if (sp.type === TILE_TYPE.AREA_BOMB) { spLabel = '✦ 炸弹!'; spColor = 0xFF4757; }
+      else if (sp.type === TILE_TYPE.RAINBOW) { spLabel = '◉ 彩虹!'; spColor = 0xFFD32A; }
+      if (spLabel) {
+        showFloatingScoreText(spx, spy - 15, spLabel, spColor);
+      }
+      // Radiating ring effect
+      GAME.fxSystem.shockwave(spx, spy, GAME.cellSize * 2);
+      GAME.particlePool.spawn(spx, spy, spColor, 10, 4);
     }
 
     // Calculate score
@@ -2150,7 +2204,19 @@ function processMatchChain() {
       }
     }
     stepScore = Math.round(stepScore * chainMultiplier);
-    GAME.score += stepScore;
+
+    // Score cap with overflow effect
+    if (GAME.score >= SCORE_CAP) {
+      GAME.scoreOverflow = true;
+      // Trigger overflow effect
+      triggerScoreOverflow();
+    } else {
+      GAME.score = Math.min(GAME.score + stepScore, SCORE_CAP);
+      if (GAME.score >= SCORE_CAP) {
+        GAME.scoreOverflow = true;
+        triggerScoreOverflow();
+      }
+    }
 
     // Floating score
     if (clearedTiles.length > 0) {
@@ -2158,7 +2224,11 @@ function processMatchChain() {
       const avgCol = clearedTiles.reduce((s, t) => s + t.col, 0) / clearedTiles.length;
       const fx = GAME.boardOffsetX + avgCol * GAME.cellSize + GAME.cellSize / 2;
       const fy = GAME.boardOffsetY + avgRow * GAME.cellSize + GAME.cellSize / 2;
-      showFloatingScoreText(fx, fy, '+' + stepScore, 0xFFE066);
+      if (GAME.scoreOverflow) {
+        showFloatingScoreText(fx, fy, 'OVERFLOW!', 0xFF4757);
+      } else {
+        showFloatingScoreText(fx, fy, '+' + stepScore, 0xFFE066);
+      }
       if (GAME.chainLevel > 1) {
         showFloatingScoreText(fx, fy - 20, '连击 x' + GAME.chainLevel, 0xA78BFA);
       }
@@ -2331,40 +2401,159 @@ function showFloatingText(x, y, text, color) {
 }
 
 // ============================================================
-//  ITEMS
+//  ITEMS (cost score to use)
 // ============================================================
 function useItem(itemType) {
   if (GAME.state !== 'PLAYING' || GAME.animating) return;
+  const cost = ITEM_COSTS[itemType];
+  if (GAME.score < cost) {
+    // Not enough score
+    showFloatingText(GAME.app.screen.width / 2, GAME.app.screen.height / 2, '分数不足!', 0xEF5B5B);
+    return;
+  }
 
   switch (itemType) {
     case 'hint':
-      if (GAME.items.hint <= 0) return;
-      GAME.items.hint--;
+      // Spend score
+      spendScore(cost, 'hint');
       const hint = DeadlockDetector.findHint(GAME.board, GAME.layout, GAME.rows, GAME.cols);
       if (hint) {
         GAME.hintCells = hint;
-        GAME.hintTimer = 180; // 3 seconds at 60fps
+        GAME.hintTimer = 180;
       }
       break;
     case 'shuffle':
-      if (GAME.items.shuffle <= 0) return;
-      GAME.items.shuffle--;
+      // Spend score
+      spendScore(cost, 'shuffle');
       DeadlockDetector.shuffle(GAME.board, GAME.layout, GAME.rows, GAME.cols);
       renderAll();
       showFloatingText(GAME.app.screen.width / 2, GAME.app.screen.height / 2, '洗牌!', 0x5B8DEF);
+      // Probability of terrain change
+      maybeChangeTerrain();
       break;
     case 'bomb':
-      if (GAME.items.bomb <= 0) return;
       GAME.bombMode = !GAME.bombMode;
       $('tool-bomb').classList.toggle('active', GAME.bombMode);
+      if (GAME.bombMode) {
+        showFloatingText(GAME.app.screen.width / 2, 100, '点击要炸的位置', 0xEF5B5B);
+      }
       break;
   }
   updateUI();
   saveProgress();
 }
 
+function spendScore(cost, itemType) {
+  GAME.score = Math.max(0, GAME.score - cost);
+  // Score rolling down effect
+  animateScoreChange(GAME.score + cost, GAME.score);
+  // Stars falling effect
+  const btn = $('tool-' + itemType);
+  if (btn) {
+    const rect = btn.getBoundingClientRect();
+    const containerRect = $('game-container').getBoundingClientRect();
+    const fx = rect.left + rect.width / 2 - containerRect.left;
+    const fy = rect.top - containerRect.top;
+    spawnStarFall(fx, fy);
+  }
+  // Reset overflow if score drops below cap
+  if (GAME.score < SCORE_CAP) GAME.scoreOverflow = false;
+}
+
+function spawnStarFall(x, y) {
+  const starColors = [0xFFE066, 0xFFD32A, 0xFFA502, 0xFF6B81, 0x87CEEB];
+  for (let i = 0; i < 12; i++) {
+    const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
+    const speed = 2 + Math.random() * 3;
+    GAME.particlePool.spawn(
+      x + Math.cos(angle) * 10,
+      y + Math.sin(angle) * 10,
+      starColors[randInt(starColors.length)],
+      1, speed
+    );
+  }
+  // Big stars falling
+  for (let i = 0; i < 8; i++) {
+    const sx = x + (Math.random() - 0.5) * 60;
+    const sy = y - 20 - Math.random() * 40;
+    const star = new PIXI.Graphics();
+    const sz = 4 + Math.random() * 4;
+    const sColor = starColors[randInt(starColors.length)];
+    star.moveTo(sx, sy - sz);
+    star.lineTo(sx + sz * 0.3, sy - sz * 0.3);
+    star.lineTo(sx + sz, sy);
+    star.lineTo(sx + sz * 0.3, sy + sz * 0.3);
+    star.lineTo(sx, sy + sz);
+    star.lineTo(sx - sz * 0.3, sy + sz * 0.3);
+    star.lineTo(sx - sz, sy);
+    star.lineTo(sx - sz * 0.3, sy - sz * 0.3);
+    star.closePath();
+    star.fill({ color: sColor, alpha: 0.9 });
+    GAME.fullscreenFxLayer.addChild(star);
+    GAME.fullscreenFx.push({
+      obj: star, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3,
+      life: 1.0, decay: 0.01, rotation: (Math.random() - 0.5) * 0.2,
+    });
+  }
+}
+
+function maybeChangeTerrain() {
+  if (GAME.terrainChangeCooldown > 0) {
+    GAME.terrainChangeCooldown--;
+    return;
+  }
+  // 30% chance of terrain change
+  if (Math.random() < 0.3) {
+    GAME.terrainChangeCooldown = 3; // cooldown 3 uses
+    const layoutNames = Object.keys(LAYOUTS);
+    const currentLayout = GAME.difficulty.layouts[randInt(GAME.difficulty.layouts.length)];
+    let newLayoutName;
+    do {
+      newLayoutName = layoutNames[randInt(layoutNames.length)];
+    } while (newLayoutName === currentLayout && layoutNames.length > 1);
+    const newLayout = LAYOUTS[newLayoutName](GAME.rows, GAME.cols);
+    // Preserve obstacle positions where possible
+    for (let r = 0; r < GAME.rows; r++) {
+      for (let c = 0; c < GAME.cols; c++) {
+        if (newLayout[r][c] === CELL_STATUS.ACTIVE && GAME.layout[r][c] === CELL_STATUS.OBSTACLE) {
+          newLayout[r][c] = CELL_STATUS.OBSTACLE;
+        }
+        // If cell becomes disabled but has a tile, move it
+        if (newLayout[r][c] === CELL_STATUS.DISABLED && GAME.board[r][c]) {
+          GAME.board[r][c] = null;
+        }
+      }
+    }
+    GAME.layout = newLayout;
+    renderAll();
+    showFloatingText(GAME.app.screen.width / 2, GAME.app.screen.height / 2, '地形变更!', 0x9B59B6);
+    // Terrain change effect
+    const cx = GAME.app.screen.width / 2;
+    const cy = GAME.app.screen.height / 2;
+    GAME.fxSystem.shockwave(cx, cy, GAME.app.screen.width * 0.8);
+    for (let i = 0; i < 20; i++) {
+      const angle = (Math.PI * 2 * i) / 20;
+      const d = 100 + Math.random() * 100;
+      GAME.particlePool.spawn(
+        cx + Math.cos(angle) * d,
+        cy + Math.sin(angle) * d,
+        0x9B59B6, 2, 4
+      );
+    }
+  }
+}
+
 function useBomb(row, col) {
-  GAME.items.bomb--;
+  // Spend score for bomb
+  const cost = ITEM_COSTS.bomb;
+  if (GAME.score < cost) {
+    showFloatingText(GAME.app.screen.width / 2, GAME.app.screen.height / 2, '分数不足!', 0xEF5B5B);
+    GAME.bombMode = false;
+    $('tool-bomb').classList.remove('active');
+    return;
+  }
+  spendScore(cost, 'bomb');
+
   GAME.bombMode = false;
   $('tool-bomb').classList.remove('active');
   GAME.animating = true;
@@ -2399,9 +2588,15 @@ function useBomb(row, col) {
   const cy = GAME.boardOffsetY + row * GAME.cellSize + GAME.cellSize / 2;
   GAME.fxSystem.shockwave(cx, cy, GAME.cellSize * 4);
 
-  // Score
-  GAME.score += cleared.length * 80;
-  showFloatingScoreText(cx, cy, '+' + (cleared.length * 80), 0xEF5B5B);
+  // Score (bomb gives score for cleared tiles)
+  const bombScore = cleared.length * 80;
+  if (GAME.score < SCORE_CAP) {
+    GAME.score = Math.min(GAME.score + bombScore, SCORE_CAP);
+  }
+  showFloatingScoreText(cx, cy, '+' + bombScore, 0xEF5B5B);
+
+  // Maybe terrain change
+  maybeChangeTerrain();
 
   // Gravity
   const gravityMoves = GravityProcessor.applyGravity(GAME.board, GAME.layout, GAME.rows, GAME.cols);
@@ -2409,72 +2604,275 @@ function useBomb(row, col) {
 
   animateGravity(gravityMoves, cleared, () => {
     setTimeout(() => {
-      // Process any cascade matches from the bomb
       processMatchChain();
     }, 200);
   });
 }
 
 // ============================================================
-//  WIN / LOSE
+//  LEVEL UP (auto-progression)
 // ============================================================
-function checkWin() {
-  return GAME.score >= GAME.targetScore;
-}
-
-function checkLose() {
-  return GAME.movesLeft <= 0 && GAME.score < GAME.targetScore;
-}
-
-function checkWinLose() {
-  if (checkWin()) {
-    GAME.state = 'WIN';
-    showResult(true);
-  } else if (checkLose()) {
-    GAME.state = 'LOSE';
-    showResult(false);
+function checkLevelUp() {
+  const nextLevel = GAME.level + 1;
+  if (nextLevel > DIFFICULTIES.length) return; // Max level reached
+  const threshold = LEVEL_UP_SCORES[Math.min(GAME.level - 1, LEVEL_UP_SCORES.length - 1)];
+  if (GAME.score >= threshold && GAME.level < DIFFICULTIES.length) {
+    levelUp();
   }
 }
 
-function calculateStars() {
-  const ratio = GAME.score / GAME.targetScore;
-  if (ratio >= 2) return 3;
-  if (ratio >= 1.5) return 2;
-  return 1;
+function levelUp() {
+  GAME.level++;
+  if (GAME.level > GAME.maxLevel) GAME.maxLevel = GAME.level;
+  const newDiff = DIFFICULTIES[Math.min(GAME.level - 1, DIFFICULTIES.length - 1)];
+  GAME.difficulty = newDiff;
+  GAME.rows = newDiff.rows;
+  GAME.cols = newDiff.cols;
+  GAME.numColors = newDiff.colors;
+
+  // Select new layout
+  const layoutName = newDiff.layouts[randInt(newDiff.layouts.length)];
+  const layoutFn = LAYOUTS[layoutName];
+  GAME.layout = layoutFn(newDiff.rows, newDiff.cols);
+
+  // Generate new board
+  let attempts = 0;
+  do {
+    GAME.layout = layoutFn(newDiff.rows, newDiff.cols);
+    GAME.board = BoardManager.generateBoard(newDiff.rows, newDiff.cols, newDiff.colors, GAME.layout, newDiff.obstacles, newDiff.ices, newDiff.iceMaxLayers);
+    attempts++;
+  } while (!DeadlockDetector.hasValidMove(GAME.board, GAME.layout, GAME.rows, GAME.cols) && attempts < 10);
+
+  $('diff-label').textContent = newDiff.name;
+
+  // Level up effects
+  const cx = GAME.app.screen.width / 2;
+  const cy = GAME.app.screen.height / 2;
+
+  // Big text
+  showFloatingText(cx, cy - 30, '升级! Lv.' + GAME.level, 0xFFD32A);
+  showFloatingText(cx, cy + 10, newDiff.name, 0xFFE066);
+
+  // Fireworks
+  for (let i = 0; i < 6; i++) {
+    setTimeout(() => {
+      const fx = cx + (Math.random() - 0.5) * 300;
+      const fy = cy + (Math.random() - 0.5) * 300;
+      GAME.fxSystem.fireworks(fx, fy);
+      GAME.particlePool.spawn(fx, fy, COLORS[randInt(COLORS.length)].fill, 15, 6);
+    }, i * 150);
+  }
+
+  // Shockwave
+  GAME.fxSystem.shockwave(cx, cy, GAME.app.screen.width * 0.6);
+
+  // Compute new layout and render
+  computeLayout();
+  renderAll();
+  updateUI();
+  saveProgress();
 }
 
-function showResult(win) {
-  const stars = calculateStars();
-  Storage.saveRecord(GAME.diffIndex, GAME.score, stars, win);
-  Storage.clearProgress();
+// ============================================================
+//  SCORE OVERFLOW EFFECT
+// ============================================================
+function triggerScoreOverflow() {
+  const cx = GAME.app.screen.width / 2;
+  const cy = GAME.app.screen.height / 2;
+  showFloatingText(cx, cy, '分数溢出!', 0xFF4757);
 
-  $('result-title').textContent = win ? '胜利！' : '游戏结束';
-  $('result-title').className = 'modal-title ' + (win ? 'win' : 'lose');
-  $('result-subtitle').textContent = win ? '恭喜达成目标分数' : '步数已用完';
-  let starsHtml = '';
-  for (let i = 0; i < 3; i++) {
-    starsHtml += '<span class="' + (i < stars ? 'star-active' : 'star-inactive') + '">★</span>';
+  // Red shockwave
+  GAME.fxSystem.shockwave(cx, cy, GAME.app.screen.width * 0.7);
+
+  // Overflow particles
+  for (let i = 0; i < 30; i++) {
+    const angle = (Math.PI * 2 * i) / 30;
+    const d = 50 + Math.random() * 100;
+    GAME.particlePool.spawn(
+      cx + Math.cos(angle) * d,
+      cy + Math.sin(angle) * d,
+      0xFF4757, 3, 5
+    );
   }
-  $('result-stars').innerHTML = starsHtml;
-  $('result-score').textContent = GAME.score;
-  $('result-target').textContent = GAME.targetScore;
-  $('result-moves').textContent = GAME.movesLeft;
+}
 
-  if (win) {
-    // Fireworks
-    for (let i = 0; i < 5; i++) {
-      setTimeout(() => {
-        const x = GAME.boardOffsetX + randInt(GAME.cols) * GAME.cellSize + GAME.cellSize / 2;
-        const y = GAME.boardOffsetY + randInt(GAME.rows) * GAME.cellSize + GAME.cellSize / 2;
-        GAME.fxSystem.fireworks(x, y);
-        GAME.particlePool.spawn(x, y, COLORS[randInt(COLORS.length)].fill, 12, 5);
-      }, i * 200);
+// ============================================================
+//  SCORE ANIMATION (rolling effect)
+// ============================================================
+function animateScoreChange(fromScore, toScore) {
+  const duration = 600;
+  const startTime = performance.now();
+  function animFrame() {
+    const elapsed = performance.now() - startTime;
+    const progress = clamp(elapsed / duration, 0, 1);
+    const eased = 1 - Math.pow(1 - progress, 2);
+    GAME.displayScore = Math.round(lerp(fromScore, toScore, eased));
+    $('score-display').textContent = GAME.displayScore;
+    if (GAME.displayScore >= SCORE_CAP) {
+      $('score-display').style.color = '#FF4757';
+    } else {
+      $('score-display').style.color = '';
     }
+    if (progress < 1) requestAnimationFrame(animFrame);
   }
+  requestAnimationFrame(animFrame);
+}
 
+// ============================================================
+//  CHAIN BONUS FULLSCREEN EFFECTS
+// ============================================================
+function triggerChainBonus(chainLevel) {
+  const w = GAME.app.screen.width;
+  const h = GAME.app.screen.height;
+  const cx = w / 2;
+  const cy = h / 2;
+
+  // Chain bonus text
+  const labels = { 3: 'COMBO x3!', 4: 'AMAZING x4!', 5: 'INCREDIBLE x5!', 6: 'UNSTOPPABLE!' };
+  const label = labels[Math.min(chainLevel, 6)] || 'GODLIKE!';
+  showFloatingText(cx, cy - 50, label, 0xFFD32A);
+
+  // Pick random fullscreen effect
+  const effects = ['fireworks', 'meteor', 'koi', 'rocket', 'peach'];
+  const effect = effects[randInt(effects.length)];
+
+  switch (effect) {
+    case 'fireworks':
+      // Multiple fireworks across screen
+      for (let i = 0; i < 8; i++) {
+        setTimeout(() => {
+          const fx = Math.random() * w;
+          const fy = Math.random() * h * 0.7;
+          GAME.fxSystem.fireworks(fx, fy);
+          GAME.particlePool.spawn(fx, fy, COLORS[randInt(COLORS.length)].fill, 20, 7);
+        }, i * 120);
+      }
+      break;
+    case 'meteor':
+      // Meteor shower
+      for (let i = 0; i < 15; i++) {
+        const mx = Math.random() * w;
+        const my = -20 - Math.random() * 100;
+        const len = 40 + Math.random() * 60;
+        const meteor = new PIXI.Graphics();
+        meteor.moveTo(mx, my);
+        meteor.lineTo(mx - len * 0.3, my + len);
+        meteor.stroke({ width: 3, color: 0xFFE066, alpha: 0.9 });
+        meteor.moveTo(mx, my);
+        meteor.circle(mx, my, 3);
+        meteor.fill({ color: 0xFFFFFF, alpha: 1 });
+        GAME.fullscreenFxLayer.addChild(meteor);
+        GAME.fullscreenFx.push({
+          obj: meteor, vx: 3 + Math.random() * 4, vy: 6 + Math.random() * 4,
+          life: 1.0, decay: 0.008, rotation: 0, trail: true,
+        });
+      }
+      break;
+    case 'koi':
+      // Koi fish swimming across (simplified as flowing colored streams)
+      for (let i = 0; i < 10; i++) {
+        const koi = new PIXI.Graphics();
+        const kx = -50 + Math.random() * 100;
+        const ky = Math.random() * h;
+        const kColor = [0xFF6B81, 0xFFA502, 0xFFD32A, 0xFF4757][randInt(4)];
+        koi.ellipse(kx, ky, 15, 8);
+        koi.fill({ color: kColor, alpha: 0.8 });
+        koi.ellipse(kx + 12, ky - 2, 6, 4);
+        koi.fill({ color: kColor, alpha: 0.6 });
+        // Tail
+        koi.moveTo(kx - 15, ky);
+        koi.lineTo(kx - 25, ky - 6);
+        koi.lineTo(kx - 25, ky + 6);
+        koi.closePath();
+        koi.fill({ color: kColor, alpha: 0.5 });
+        GAME.fullscreenFxLayer.addChild(koi);
+        GAME.fullscreenFx.push({
+          obj: koi, vx: 3 + Math.random() * 3, vy: (Math.random() - 0.5) * 2,
+          life: 1.0, decay: 0.005, rotation: 0,
+        });
+      }
+      break;
+    case 'rocket':
+      // Rockets launching from bottom
+      for (let i = 0; i < 6; i++) {
+        const rocket = new PIXI.Graphics();
+        const rx = (w / 7) * (i + 1);
+        const ry = h + 20;
+        rocket.rect(rx, ry, 6, 20);
+        rocket.fill({ color: 0xFF4757, alpha: 0.9 });
+        // Flame
+        rocket.moveTo(rx, ry + 20);
+        rocket.lineTo(rx + 3, ry + 30);
+        rocket.lineTo(rx + 6, ry + 20);
+        rocket.closePath();
+        rocket.fill({ color: 0xFFA502, alpha: 0.7 });
+        rocket.circle(rx + 3, ry, 4);
+        rocket.fill({ color: 0xFFD32A, alpha: 1 });
+        GAME.fullscreenFxLayer.addChild(rocket);
+        GAME.fullscreenFx.push({
+          obj: rocket, vx: 0, vy: -8 - Math.random() * 4,
+          life: 1.0, decay: 0.006, rotation: 0,
+        });
+      }
+      break;
+    case 'peach':
+      // Peach blossoms falling
+      for (let i = 0; i < 40; i++) {
+        const blossom = new PIXI.Graphics();
+        const bx = Math.random() * w;
+        const by = -20 - Math.random() * 200;
+        const bsz = 5 + Math.random() * 5;
+        // 5-petal flower
+        for (let p = 0; p < 5; p++) {
+          const angle = (Math.PI * 2 * p) / 5;
+          blossom.circle(bx + Math.cos(angle) * bsz * 0.6, by + Math.sin(angle) * bsz * 0.6, bsz * 0.5);
+          blossom.fill({ color: 0xFFB6C1, alpha: 0.85 });
+        }
+        blossom.circle(bx, by, bsz * 0.3);
+        blossom.fill({ color: 0xFFE066, alpha: 0.9 });
+        GAME.fullscreenFxLayer.addChild(blossom);
+        GAME.fullscreenFx.push({
+          obj: blossom, vx: (Math.random() - 0.5) * 1.5, vy: 1 + Math.random() * 2,
+          life: 1.0, decay: 0.003, rotation: (Math.random() - 0.5) * 0.1,
+        });
+      }
+      break;
+  }
+}
+
+// ============================================================
+//  ITEM BUTTON HINT EFFECTS (random vortex star effect)
+// ============================================================
+function scheduleItemHint() {
+  const delay = 8000 + Math.random() * 12000; // 8-20 seconds
   setTimeout(() => {
-    $('result-modal').classList.add('show');
-  }, 500);
+    if (GAME.state !== 'PLAYING') return;
+    // Pick a random item button
+    const items = ['hint', 'shuffle', 'bomb'];
+    const item = items[randInt(items.length)];
+    GAME.itemHintTimers[item] = 120; // 2 seconds at 60fps
+    // Schedule next
+    scheduleItemHint();
+  }, delay);
+}
+
+function renderItemHintVortex(itemType) {
+  const btn = $('tool-' + itemType);
+  if (!btn) return;
+  const rect = btn.getBoundingClientRect();
+  const containerRect = $('game-container').getBoundingClientRect();
+  const cx = rect.left + rect.width / 2 - containerRect.left;
+  const cy = rect.top + rect.height / 2 - containerRect.top;
+
+  // Vortex star particles spiraling into the button
+  const t = GAME.elapsedTime * 0.01;
+  for (let i = 0; i < 3; i++) {
+    const angle = t + (Math.PI * 2 * i) / 3;
+    const dist = 25 + Math.sin(t * 2) * 5;
+    const sx = cx + Math.cos(angle) * dist;
+    const sy = cy + Math.sin(angle) * dist;
+    GAME.particlePool.spawn(sx, sy, 0xFFE066, 1, 0);
+  }
 }
 
 // ============================================================
@@ -2482,20 +2880,35 @@ function showResult(win) {
 // ============================================================
 function updateUI() {
   $('score-display').textContent = GAME.score;
-  $('moves-display').textContent = GAME.movesLeft;
-  const pct = clamp(GAME.score / GAME.targetScore * 100, 0, 100);
-  $('target-fill').style.width = pct + '%';
-  $('target-text').textContent = GAME.score + ' / ' + GAME.targetScore;
+  if (GAME.score >= SCORE_CAP) {
+    $('score-display').style.color = '#FF4757';
+  } else {
+    $('score-display').style.color = '';
+  }
+  // Combo count (chain level)
+  $('moves-display').textContent = GAME.chainLevel > 0 ? GAME.chainLevel : 0;
+  // Level progress bar
+  if (GAME.level < DIFFICULTIES.length) {
+    const currentThreshold = LEVEL_UP_SCORES[Math.min(GAME.level - 1, LEVEL_UP_SCORES.length - 1)];
+    const nextThreshold = LEVEL_UP_SCORES[Math.min(GAME.level, LEVEL_UP_SCORES.length - 1)];
+    const pct = clamp((GAME.score - currentThreshold) / (nextThreshold - currentThreshold) * 100, 0, 100);
+    $('target-fill').style.width = pct + '%';
+    $('target-text').textContent = 'Lv.' + GAME.level;
+  } else {
+    $('target-fill').style.width = '100%';
+    $('target-text').textContent = 'Lv.MAX';
+  }
+  $('diff-label').textContent = DIFFICULTIES[Math.min(GAME.level - 1, DIFFICULTIES.length - 1)].name;
 
-  // Update tool buttons
-  $('tool-hint').disabled = GAME.items.hint <= 0;
-  $('tool-shuffle').disabled = GAME.items.shuffle <= 0;
-  $('tool-bomb').disabled = GAME.items.bomb <= 0;
+  // Update tool buttons (enabled if score is enough)
+  $('tool-hint').disabled = GAME.score < ITEM_COSTS.hint;
+  $('tool-shuffle').disabled = GAME.score < ITEM_COSTS.shuffle;
+  $('tool-bomb').disabled = GAME.score < ITEM_COSTS.bomb;
 
-  // Show item counts
-  $('tool-hint').querySelector('.tool-label').textContent = '提示(' + GAME.items.hint + ')';
-  $('tool-shuffle').querySelector('.tool-label').textContent = '洗牌(' + GAME.items.shuffle + ')';
-  $('tool-bomb').querySelector('.tool-label').textContent = '炸弹(' + GAME.items.bomb + ')';
+  // Show costs
+  $('tool-hint').querySelector('.tool-label').textContent = '提示 -' + ITEM_COSTS.hint;
+  $('tool-shuffle').querySelector('.tool-label').textContent = '洗牌 -' + ITEM_COSTS.shuffle;
+  $('tool-bomb').querySelector('.tool-label').textContent = '炸弹 -' + ITEM_COSTS.bomb;
 }
 
 // ============================================================
@@ -2511,9 +2924,9 @@ function saveProgress() {
     layout: GAME.layout,
     board: GAME.board,
     score: GAME.score,
-    moves: GAME.movesLeft,
-    targetScore: GAME.targetScore,
-    items: GAME.items,
+    level: GAME.level,
+    maxLevel: GAME.maxLevel,
+    scoreOverflow: GAME.scoreOverflow,
   };
   Storage.saveProgress(data);
 }
@@ -2615,6 +3028,36 @@ function tick() {
       GAME.uiTexts.splice(i, 1);
     }
   }
+
+  // Fullscreen effects (fireworks, meteors, koi, rockets, peach blossoms, falling stars)
+  for (let i = GAME.fullscreenFx.length - 1; i >= 0; i--) {
+    const fx = GAME.fullscreenFx[i];
+    fx.obj.x += fx.vx;
+    fx.obj.y += fx.vy;
+    if (fx.rotation) fx.obj.rotation += fx.rotation;
+    fx.life -= fx.decay;
+    fx.obj.alpha = clamp(fx.life, 0, 1);
+    if (fx.life <= 0 || fx.obj.y > GAME.app.screen.height + 50 || fx.obj.x > GAME.app.screen.width + 50) {
+      fx.obj.destroy();
+      GAME.fullscreenFx.splice(i, 1);
+    }
+  }
+
+  // Item button hint vortex effects
+  if (GAME.state === 'PLAYING') {
+    for (const item of ['hint', 'shuffle', 'bomb']) {
+      if (GAME.itemHintTimers[item] > 0) {
+        GAME.itemHintTimers[item]--;
+        renderItemHintVortex(item);
+        // Add glow class to button
+        const btn = $('tool-' + item);
+        if (btn) btn.style.boxShadow = '0 0 16px rgba(255, 224, 102, 0.8)';
+        if (GAME.itemHintTimers[item] <= 0) {
+          if (btn) btn.style.boxShadow = '';
+        }
+      }
+    }
+  }
 }
 
 // ============================================================
@@ -2631,6 +3074,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('tool-bomb').onclick = () => useItem('bomb');
     $('btn-result-menu').onclick = () => {
       $('result-modal').classList.remove('show');
+      Storage.clearProgress();
       showStartScreen();
     };
     $('btn-result-replay').onclick = () => {
