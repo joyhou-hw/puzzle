@@ -130,7 +130,7 @@
             <strong>v6.2 新增修正（本次更新）：</strong>
             <br>1. <strong>旋转步进改为 60°</strong>（原 90°），匹配 G1 的 60° 角对称性与平铺顶点结构，提供更精细的旋转控制。
             <br>2. <strong>G3 宝石定义为两种形态：</strong>G3a（三个 60° 锐角向外的等边三角形）和 G3b（三个 60° 锐角汇聚成 180° 的扇形/半圆五边形），均由 3 个 G1 拼装而成。
-            <br>3. <strong>补充 5 项游戏机制：</strong>死锁检测、四步匹配判定、撤销系统、连击计分、难度梯度补全。
+            <br>3. <strong>补充 5 项游戏机制：</strong>死锁检测、三步匹配判定（v6.3 从四步简化）、撤销系统、连击计分、难度梯度补全。
             <br>4. <strong>新增 AI 素材生成提示词章节</strong>，覆盖所有宝石、凹槽、道具的图片生成 prompt，含精确角度和轮廓描述。
           </div>
 
@@ -290,6 +290,9 @@
                 <tr><th scope="row">拼接边</th><td>90°-60° 边（长边 √3）</td><td>90°-120° 边（短边 1）</td></tr>
                 <tr><th scope="row">结果形状</th><td>凸五边形</td><td>凹五边形</td></tr>
                 <tr><th scope="row">内角</th><td>120°、90°、120°、120°、90°</td><td>60°、90°、240°（凹）、90°、60°</td></tr>
+                <tr><th scope="row">边界边</th><td>2 长（√3）+ 2 短（1）+ 1 合并边（2）</td><td>2 长（√3）+ 2 短（1）+ 1 合并长边（2√3）</td></tr>
+                <tr><th scope="row">180° 退化顶点</th><td>1 个（90°+90° 处，两条短边共线合并）</td><td>1 个（90°+90° 处，两条长边共线合并）</td></tr>
+                <tr><th scope="row">内部拼接边</th><td>1 条长边（√3）</td><td>1 条短边（1）</td></tr>
                 <tr><th scope="row">包含 G1 数</th><td>2</td><td>2</td></tr>
                 <tr><th scope="row">覆盖槽位数（G1 数）</th><td>2</td><td>2</td></tr>
               </tbody>
@@ -302,8 +305,8 @@
 
           <div class="callout-new">
             <strong>素材生成关键参数：</strong>
-            <br>G2a — 凸五边形，5 个内角依次 120°→90°→120°→120°→90°（逆时针）。3 条长边（√3）、2 条短边（1）交替排列。颜色方案：琥珀橙色宝石（Amber Orange），暖金色边缘高光。内部可见一条拼接线（长边），两个 G1 子单元对称排列。
-            <br>G2b — 凹五边形，5 个内角依次 60°→90°→240°（凹）→90°→60°（逆时针）。2 条长边（√3）在两端伸出形成尖角，2 条短边（1）在凹角处内收，1 条短边为拼接边。颜色方案：蓝宝石色（Sapphire Blue），冷蓝色边缘高光。内部可见一条拼接线（短边），两个 G1 子单元对称排列。
+            <br>G2a — 凸五边形，5 个内角依次 120°→90°→120°→120°→90°（逆时针）。<strong>2 条长边（√3）、2 条短边（1）、1 条合并边（长度 2，由两条短边在 180° 退化顶点处共线合并而成）</strong>。180° 退化顶点位于两个 90° 角相加处，该处两条短边共线合并为一条长度 2 的直线边。颜色方案：琥珀橙色宝石（Amber Orange），暖金色边缘高光。内部可见一条拼接线（长边），两个 G1 子单元对称排列。
+            <br>G2b — 凹五边形，5 个内角依次 60°→90°→240°（凹）→90°→60°（逆时针）。<strong>2 条长边（√3）在两端形成 60° 尖角，2 条短边（1）在 240° 凹角两侧，1 条合并长边（2√3，由两条长边在 180° 退化顶点处共线合并而成）</strong>。180° 退化顶点位于两个 90° 角相加处，该处两条长边共线合并为一条长度 2√3 的直线边。1 条短边（1）为内部拼接边。颜色方案：蓝宝石色（Sapphire Blue），冷蓝色边缘高光。内部可见一条拼接线（短边），两个 G1 子单元对称排列。
           </div>
         </section>
 
@@ -425,18 +428,23 @@
             </div>
             <div class="shape-card">
               <div class="shape-name">G3b 内部结构分解</div>
-              <svg width="160" height="150" viewBox="-10 -10 140 130">
-                <polygon points="20,0 20,120 50,60" fill="rgba(143,205,255,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
-                <polygon points="20,0 50,60 80,0" fill="rgba(82,196,26,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
-                <polygon points="80,0 50,60 110,60" fill="rgba(255,179,102,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
-                <polygon points="50,60 110,60 80,120" fill="rgba(147,112,219,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
-                <polygon points="50,60 80,120 20,120" fill="rgba(255,143,171,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
-                <circle cx="50" cy="60" r="3" fill="#FFD60A"/>
-                <text x="34" y="58" fill="#FFD60A" font-size="7">60°×3</text>
-                <line x1="20" y1="0" x2="50" y2="60" stroke="rgba(255,255,255,0.25)" stroke-width="1" stroke-dasharray="2,2"/>
-                <line x1="20" y1="120" x2="50" y2="60" stroke="rgba(255,255,255,0.25)" stroke-width="1" stroke-dasharray="2,2"/>
+              <svg width="160" height="150" viewBox="0 0 120 130">
+                <!-- G1_3 上方风筝形 -->
+                <polygon points="30,65 75,39 60,13 30,13" fill="rgba(82,196,26,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+                <!-- G1_1 中间风筝形 -->
+                <polygon points="30,65 75,91 90,65 75,39" fill="rgba(143,205,255,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+                <!-- G1_2 下方风筝形 -->
+                <polygon points="30,65 30,117 60,117 75,91" fill="rgba(255,179,102,0.3)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+                <!-- 中心点（3×60°=180°，平直边中点） -->
+                <circle cx="30" cy="65" r="3" fill="#FFD60A"/>
+                <text x="10" y="63" fill="#FFD60A" font-size="7">60°×3</text>
+                <!-- 两条内部共享长边（√3，从中心向右辐射） -->
+                <line x1="30" y1="65" x2="75" y2="39" stroke="rgba(255,255,255,0.4)" stroke-width="1" stroke-dasharray="2,2"/>
+                <line x1="30" y1="65" x2="75" y2="91" stroke="rgba(255,255,255,0.4)" stroke-width="1" stroke-dasharray="2,2"/>
+                <!-- 平直边标注 -->
+                <text x="2" y="68" fill="rgba(255,255,255,0.5)" font-size="7">平直边</text>
               </svg>
-              <div class="shape-desc">三个 G1 以 A(60°) 汇聚，两条长边内部共享</div>
+              <div class="shape-desc">三个 G1 风筝形以 A(60°) 汇聚于平直边中点，两条长边内部共享</div>
             </div>
           </div>
 
@@ -478,41 +486,67 @@
             <strong>为什么它们能镶嵌到任意位置：</strong>凹槽是 G1 的无缝平铺，因此<strong>任何由相邻 G1 组成的连通子集</strong>（即 G2/G3/G4/G6 的形状）都能恰好嵌入平铺中的对应连续区域，边缘与周围槽位完全贴合、不留缝隙。宝石编号 = G1 数量 = 需覆盖的槽位数；镶嵌时被覆盖的所有槽位数字必须相同。
           </div>
 
-          <h3>G4 候选形状（4 个 G1）</h3>
-          <p>四种复合宝石候选由 4 个 G1 拼装而成：</p>
+          <h3>G4 定稿形状（4 个 G1）<span class="tag tag-new">v6.3 定稿</span></h3>
+          <p>两种复合宝石由 4 个 G1 拼装而成，邻接图均为 C4 环（4 节点 4 边）：</p>
           <ul class="feature-list">
-            <li><strong>G4a 蝴蝶形：</strong>两个 G2b（凹五边形）背靠背拼接，形成蝴蝶展翅轮廓。两侧各两个 60° 尖角作为翅膀，中间凹口为蝶身</li>
-            <li><strong>G4b 大菱形：</strong>两个 G2a（凸五边形）沿一条长边拼接，形成较大的菱形/六边形轮廓</li>
-            <li><strong>G4c U 形：</strong>四个 G1 排列成 U 字形，两侧各一个 G1 竖立，底部一个 G1 横连，顶部一个 G1 桥接</li>
-            <li><strong>G4d 长条形：</strong>四个 G1 线性排列，共享短边或长边形成细长条状</li>
-          </ul>
-
-          <h3>G6 候选形状（6 个 G1）</h3>
-          <ul class="feature-list">
-            <li><strong>G6a 正六边形：</strong>六个 G1 以 A(60°) 顶点全部汇聚于中心（6 × 60° = 360°），形成<strong>正六边形</strong>，6 个 C(120°) 顶点构成外角，边长 2（每边由两条短边共线组成）。这是最大且最对称的复合宝石</li>
-            <li><strong>G6b 双尖小山形：</strong>两个 G3a（等边三角形）底边相接，形成上下双尖的山形轮廓</li>
+            <li><strong>G4a 蝴蝶形：</strong>两个 G2b（凹五边形）沿合并长边（2√3）背靠背拼接。8 边形轮廓，含 2 个 240° 凹角（上下对称）、2 个 120° 接合角、4 个 90° 边界角。边界 8 条边：4 长（√3）+ 4 短（1）。1 个内部顶点（360°，90°×4 汇聚）。蝴蝶展翅轮廓，上下对称。</li>
+            <li><strong>G4b 风车形：</strong>G3a（等边三角形）附加 1 个 G1，沿长边（√3）扩展。6 边形轮廓（合并 2 个 180° 退化顶点后），含 1 个 270° 凹角、2 个 120° 角、2 个 60° 角、1 个 90° 角。边界 6 条边：2 合并长边（2√3）+ 2 长边（√3）+ 2 短边（1）。风车状不对称轮廓。</li>
           </ul>
 
           <div class="table-wrap">
-            <p class="table-title">表 4：复合宝石编号与覆盖槽位数</p>
+            <p class="table-title">表 4a：G4 形状几何数据</p>
             <table>
-              <thead><tr><th>宝石</th><th>G1 数量</th><th>覆盖槽位数</th><th>候选形状</th><th>颜色方案</th></tr></thead>
+              <thead><tr><th>属性</th><th>G4a 蝴蝶形</th><th>G4b 风车形</th></tr></thead>
               <tbody>
-                <tr><th scope="row">G1</th><td>1</td><td>1</td><td>单个风筝形</td><td>深红 Ruby Red</td></tr>
-                <tr><th scope="row">G2a</th><td>2</td><td>2</td><td>凸五边形</td><td>琥珀橙 Amber</td></tr>
-                <tr><th scope="row">G2b</th><td>2</td><td>2</td><td>凹五边形（箭头形）</td><td>蓝宝石 Sapphire</td></tr>
-                <tr><th scope="row">G3a</th><td>3</td><td>3</td><td>等边三角形（三锐角向外）</td><td>翡翠绿 Emerald</td></tr>
-                <tr><th scope="row">G3b</th><td>3</td><td>3</td><td>扇形五边形（三锐角向内）</td><td>紫罗兰 Violet</td></tr>
-                <tr><th scope="row">G4a</th><td>4</td><td>4</td><td>蝴蝶形</td><td>金色 Gold</td></tr>
-                <tr><th scope="row">G4b</th><td>4</td><td>4</td><td>大菱形/六边形</td><td>金色 Gold</td></tr>
-                <tr><th scope="row">G6a</th><td>6</td><td>6</td><td>正六边形</td><td>钻石白 Diamond White</td></tr>
-                <tr><th scope="row">G6b</th><td>6</td><td>6</td><td>双尖小山形</td><td>钻石白 Diamond White</td></tr>
+                <tr><th scope="row">构造方式</th><td>2 × G2b 沿合并长边（2√3）拼接</td><td>G3a + G1 沿长边（√3）扩展</td></tr>
+                <tr><th scope="row">边界顶点数</th><td>8</td><td>6（合并 2 个退化点后）</td></tr>
+                <tr><th scope="row">凹角数</th><td>2 × 240°</td><td>1 × 270°</td></tr>
+                <tr><th scope="row">边界边</th><td>4 长（√3）+ 4 短（1）</td><td>2 合并长（2√3）+ 2 长（√3）+ 2 短（1）</td></tr>
+                <tr><th scope="row">内部顶点</th><td>1 个（360°，90°×4）</td><td>1 个（360°，120°×3）</td></tr>
+                <tr><th scope="row">邻接图</th><td>C4 环（4 节点 4 边）</td><td>C4 环（4 节点 4 边）</td></tr>
+                <tr><th scope="row">对称性</th><td>上下镜像对称</td><td>不对称</td></tr>
+                <tr><th scope="row">颜色方案</th><td>金色 Gold</td><td>金色 Gold</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout-new">
+            <strong>G4a 蝴蝶形关键参数：</strong>两个 G2b 沿各自的合并长边（2√3）背靠背拼接。合并长边变为内部边，两端的 60° 角合并为 120°（60°+60°）。两个 240° 凹角分别位于上下两侧（原 G2b 的 C 顶点），形成蝴蝶身体凹陷。4 个 90° 角位于翅膀四角。颜色方案：金色宝石（Gold），暖金色光芒。内部可见十字形拼接线（2 条长边 + 2 条短边交叉）。
+          </div>
+
+          <div class="callout-new">
+            <strong>G4b 风车形关键参数：</strong>G3a（3 个 G1 以 C(120°) 汇聚中心）附加 1 个 G1，沿 G3a 边缘 G1 的长边（√3）扩展。270° 凹角位于附加 G1 的对侧（3 个 90° 角未凑满 360°）。2 条合并长边（2√3）由退化顶点处两条长边共线合并。颜色方案：金色宝石（Gold），暖金色光芒。
+          </div>
+
+          <h3>G6 定稿形状（6 个 G1）<span class="tag tag-new">v6.3 定稿</span></h3>
+          <ul class="feature-list">
+            <li><strong>G6a 正六边形：</strong>六个 G1 以 A(60°) 顶点全部汇聚于中心（6 × 60° = 360°），形成<strong>正六边形</strong>，6 个 C(120°) 顶点构成外角，边长 2（每边由两条短边共线组成）。6 条长边（√3）全部为内部共享边，从中心向外辐射。邻接图 C6 环。这是最大且最对称的复合宝石。</li>
+            <li><strong>G6b 双尖菱形：</strong>两个 G3a（等边三角形）沿一条边（2√3）底边相接。合并 4 个 180° 退化顶点后，轮廓为<strong>菱形</strong>（4 边形），4 个顶角依次为 60°→120°→60°→120°，4 条边均为 2√3（每条由两条长边共线合并）。3 个内部顶点（2 个 120°×3=360° + 1 个 90°×4=360°）。邻接图为两个 C3 环通过 2 条长边连接（8 条边）。双尖菱形轮廓，上下对称。</li>
+          </ul>
+
+          <div class="table-wrap">
+            <p class="table-title">表 4b：G6 形状几何数据</p>
+            <table>
+              <thead><tr><th>属性</th><th>G6a 正六边形</th><th>G6b 双尖菱形</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">构造方式</th><td>6 × G1 以 A(60°) 汇聚中心</td><td>2 × G3a 沿边（2√3）底边相接</td></tr>
+                <tr><th scope="row">边界顶点数</th><td>6</td><td>4（合并 4 个退化点后）</td></tr>
+                <tr><th scope="row">凹角数</th><td>0</td><td>0</td></tr>
+                <tr><th scope="row">边界边</th><td>6 × 合并边（2）</td><td>4 × 合并长边（2√3）</td></tr>
+                <tr><th scope="row">内部顶点</th><td>1 个（360°，60°×6）</td><td>3 个（2×360°=120°×3, 1×360°=90°×4）</td></tr>
+                <tr><th scope="row">邻接图</th><td>C6 环（6 节点 6 边）</td><td>双 C3 环 + 2 连接边（8 边）</td></tr>
+                <tr><th scope="row">对称性</th><td>6 重旋转 + 6 条镜像轴</td><td>上下镜像对称</td></tr>
+                <tr><th scope="row">颜色方案</th><td>钻石白 Diamond White</td><td>钻石白 Diamond White</td></tr>
               </tbody>
             </table>
           </div>
 
           <div class="callout-new">
             <strong>G6a 正六边形关键参数：</strong>6 个 G1 以 A(60°) 全部汇聚于中心（6×60°=360°）。外部轮廓为正六边形，6 个角均为 120°，边长 2（每条边由两条长度 1 的短边共线组成）。6 条长边（√3）全部为内部共享边，从中心向外辐射。颜色方案：钻石白色（Diamond White），璀璨白色光芒。
+          </div>
+
+          <div class="callout-new">
+            <strong>G6b 双尖菱形关键参数：</strong>两个 G3a（各 3 个 G1）沿一条边（2√3）相接，形成菱形轮廓。4 个顶角：2 个 60° 尖角（上下，原 G3a 的 A 顶点）+ 2 个 120° 钝角（左右，60°+60°=120° 接合点）。4 条边均长 2√3（由两条长边在 180° 退化顶点处共线合并）。颜色方案：钻石白色（Diamond White），璀璨白色光芒。整体呈现为上下双尖的菱形宝石。
           </div>
 
           <div class="callout">
@@ -621,16 +655,15 @@
             </ul>
           </div>
 
-          <h3>机制 2：四步匹配判定算法</h3>
-          <p>原三步匹配判定补充<strong>形状吻合验证</strong>，升级为四步：</p>
+          <h3>机制 2：三步匹配判定算法 <span class="tag tag-new">v6.3 修正</span></h3>
+          <p>原四步匹配判定中步骤 4（大小覆盖）与步骤 1（覆盖检测）冗余——步骤 1 已确定覆盖了 k 个 G1 槽位，步骤 4 验证 k 等于宝石 G1 数在步骤 1 正确的前提下必然成立。v6.3 将步骤 1 与步骤 4 合并为统一的覆盖+大小检测，简化为三步：</p>
 
           <div class="card">
-            <div class="card-title">四步匹配流程</div>
+            <div class="card-title">三步匹配流程</div>
             <ul class="feature-list">
-              <li><strong>步骤 1 - 覆盖检测：</strong>碎片归一化坐标与凹槽平铺网格对齐，确定覆盖的 G1 槽位集合（k 个槽位）</li>
-              <li><strong>步骤 2 - 形状吻合验证：</strong><span class="tag tag-new">新增</span> 碎片的 G1 排列拓扑（哪些 G1 共享哪些边）是否与覆盖区域的 G1 平铺排列完全吻合？例如：G3a（等边三角形）不能放在直线排列的 3 个槽位上，必须放在三角形排列的位置</li>
+              <li><strong>步骤 1 - 覆盖 + 大小检测：</strong>碎片归一化坐标与凹槽平铺网格对齐，确定覆盖的 G1 槽位集合（k 个槽位），同时验证 k 等于宝石包含的 G1 数量。若覆盖的槽位数 ≠ 宝石 G1 数，则失败</li>
+              <li><strong>步骤 2 - 形状吻合验证：</strong><span class="tag tag-new">v6.2 新增</span> 碎片的 G1 排列拓扑（哪些 G1 共享哪些边）是否与覆盖区域的 G1 平铺排列完全吻合？例如：G3a（等边三角形）不能放在直线排列的 3 个槽位上，必须放在三角形排列的位置</li>
               <li><strong>步骤 3 - 数字一致性：</strong>被覆盖的所有槽位数字是否相同？不同则失败</li>
-              <li><strong>步骤 4 - 大小覆盖：</strong>被覆盖槽位数是否等于宝石包含的 G1 数？不等则失败</li>
             </ul>
           </div>
 
@@ -743,19 +776,18 @@
             <li>进入关卡 → 显示角色图案 → G1 无缝平铺凹槽覆盖图案，每个槽位标注剩余覆盖数字 → 传送链开始生成碎片</li>
             <li>观察传送链碎片 → 单击拾取（浮起跟随光标）→ 传送链暂停</li>
             <li>旋转/翻面宝石（60° 步进），使形状与凹槽平铺中某片数字相同的花纹吻合</li>
-            <li>拖拽宝石到凹槽 → 系统四步检测：覆盖检测 → 形状吻合 → 数字一致性 → 大小匹配</li>
+            <li>拖拽宝石到凹槽 → 系统三步检测：覆盖+大小检测 → 形状吻合 → 数字一致性</li>
             <li>匹配成功 → 宝石覆盖，被覆盖槽位数字各 -1，宝石消失 → 粒子特效 + 计分 + 连击判定；不匹配 → 宝石弹回（连击归零）</li>
             <li>槽位数字归零 → 槽位消失并永久封闭，露出角色图案</li>
             <li>所有槽位消失 → 角色完全揭示 → 解救动画 → 关卡完成 → 结算（基础分 + 连击分 + 效率分 + 时间分）</li>
             <li>传送链溢出 → 失败 → 重试</li>
           </ol>
 
-          <h3>匹配判定算法（四步）</h3>
+          <h3>匹配判定算法（三步） <span class="tag tag-new">v6.3 修正</span></h3>
           <ul class="feature-list">
-            <li><strong>步骤 1 - 覆盖检测：</strong>碎片归一化坐标与凹槽平铺网格对齐，确定覆盖的 G1 槽位集合</li>
-            <li><strong>步骤 2 - 形状吻合验证：</strong><span class="tag tag-new">新增</span> 碎片的 G1 邻接图与覆盖区域的 G1 邻接图是否同构？不同构则失败（G3a 不能放在 G3b 的位置）</li>
+            <li><strong>步骤 1 - 覆盖 + 大小检测：</strong>碎片归一化坐标与凹槽平铺网格对齐，确定覆盖的 G1 槽位集合，同时验证覆盖槽位数 = 宝石 G1 数</li>
+            <li><strong>步骤 2 - 形状吻合验证：</strong><span class="tag tag-new">v6.2 新增</span> 碎片的 G1 邻接图与覆盖区域的 G1 邻接图是否同构？不同构则失败（G3a 不能放在 G3b 的位置）</li>
             <li><strong>步骤 3 - 数字一致性：</strong>被覆盖的所有槽位数字是否相同？不同则失败</li>
-            <li><strong>步骤 4 - 大小覆盖：</strong>被覆盖槽位数是否等于宝石包含的 G1 数？不等则失败</li>
           </ul>
         </section>
 
@@ -783,20 +815,20 @@ A single faceted crystal gem in the shape of a kite (diamond) quadrilateral, vie
 
           <div class="prompt-card">
             <h4>G2a 凸五边形（琥珀橙 Amber）</h4>
-            <div class="prompt-meta">形状：凸五边形 | 内角：120°-90°-120°-120°-90° | 3长边+2短边</div>
+            <div class="prompt-meta">形状：凸五边形 | 内角：120°-90°-120°-120°-90° | 2长边+2短边+1合并边(2)</div>
             <div class="prompt-text">
-A faceted crystal gem in the shape of a convex pentagon, viewed from directly above (top-down). The pentagon has five interior angles in counterclockwise order: 120°, 90°, 120°, 120°, 90°. The shape is mirror-symmetric along the vertical axis. Three long edges (length ratio √3) alternate with two short edges (length ratio 1). A visible internal seam line divides the gem into two symmetric kite-shaped sub-units joined along a long edge. Rendered as an amber orange crystal with warm golden glow, faceted cut, light refraction. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
+A faceted crystal gem in the shape of a convex pentagon, viewed from directly above (top-down). The pentagon has five interior angles in counterclockwise order: 120°, 90°, 120°, 120°, 90°. The shape is mirror-symmetric along the vertical axis. Two long edges (length √3) connect the 120° and 90° vertices, two short edges (length 1) connect the 90° and 120° vertices, and one merged edge (length 2) is formed by two collinear short edges at the degenerate 180° vertex (where two 90° angles sum to 180°). A visible internal seam line divides the gem into two symmetric kite-shaped sub-units joined along a long edge. Rendered as an amber orange crystal with warm golden glow, faceted cut, light refraction. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
             </div>
-            <div class="prompt-cn">凸五边形宝石，俯视。五个内角逆时针：120°-90°-120°-120°-90°。关于垂直轴镜像对称。3 条长边与 2 条短边交替。内部可见一条拼接线，将宝石分为两个对称的风筝形子单元。琥珀橙色多面切割水晶，暖金色光芒。奇幻游戏资产，透明背景。</div>
+            <div class="prompt-cn">凸五边形宝石，俯视。五个内角逆时针：120°-90°-120°-120°-90°。关于垂直轴镜像对称。2 条长边（√3）、2 条短边（1）、1 条合并边（长度 2，由两条短边在 180° 退化顶点处共线合并）。内部可见一条拼接线，将宝石分为两个对称的风筝形子单元。琥珀橙色多面切割水晶，暖金色光芒。奇幻游戏资产，透明背景。</div>
           </div>
 
           <div class="prompt-card">
             <h4>G2b 凹五边形（蓝宝石 Sapphire Blue）</h4>
-            <div class="prompt-meta">形状：凹五边形 | 内角：60°-90°-240°-90°-60° | 2长边+2短边+1拼接边</div>
+            <div class="prompt-meta">形状：凹五边形 | 内角：60°-90°-240°-90°-60° | 2长边+2短边+1合并长边(2√3)</div>
             <div class="prompt-text">
-A faceted crystal gem in the shape of a concave pentagon (arrowhead/chevron shape), viewed from directly above (top-down). The pentagon has five interior angles in counterclockwise order: two sharp 60° angles pointing outward on the left, two 90° right angles, and one deep 240° concave angle (notch) on the right side. The shape is mirror-symmetric along the horizontal axis. Two long edges (√3) extend outward forming sharp points, two short edges (1) curve inward at the concave notch, and one short edge is the internal joining seam. A visible internal seam line divides the gem into two symmetric kite-shaped sub-units joined along a short edge. Rendered as a sapphire blue crystal with cool blue glow, faceted cut, light refraction. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
+A faceted crystal gem in the shape of a concave pentagon (arrowhead/chevron shape), viewed from directly above (top-down). The pentagon has five interior angles in counterclockwise order: two sharp 60° angles pointing outward on the left, two 90° right angles, and one deep 240° concave angle (notch) on the right side. The shape is mirror-symmetric along the horizontal axis. Two long edges (√3) extend outward forming sharp points, two short edges (1) curve inward at the concave notch, and one merged long edge (2√3) is formed by two collinear long edges at the degenerate 180° vertex (where two 90° angles sum to 180°). One short edge is the internal joining seam. A visible internal seam line divides the gem into two symmetric kite-shaped sub-units joined along a short edge. Rendered as a sapphire blue crystal with cool blue glow, faceted cut, light refraction. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
             </div>
-            <div class="prompt-cn">凹五边形（箭头/人字形）宝石，俯视。五个内角逆时针：两个 60° 尖角向外、两个 90° 直角、一个 240° 深凹角。关于水平轴镜像对称。两条长边向外伸出形成尖角，两条短边在凹角处内收。蓝宝石色多面切割水晶，冷蓝色光芒。奇幻游戏资产，透明背景。</div>
+            <div class="prompt-cn">凹五边形（箭头/人字形）宝石，俯视。五个内角逆时针：两个 60° 尖角向外、两个 90° 直角、一个 240° 深凹角。关于水平轴镜像对称。两条长边（√3）向外伸出形成尖角，两条短边（1）在凹角处内收，一条合并长边（2√3，由两条长边在 180° 退化顶点处共线合并）。蓝宝石色多面切割水晶，冷蓝色光芒。奇幻游戏资产，透明背景。</div>
           </div>
 
           <div class="prompt-card">
@@ -819,11 +851,20 @@ A faceted crystal gem in the shape of a fan or half-circle pentagon, viewed from
 
           <div class="prompt-card">
             <h4>G4a 蝴蝶形（金色 Gold）</h4>
-            <div class="prompt-meta">形状：蝴蝶形 | 4个G1 | 两侧翅膀各两个60°尖角</div>
+            <div class="prompt-meta">形状：八边形(蝴蝶形) | 4个G1 | 2×240°凹角 + 2×120°接合 + 4×90° | C4环</div>
             <div class="prompt-text">
-A faceted crystal gem in the shape of a butterfly with spread wings, viewed from directly above (top-down). The butterfly shape is formed by four kite-shaped crystal sub-units. Two wings on each side, each wing having a sharp 60-degree tip pointing outward. The body of the butterfly is at the center where the four units meet. The shape is mirror-symmetric along the vertical axis. Internal seam lines are visible showing the four sub-units. Rendered as a golden crystal with warm golden glow, brilliant faceted cut, light refraction. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
+A large faceted crystal gem in the shape of a butterfly with spread wings, viewed from directly above (top-down). The butterfly shape is formed by four kite-shaped crystal sub-units arranged in a C4 cycle. The outline is an octagon with 8 vertices: two 240° concave notches (top and bottom, forming the butterfly body indentations), two 120° junction angles (left and right, where the two halves meet), and four 90° boundary angles (at the four wing corners). The shape is mirror-symmetric along the vertical axis. The boundary has 8 edges: four long edges (√3) and four short edges (1), alternating. Internal seam lines show the four kite sub-units and the cross-shaped junction at the center. Rendered as a golden crystal with warm golden glow, brilliant faceted cut, light refraction. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
             </div>
-            <div class="prompt-cn">蝴蝶展翅形宝石，俯视。由四个风筝形子单元组成。两侧翅膀各有两个 60° 尖角向外。蝶身在中心四单元汇聚处。关于垂直轴镜像对称。金色多面切割水晶，暖金色光芒。奇幻游戏资产，透明背景。</div>
+            <div class="prompt-cn">大型蝴蝶展翅形宝石，俯视。由四个风筝形子单元以 C4 环排列组成。八边形轮廓：2 个 240° 凹角（上下，蝶身凹陷）、2 个 120° 接合角（左右 halves 接合处）、4 个 90° 边界角（翅膀四角）。关于垂直轴镜像对称。边界 8 条边：4 长（√3）+ 4 短（1）交替。内部可见十字形拼接线和中心接合点。金色多面切割水晶，暖金色光芒。奇幻游戏资产，透明背景。</div>
+          </div>
+
+          <div class="prompt-card">
+            <h4>G4b 风车形（金色 Gold）<span class="tag tag-new">v6.3 新增</span></h4>
+            <div class="prompt-meta">形状：六边形(风车形) | 4个G1 | 1×270°凹角 + 2×120° + 2×60° + 1×90° | C4环</div>
+            <div class="prompt-text">
+A faceted crystal gem in the shape of a windmill, viewed from directly above (top-down). The windmill shape is formed by four kite-shaped crystal sub-units. The outline is a hexagon with 6 vertices: one 270° concave notch (the deepest concavity, where three 90° angles meet but the fourth is missing), two 120° angles, two 60° sharp tips, and one 90° angle. The boundary has 6 edges: two merged long edges (2√3, formed by collinear long edges at degenerate vertices), two long edges (√3), and two short edges (1). The shape is asymmetric. Internal seam lines show the four kite sub-units, with three meeting at a 360° interior point (120°×3). Rendered as a golden crystal with warm golden glow, faceted cut, light refraction. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
+            </div>
+            <div class="prompt-cn">风车形宝石，俯视。由四个风筝形子单元以 C4 环排列组成。六边形轮廓：1 个 270° 深凹角（三个 90° 角未凑满 360°）、2 个 120° 角、2 个 60° 尖角、1 个 90° 角。边界 6 条边：2 条合并长边（2√3）、2 条长边（√3）、2 条短边（1）。不对称形状。内部可见四个风筝形子单元和中心 360° 内部点（120°×3 汇聚）。金色多面切割水晶，暖金色光芒。奇幻游戏资产，透明背景。</div>
           </div>
 
           <div class="prompt-card">
@@ -833,6 +874,15 @@ A faceted crystal gem in the shape of a butterfly with spread wings, viewed from
 A large faceted crystal gem in the shape of a regular hexagon, viewed from directly above (top-down). All six corners are 120-degree angles. Each side is straight and of equal length. Inside the gem, six long internal seam lines radiate from the center point to each of the six corners, dividing the hexagon into six symmetric kite-shaped sub-units. At the center, six 60-degree angles meet in a flower-like pattern (visible as a six-rayed star junction). Rendered as a diamond white crystal with brilliant white sparkle, prismatic light refraction, rainbow dispersion effects. The largest and most majestic gem. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
             </div>
             <div class="prompt-cn">大正六边形宝石，俯视。六个角均为 120°。六条边等长。内部六条长线从中心向六个角辐射，分为六个风筝形子单元。中心可见六角星形接缝（六个 60° 角汇聚成花形）。钻石白色多面切割水晶，璀璨白色光芒，彩虹色散效果。最大最华贵的宝石。奇幻游戏资产，透明背景。</div>
+          </div>
+
+          <div class="prompt-card">
+            <h4>G6b 双尖菱形（钻石白 Diamond White）<span class="tag tag-new">v6.3 新增</span></h4>
+            <div class="prompt-meta">形状：菱形 | 4个顶角60°-120°-60°-120° | 边长2√3 | 6个G1</div>
+            <div class="prompt-text">
+A large faceted crystal gem in the shape of a rhombus (diamond), viewed from directly above (top-down). The rhombus has four vertices: two sharp 60° tips (top and bottom) and two wide 120° angles (left and right). All four edges are of equal length (2√3). The shape is formed by two equilateral triangle sub-gems joined base-to-base. Inside the gem, internal seam lines show six kite-shaped crystal sub-units arranged as two groups of three. Three interior junction points are visible where angles sum to 360°. The shape is mirror-symmetric along the vertical axis. Rendered as a diamond white crystal with brilliant white sparkle, prismatic light refraction, rainbow dispersion effects. Fantasy game asset, polished, transparent background, PNG, 1024x1024.
+            </div>
+            <div class="prompt-cn">大双尖菱形宝石，俯视。菱形轮廓，四个顶角：2 个 60° 尖角（上下）+ 2 个 120° 钝角（左右）。四条边等长（2√3）。由两个等边三角形子宝石底边相接组成。内部可见六个风筝形子单元，分为两组三个。三个内部接合点可见 360° 角汇聚。关于垂直轴镜像对称。钻石白色多面切割水晶，璀璨白色光芒，彩虹色散效果。奇幻游戏资产，透明背景。</div>
           </div>
 
           <!-- ===== 凹槽 ===== -->
@@ -942,7 +992,7 @@ A cute cartoon bird character for a fantasy puzzle game, viewed from the side. T
                   <li><strong>SlotBoard：</strong>凹槽网格、槽位剩余数字、覆盖匹配检测</li>
                   <li><strong>ConveyorSystem：</strong>传送链生成、推进、溢出</li>
                   <li><strong>RotationSystem：</strong>碎片 60° 旋转/翻面状态</li>
-                  <li><strong>MatchValidator：</strong>四步匹配判定（含形状吻合）</li>
+                  <li><strong>MatchValidator：</strong>三步匹配判定（含形状吻合）</li>
                   <li><strong>PowerupSystem：</strong>道具冷却、变色龙</li>
                   <li><strong>DeadlockDetector：</strong>死锁检测与干预 <span class="tag tag-new">新增</span></li>
                   <li><strong>UndoSystem：</strong>撤销管理 <span class="tag tag-new">新增</span></li>
@@ -986,7 +1036,7 @@ A cute cartoon bird character for a fantasy puzzle game, viewed from the side. T
                 <tr><th scope="row">G2/G3/G4/G6 拼接</th><td>中</td><td>沿指定边镜像拼接多个 G1</td><td><span class="tag tag-doable">可实现</span></td></tr>
                 <tr><th scope="row">60° 旋转/翻面</th><td>低</td><td>坐标矩阵变换（6 步旋转矩阵）</td><td><span class="tag tag-doable">可实现</span></td></tr>
                 <tr><th scope="row">数字凹槽系统</th><td>中</td><td>每槽位数字属性 + 覆盖递减 + 归零封闭</td><td><span class="tag tag-doable">可实现</span></td></tr>
-                <tr><th scope="row">四步匹配判定</th><td>中高</td><td>覆盖检测→图同构→数字一致性→大小匹配</td><td><span class="tag tag-doable">可实现</span></td></tr>
+                <tr><th scope="row">三步匹配判定</th><td>中高</td><td>覆盖+大小检测→图同构→数字一致性</td><td><span class="tag tag-doable">可实现</span></td></tr>
                 <tr><th scope="row">死锁检测</th><td>中</td><td>全量碎片×位置×朝向遍历检查</td><td><span class="tag tag-doable">可实现</span></td></tr>
                 <tr><th scope="row">撤销系统</th><td>低</td><td>操作历史栈，状态快照恢复</td><td><span class="tag tag-doable">可实现</span></td></tr>
                 <tr><th scope="row">连击计分</th><td>低</td><td>连击计数器 + 倍率表</td><td><span class="tag tag-doable">可实现</span></td></tr>

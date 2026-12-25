@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>钻石宝石拼图 — 架构设计文档 v1.0</title>
+  <style>
+    :root {
+      --page-bg: #FFFBFC; --page-surface: #FFF5F7; --page-surface-muted: #FDEEF3;
+      --page-text: #2D1B2E; --page-text-secondary: #5A3D52; --page-text-muted: #8B6B7E;
+      --page-border: #F0D6DF;
+      --page-brand: #D61F69; --page-brand-soft: #FDE8F1; --page-brand-soft-strong: #FBD0E2; --page-brand-text: #9A1249;
+      --bg: #FFFBFC; --rule: #F0D6DF; --ink: #2D1B2E; --muted: #8B6B7E; --text-secondary: #5A3D52;
+      --accent: #D61F69;
+      --success: #52C41A; --warning: #FAAD14; --danger: #FF4D4F;
+      --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px; --space-8:64px;
+      --radius-sm:4px; --radius-md:8px; --radius-lg:12px; --radius-pill:999px;
+      --font-sans: -apple-system,"SF Pro Text","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;
+      --max: 960px;
+      --code-bg: #1a1a2e; --code-text: #e0e0e0;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{font-size:16px;scroll-behavior:smooth}
+    body{font-family:var(--font-sans);color:var(--ink);background:var(--bg);line-height:1.7;padding:2rem 0}
+    article.page{width:100%}
+    .page__content,.report-intro__surface{width:calc(100% - 2rem);max-width:var(--max);margin:0 auto}
+    .table-wrap{width:100%;overflow:visible}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--rule);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+    th{font-weight:600;color:var(--page-text-secondary);background:var(--page-surface)}
+    img,svg,canvas{max-width:100%;height:auto}
+
+    .report-intro{margin-bottom:var(--space-7)}
+    .report-intro__surface{position:relative;isolation:isolate;overflow:hidden;color:var(--page-brand-text);background:var(--page-brand-soft);border-radius:var(--radius-lg);padding:var(--space-7)}
+    .report-intro__content{position:relative;z-index:1;max-width:760px}
+    .report-intro__surface::before{content:"";position:absolute;z-index:0;pointer-events:none;width:180px;height:180px;top:-72px;right:-48px;border-radius:50%;background:var(--page-brand-soft-strong);opacity:0.72}
+    .report-intro__surface::after{content:"";position:absolute;z-index:0;pointer-events:none;width:136px;height:96px;right:96px;bottom:-36px;border-radius:var(--radius-lg);background:var(--page-surface);opacity:0.58;transform:rotate(-8deg)}
+    .report-intro h1{line-height:1.2;font-size:1.75rem;font-weight:800}
+    .report-intro__summary{max-width:70ch;margin-top:var(--space-3);color:var(--page-text-secondary)}
+    .report-intro__meta{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-4);font-size:0.85rem;color:var(--page-text-muted)}
+    .report-intro__meta span{white-space:nowrap}
+
+    .page__content main section{margin-bottom:var(--space-7)}
+    .page__content h2{font-size:1.3rem;font-weight:700;color:var(--page-brand);margin-bottom:var(--space-4);padding-bottom:var(--space-2);border-bottom:2px solid var(--page-brand-soft-strong)}
+    .page__content h3{font-size:1.05rem;font-weight:600;color:var(--page-text-secondary);margin-top:var(--space-5);margin-bottom:var(--space-3)}
+    .page__content h4{font-size:0.95rem;font-weight:600;color:var(--page-text);margin-top:var(--space-4);margin-bottom:var(--space-2)}
+    .page__content p{margin-bottom:var(--space-3)}
+    .page__content ul,.page__content ol{margin-bottom:var(--space-3);padding-left:var(--space-5)}
+    .page__content li{margin-bottom:var(--space-1)}
+
+    .table-title{font-weight:600;font-size:0.9rem;color:var(--page-text-secondary);margin-bottom:var(--space-2)}
+    .table-wrap{margin-bottom:var(--space-5)}
+    table{font-size:0.875rem}
+    th{white-space:nowrap}
+    td{color:var(--page-text)}
+
+    .card{background:var(--page-surface);border:1px solid var(--page-border);border-radius:var(--radius-lg);padding:var(--space-5);margin-bottom:var(--space-4)}
+    .card-title{font-weight:700;font-size:1rem;color:var(--page-brand);margin-bottom:var(--space-3)}
+    .card-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)}
+    @media(max-width:640px){.card-grid{grid-template-columns:1fr}}
+
+    .callout{background:var(--page-brand-soft);border-left:3px solid var(--page-brand);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);margin-bottom:var(--space-4)}
+    .callout strong{color:var(--page-brand)}
+    .callout-new{background:#F0F7FF;border-left:3px solid #1890FF;border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);margin-bottom:var(--space-4)}
+    .callout-new strong{color:#1890FF}
+    .callout-warn{background:#FFFBE6;border-left:3px solid #FAAD14;border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);margin-bottom:var(--space-4)}
+    .callout-warn strong{color:#AD6800}
+    .callout-danger{background:#FFF1F0;border-left:3px solid #FF4D4F;border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);margin-bottom:var(--space-4)}
+    .callout-danger strong{color:#CF1322}
+
+    .feature-list{list-style:none;margin-bottom:var(--space-4);padding-left:0}
+    .feature-list li{padding:var(--space-2) 0;border-bottom:1px solid var(--rule);font-size:0.9rem}
+    .feature-list li:last-child{border-bottom:none}
+    .feature-list li strong{color:var(--page-brand);margin-right:var(--space-2)}
+
+    .tag{display:inline-block;padding:2px 8px;border-radius:var(--radius-pill);font-size:0.75rem;font-weight:500;margin-right:4px}
+    .tag-doable{background:rgba(82,196,26,0.12);color:#389E0D}
+    .tag-partial{background:rgba(250,173,20,0.12);color:#AD6800}
+    .tag-pending{background:rgba(255,77,79,0.12);color:#CF1322}
+    .tag-new{background:rgba(24,144,255,0.12);color:#1890FF}
+    .tag-risk-low{background:rgba(82,196,26,0.12);color:#389E0D}
+    .tag-risk-mid{background:rgba(250,173,20,0.12);color:#AD6800}
+    .tag-risk-high{background:rgba(255,77,79,0.12);color:#CF1322}
+
+    code{background:var(--page-surface-muted);color:var(--page-brand-text);padding:2px 6px;border-radius:var(--radius-sm);font-size:0.85em;font-family:"SF Mono",Consolas,"Liberation Mono",monospace}
+    .code-block{background:var(--code-bg);color:var(--code-text);padding:var(--space-4);border-radius:var(--radius-md);font-size:0.82rem;font-family:"SF Mono",Consolas,"Liberation Mono",monospace;line-height:1.6;overflow-x:auto;margin-bottom:var(--space-4);white-space:pre}
+    .code-block .comment{color:#6a9955}
+    .code-block .keyword{color:#c586c0}
+    .code-block .string{color:#ce9178}
+    .code-block .number{color:#b5cea8}
+
+    .arch-diagram{background:var(--code-bg);color:var(--code-text);padding:var(--space-5);border-radius:var(--radius-lg);font-size:0.78rem;font-family:"SF Mono",Consolas,"Liberation Mono",monospace;line-height:1.5;overflow-x:auto;margin-bottom:var(--space-4);white-space:pre}
+    .arch-diagram .layer-render{color:#7ee787}
+    .arch-diagram .layer-logic{color:#79c0ff}
+    .arch-diagram .layer-data{color:#d2a8ff}
+    .arch-diagram .layer-ui{color:#ffa657}
+
+    .module-card{background:var(--page-surface);border:1px solid var(--page-border);border-radius:var(--radius-lg);padding:var(--space-5);margin-bottom:var(--space-4)}
+    .module-card h4{color:var(--page-brand);margin-bottom:var(--space-2)}
+    .module-card .module-resp{font-size:0.88rem;color:var(--page-text-secondary);margin-bottom:var(--space-3)}
+
+    .toc{background:var(--page-surface);border:1px solid var(--page-border);border-radius:var(--radius-lg);padding:var(--space-4) var(--space-5);margin-bottom:var(--space-6)}
+    .toc-title{font-weight:700;color:var(--page-brand);margin-bottom:var(--space-2)}
+    .toc ol{padding-left:var(--space-5);font-size:0.9rem}
+    .toc a{color:var(--page-text-secondary);text-decoration:none}
+    .toc a:hover{color:var(--page-brand);text-decoration:underline}
+
+    .risk-card{display:flex;gap:var(--space-3);align-items:flex-start;background:var(--page-surface);border:1px solid var(--page-border);border-radius:var(--radius-lg);padding:var(--space-4);margin-bottom:var(--space-3)}
+    .risk-level{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;font-size:0.75rem;font-weight:700;color:#fff}
+    .risk-low{background:#52C41A}
+    .risk-mid{background:#FAAD14}
+    .risk-high{background:#FF4D4F}
+    .risk-content h4{color:var(--page-text);font-size:0.92rem;margin-bottom:var(--space-1)}
+    .risk-content p{font-size:0.85rem;color:var(--page-text-secondary);margin-bottom:var(--space-1)}
+    .risk-content .mitigation{font-size:0.85rem;color:var(--page-brand-text);background:var(--page-brand-soft);padding:var(--space-1) var(--space-3);border-radius:var(--radius-sm);display:inline-block;margin-top:var(--space-1)}
+
+    .perf-badge{display:inline-block;padding:3px 10px;border-radius:var(--radius-pill);font-size:0.78rem;font-weight:600;margin-right:6px}
+    .perf-ok{background:rgba(82,196,26,0.12);color:#389E0D}
+    .perf-warn{background:rgba(250,173,20,0.12);color:#AD6800}
+
+    .sources h2{font-size:1rem;color:var(--page-text-muted)}
+    .sources ol{padding-left:var(--space-5);font-size:0.85rem;color:var(--page-text-muted)}
+    .sources ol li{margin-bottom:var(--space-1)}
+    .sources a{color:var(--accent);text-decoration:none}
+    .sources a:hover{text-decoration:underline}
+
+    @media(max-width:768px){body{padding:1rem 0}.report-intro__surface{padding:var(--space-5)}}
+  </style>
+</head>
+<body>
+  <article class="page">
+    <!-- ========== 封面 ========== -->
+    <header class="report-intro">
+      <div class="report-intro__surface">
+        <div class="report-intro__content">
+          <h1>钻石宝石拼图 — 架构设计文档</h1>
+          <p class="report-intro__summary">基于 G1 对称风筝形无缝平铺的拖拽式拼图游戏架构设计。采用 PixiJS WebGL 渲染 + 纯 JS 逻辑的单文件架构，包含反射 BFS 平铺生成、60° 旋转系统、图同构匹配判定、死锁检测等核心算法模块的技术方案。</p>
+          <div class="report-intro__meta">
+            <span>文档类型：架构设计文档</span>
+            <span>版本：v1.0</span>
+            <span>日期：2026-12-24</span>
+            <span>关联文档：tangram-puzzle-prd.html v6.2</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ========== 目录 ========== -->
+    <div class="page__content">
+    <div class="toc">
+      <div class="toc-title">目录</div>
+      <ol>
+        <li><a href="#assessment">架构评估</a>
+          <ol>
+            <li><a href="#assess-singlefile">单文件架构适配性</a></li>
+            <li><a href="#assess-algorithm">核心算法在单文件中的可行性</a></li>
+            <li><a href="#assess-perf">性能目标可达性</a></li>
+            <li><a href="#assess-compare">与现有游戏架构对比</a></li>
+          </ol>
+        </li>
+        <li><a href="#design">架构设计</a>
+          <ol>
+            <li><a href="#design-overview">整体架构图</a></li>
+            <li><a href="#design-modules">各模块详细设计</a></li>
+            <li><a href="#design-data">核心数据结构</a></li>
+            <li><a href="#design-match">匹配判定算法（三步）</a></li>
+            <li><a href="#design-keytech">关键技术方案</a></li>
+            <li><a href="#design-perf">性能优化策略</a></li>
+            <li><a href="#design-deploy">部署方案</a></li>
+          </ol>
+        </li>
+        <li><a href="#risks">技术风险与对策</a></li>
+      </ol>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- 第一章：架构评估                                                  -->
+    <!-- ================================================================ -->
+    <main>
+    <section id="assessment">
+      <h2>1. 架构评估</h2>
+
+      <p>本章评估现有 PixiJS 单文件架构方案是否能支撑钻石宝石拼图游戏的全部功能需求，涵盖架构适配性、算法可行性、性能可达性三个维度，并与仓库中已有的 5 款游戏进行横向对比。</p>
+
+      <!-- ===== 1.1 单文件架构适配性 ===== -->
+      <h3 id="assess-singlefile">1.1 单文件架构适配性</h3>
+
+      <div class="callout">
+        <strong>结论：单文件架构适合本游戏，但需引入模块化代码组织策略。</strong>
+      </div>
+
+      <p>本游戏的单文件架构定义为：单个 <code>tangram.html</code> 文件，内含 HTML 结构 + 内联 CSS + 内联 JavaScript，通过 <code>&lt;script&gt;</code> 标签引入 PixiJS CDN。该方案的核心优势是<strong>零构建、零依赖、推送即生效</strong>，与 GitHub Pages 部署完美契合。</p>
+
+      <div class="table-wrap">
+        <p class="table-title">表 1：单文件架构适配性评估</p>
+        <table>
+          <thead><tr><th>评估维度</th><th>需求</th><th>单文件方案表现</th><th>结论</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">功能复杂度</th><td>10 个系统模块（平铺生成、匹配判定、传送链、道具、死锁检测等）</td><td>通过 IIFE 模块化 + 命名空间组织，单文件可承载</td><td><span class="tag tag-doable">适配</span></td></tr>
+            <tr><th scope="row">代码规模</th><td>预计 3000-5000 行 JS + 500 行 CSS</td><td>与现有 match3.html（264KB）相当，单文件可管理</td><td><span class="tag tag-doable">适配</span></td></tr>
+            <tr><th scope="row">算法密度</th><td>反射 BFS、图同构、坐标变换等较高密度算法</td><td>纯 JS 实现无性能瓶颈，算法逻辑与渲染分离</td><td><span class="tag tag-doable">适配</span></td></tr>
+            <tr><th scope="row">素材管理</th><td>3 套风格 × 18 张素材 = 54 张 PNG</td><td>CDN 路径引用，无需打包工具</td><td><span class="tag tag-doable">适配</span></td></tr>
+            <tr><th scope="row">可维护性</th><td>长期迭代、功能扩展</td><td>单文件需严格的代码分区和注释规范</td><td><span class="tag tag-partial">需规范</span></td></tr>
+            <tr><th scope="row">部署便捷性</th><td>GitHub Pages 推送即生效</td><td>零构建，直接上传 HTML 即可</td><td><span class="tag tag-doable">适配</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title">单文件代码组织策略</div>
+        <p>由于单文件内代码量大，需采用<strong>分区注释 + IIFE 命名空间</strong>策略保持可维护性：</p>
+        <div class="code-block"><span class="comment">// ==================== 配置常量区 ====================</span>
+<span class="keyword">const</span> CONFIG = { TILE_SIZE: 64, GRID_RADIUS: 5, FPS_TARGET: 60, ... };
+
+<span class="comment">// ==================== 数据层 ====================</span>
+<span class="keyword">const</span> GeometryData = (<span class="keyword">function</span>() { ... })();
+<span class="keyword">const</span> LevelData = (<span class="keyword">function</span>() { ... })();
+
+<span class="comment">// ==================== 逻辑层 ====================</span>
+<span class="keyword">const</span> TilingGenerator = (<span class="keyword">function</span>() { ... })();
+<span class="keyword">const</span> MatchValidator = (<span class="keyword">function</span>() { ... })();
+<span class="keyword">const</span> DeadlockDetector = (<span class="keyword">function</span>() { ... })();
+
+<span class="comment">// ==================== 渲染层 ====================</span>
+<span class="keyword">const</span> GemRenderer = (<span class="keyword">function</span>() { ... })();
+<span class="keyword">const</span> ParticleRenderer = (<span class="keyword">function</span>() { ... })();
+
+<span class="comment">// ==================== 游戏主循环 ====================</span>
+<span class="keyword">const</span> Game = (<span class="keyword">function</span>() { ... })();</div>
+      </div>
+
+      <!-- ===== 1.2 核心算法可行性 ===== -->
+      <h3 id="assess-algorithm">1.2 核心算法在单文件中的可行性</h3>
+
+      <div class="table-wrap">
+        <p class="table-title">表 2：核心算法单文件实现可行性评估</p>
+        <table>
+          <thead><tr><th>算法</th><th>复杂度</th><th>实现要点</th><th>可行性</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">反射 BFS 平铺生成</th>
+              <td>中等</td>
+              <td>从初始 G1 出发，对每条边做反射变换生成相邻 G1，坐标哈希去重，包围盒裁剪。BFS 队列管理待处理 G1。纯 JS 实现，无外部依赖。</td>
+              <td><span class="tag tag-doable">可实现</span></td>
+            </tr>
+            <tr>
+              <th scope="row">60° 旋转矩阵</th>
+              <td>低</td>
+              <td>预计算 6 步旋转表 <code>[0.5, -√3/2; √3/2, 0.5]</code>，查表应用即可。浮点精度通过量化为整数坐标避免误差。</td>
+              <td><span class="tag tag-doable">可实现</span></td>
+            </tr>
+            <tr>
+              <th scope="row">图同构检测</th>
+              <td>中高</td>
+              <td>将 G1 邻接图编码为规范化邻接矩阵（节点排序后比较）。本游戏 G1 数 ≤ 6，图规模极小，暴力枚举即可。</td>
+              <td><span class="tag tag-doable">可实现</span></td>
+            </tr>
+            <tr>
+              <th scope="row">三步匹配判定</th>
+              <td>中</td>
+              <td>覆盖检测（网格坐标索引）→ 形状验证（图同构）→ 数字一致性（遍历比较）。三步短路求值，通常步骤 1 即可淘汰大部分非法放置。</td>
+              <td><span class="tag tag-doable">可实现</span></td>
+            </tr>
+            <tr>
+              <th scope="row">死锁检测</th>
+              <td>中</td>
+              <td>遍历传送链碎片 × 盘面合法位置 × 6 朝向。盘面 G1 数通常 ≤ 50，碎片数 ≤ 5，6 朝向，总计 ≤ 1500 次检测。增量分帧执行避免卡顿。</td>
+              <td><span class="tag tag-doable">可实现</span></td>
+            </tr>
+            <tr>
+              <th scope="row">PixiJS WebGL 渲染</th>
+              <td>低</td>
+              <td>PixiJS Graphics 绘制风筝形路径，Sprite 加载 PNG 素材，Container 分层管理。已有 index2.html、match3.html 成功先例。</td>
+              <td><span class="tag tag-doable">可实现</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>关键发现：</strong>图同构检测在通用场景下是 NP 问题，但本游戏的图规模极小（G1 节点数 ≤ 6），可退化为<strong>规范化邻接矩阵比较</strong>——将节点按度数排序后编码为字符串，直接比较字符串是否相等即可。无需引入复杂的图同构算法库。
+      </div>
+
+      <!-- ===== 1.3 性能目标可达性 ===== -->
+      <h3 id="assess-perf">1.3 性能目标可达性</h3>
+
+      <div class="table-wrap">
+        <p class="table-title">表 3：性能目标可达性分析</p>
+        <table>
+          <thead><tr><th>性能指标</th><th>目标值</th><th>实现策略</th><th>可达性</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">渲染帧率</th>
+              <td>60 fps</td>
+              <td>PixiJS WebGL 批量渲染；Sprite 对象池复用；粒子特效限制 ≤ 200 个；静态层缓存为 RenderTexture</td>
+              <td><span class="perf-ok perf-badge">可达</span></td>
+            </tr>
+            <tr>
+              <th scope="row">碎片旋转响应</th>
+              <td>≤ 50ms</td>
+              <td>预计算 6 步旋转坐标表，查表即用；CSS transform 过渡动画 0.3s 视觉反馈</td>
+              <td><span class="perf-ok perf-badge">可达</span></td>
+            </tr>
+            <tr>
+              <th scope="row">匹配判定</th>
+              <td>≤ 16ms</td>
+              <td>网格坐标整数化直接索引 O(k)；图同构规范化编码 O(k²)（k≤6）；短路求值三步淘汰</td>
+              <td><span class="perf-ok perf-badge">可达</span></td>
+            </tr>
+            <tr>
+              <th scope="row">死锁检测</th>
+              <td>≤ 100ms</td>
+              <td>碎片×位置×朝向 ≤ 1500 次检测；增量分帧（每帧检测 200 组）；结果缓存</td>
+              <td><span class="perf-ok perf-badge">可达</span></td>
+            </tr>
+            <tr>
+              <th scope="row">单文件体积</th>
+              <td>≤ 150KB（不含 pixi.min.js）</td>
+              <td>控制代码量，避免冗余注释和重复逻辑；与 match3.html（264KB）相比需精简</td>
+              <td><span class="perf-warn perf-badge">需控制</span></td>
+            </tr>
+            <tr>
+              <th scope="row">首屏加载</th>
+              <td>≤ 1 秒</td>
+              <td>PixiJS CDN 缓存；素材懒加载（先加载首关素材）；平铺网格预生成缓存</td>
+              <td><span class="perf-ok perf-badge">可达</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout-warn">
+        <strong>风险提示：</strong>单文件体积 ≤ 150KB 的目标在功能全量实现后可能超标。现有 match3.html 已达 264KB。建议：① 首版实现核心 P0 功能，P1/P2 功能后续迭代；② 代码压缩（去注释、缩短变量名）作为发布前步骤；③ 若超标则接受 200-300KB 作为合理上限。
+      </div>
+
+      <!-- ===== 1.4 与现有游戏对比 ===== -->
+      <h3 id="assess-compare">1.4 与现有 5 款游戏架构对比</h3>
+
+      <p>仓库中已有 5 款游戏，全部采用单文件架构。本游戏在复杂度上属于最高级别。</p>
+
+      <div class="table-wrap">
+        <p class="table-title">表 4：现有游戏架构横向对比</p>
+        <table>
+          <thead><tr><th>游戏</th><th>文件</th><th>大小</th><th>渲染引擎</th><th>核心算法</th><th>复杂度</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">JS 拼图</th>
+              <td>index.html</td>
+              <td>181 KB</td>
+              <td>原生 Canvas 2D</td>
+              <td>滑块路径规划</td>
+              <td>中</td>
+            </tr>
+            <tr>
+              <th scope="row">WebGL 拼图</th>
+              <td>index2.html</td>
+              <td>220 KB</td>
+              <td>PixiJS WebGL</td>
+              <td>六边形网格 + 邻接搜索</td>
+              <td>中高</td>
+            </tr>
+            <tr>
+              <th scope="row">数独</th>
+              <td>sudoku.html</td>
+              <td>77 KB</td>
+              <td>原生 DOM</td>
+              <td>回溯求解 + 约束传播</td>
+              <td>中</td>
+            </tr>
+            <tr>
+              <th scope="row">连连看</th>
+              <td>lianliankan.html</td>
+              <td>84 KB</td>
+              <td>原生 Canvas 2D</td>
+              <td>路径搜索 BFS（≤2 拐弯）</td>
+              <td>低</td>
+            </tr>
+            <tr>
+              <th scope="row">消消乐</th>
+              <td>match3.html</td>
+              <td>264 KB</td>
+              <td>PixiJS WebGL</td>
+              <td>网格匹配 + 消除级联 + 重力下落</td>
+              <td>高</td>
+            </tr>
+            <tr style="background:var(--page-brand-soft);">
+              <th scope="row"><strong>钻石宝石拼图</strong></th>
+              <td>tangram.html</td>
+              <td>~200 KB（预估）</td>
+              <td>PixiJS WebGL</td>
+              <td>反射 BFS 平铺 + 图同构 + 死锁检测 + 60° 旋转</td>
+              <td><strong>最高</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title">对比结论</div>
+        <ul class="feature-list">
+          <li><strong>架构一致性：</strong>本游戏延续单文件 PixiJS 架构，与 index2.html 和 match3.html 一致，开发团队无学习成本。</li>
+          <li><strong>算法增量：</strong>相比消消乐的网格匹配，本游戏新增反射 BFS 平铺生成、图同构检测、60° 旋转坐标变换等算法，复杂度提升约 40%。</li>
+          <li><strong>渲染复用：</strong>PixiJS Graphics 绘制 + Sprite 素材 + Container 分层的渲染模式可直接复用 match3.html 的经验。</li>
+          <li><strong>文件体积：</strong>预估 200KB 左右，介于 index2.html（220KB）和 match3.html（264KB）之间，处于合理范围。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 第二章：架构设计                                                  -->
+    <!-- ================================================================ -->
+    <section id="design">
+      <h2>2. 架构设计</h2>
+
+      <!-- ===== 2.1 整体架构图 ===== -->
+      <h3 id="design-overview">2.1 整体架构图</h3>
+
+      <p>采用三层分离架构：渲染层（PixiJS WebGL）、逻辑层（纯 JS）、数据层（几何/关卡/素材）。各层通过<strong>事件总线</strong>和<strong>直接调用</strong>混合通信。</p>
+
+      <div class="arch-diagram"><span class="layer-ui">┌─────────────────────────────────────────────────┐
+│                  tangram.html                     │
+│            (HTML + 内联CSS + 内联JS)               │
+├─────────────────────────────────────────────────┤
+│                                                   │
+│  ┌─ 渲染层 (PixiJS WebGL) ──────────────────────┐ │
+│  │  ├─ TilingRenderer    平铺网格渲染             │ │
+│  │  ├─ GemRenderer       宝石碎片渲染             │ │
+│  │  ├─ ConveyorRenderer  传送链渲染               │ │
+│  │  ├─ ParticleRenderer  粒子特效渲染             │ │
+│  │  └─ CharacterRenderer 角色层渲染               │ │
+│  └───────────────────────────────────────────────┘ │
+│                      ▲ ▼                           │
+│  ┌─ 逻辑层 (纯JS) ──────────────────────────────┐  │
+│  │  ├─ TilingGenerator   反射BFS平铺生成         │  │
+│  │  ├─ SlotBoard         凹槽网格+数字系统       │  │
+│  │  ├─ ConveyorSystem    传送链                  │  │
+│  │  ├─ RotationSystem    60°旋转状态             │  │
+│  │  ├─ MatchValidator    三步匹配判定             │  │
+│  │  ├─ PowerupSystem     道具系统                 │  │
+│  │  ├─ DeadlockDetector  死锁检测                 │  │
+│  │  ├─ UndoSystem        撤销系统                 │  │
+│  │  ├─ ScoreSystem       连击计分                 │  │
+│  │  └─ DifficultySystem  难度系统                 │  │
+│  └───────────────────────────────────────────────┘  │
+│                      ▲ ▼                           │
+│  ┌─ 数据层 ────────────────────────────────────┐   │
+│  │  ├─ GeometryData     G1-G6几何数据           │   │
+│  │  ├─ LevelData        关卡数据                 │   │
+│  │  └─ AssetLoader      素材加载                 │   │
+│  └───────────────────────────────────────────────┘   │
+│                      ▲ ▼                           │
+│  ┌─ 事件总线 (EventBus) ────────────────────────┐   │
+│  │  place / rotate / match / clear / deadlock   │   │
+│  └───────────────────────────────────────────────┘   │
+│                                                   │
+├─────────────────────────────────────────────────┤
+│         PixiJS CDN (pixi.min.js)                   │
+└─────────────────────────────────────────────────┘</span></div>
+
+      <div class="callout">
+        <strong>通信方式：</strong>渲染层 ↔ 逻辑层采用<strong>事件总线</strong>解耦（如 <code>place</code> 事件触发 MatchValidator 判定，判定成功后发射 <code>match</code> 事件触发渲染更新）；逻辑层内部模块采用<strong>直接调用</strong>（如 MatchValidator 调用 TilingGenerator 获取网格数据）；数据层被逻辑层和渲染层共享只读引用。
+      </div>
+
+      <!-- ===== 2.2 各模块详细设计 ===== -->
+      <h3 id="design-modules">2.2 各模块详细设计</h3>
+
+      <p>下表列出全部 15 个模块的职责清单。P0 为 MVP 必需，P1 为核心增强，P2 为体验优化。</p>
+
+      <div class="table-wrap">
+        <p class="table-title">表 5：模块清单总览</p>
+        <table>
+          <thead><tr><th>层级</th><th>模块</th><th>职责</th><th>优先级</th></tr></thead>
+          <tbody>
+            <tr><td rowspan="5">渲染层</td><td>TilingRenderer</td><td>绘制 G1 平铺网格、槽位边框、数字标签</td><td>P0</td></tr>
+            <tr><td>GemRenderer</td><td>绘制宝石碎片 Sprite（含旋转/翻面/拖拽态）</td><td>P0</td></tr>
+            <tr><td>ConveyorRenderer</td><td>绘制传送链轨道和碎片排列</td><td>P0</td></tr>
+            <tr><td>ParticleRenderer</td><td>放置成功、消除、连击粒子特效</td><td>P1</td></tr>
+            <tr><td>CharacterRenderer</td><td>底层角色图案渐变显现</td><td>P1</td></tr>
+            <tr><td rowspan="10">逻辑层</td><td>TilingGenerator</td><td>反射 BFS 生成 G1 无缝平铺网格</td><td>P0</td></tr>
+            <tr><td>SlotBoard</td><td>凹槽网格管理 + 数字递减 + 归零封闭</td><td>P0</td></tr>
+            <tr><td>ConveyorSystem</td><td>传送链碎片生成/推进/溢出检测</td><td>P0</td></tr>
+            <tr><td>RotationSystem</td><td>60° 旋转/翻面状态管理</td><td>P0</td></tr>
+            <tr><td>MatchValidator</td><td>三步匹配判定（覆盖+大小/形状/数字）</td><td>P0</td></tr>
+            <tr><td>PowerupSystem</td><td>4 种道具 + 变色龙充能</td><td>P1</td></tr>
+            <tr><td>DeadlockDetector</td><td>死锁检测 + 三级干预</td><td>P1</td></tr>
+            <tr><td>UndoSystem</td><td>撤销管理（每关 2-5 次）</td><td>P2</td></tr>
+            <tr><td>ScoreSystem</td><td>连击计分 + 倍率 + 效率/时间奖励</td><td>P2</td></tr>
+            <tr><td>DifficultySystem</td><td>5 级难度梯度参数调优</td><td>P2</td></tr>
+            <tr><td rowspan="3">数据层</td><td>GeometryData</td><td>G1-G6 顶点坐标、边定义、邻接图数据</td><td>P0</td></tr>
+            <tr><td>LevelData</td><td>关卡配置（平铺大小、碎片序列、数字分布）</td><td>P0</td></tr>
+            <tr><td>AssetLoader</td><td>按风格加载宝石/道具/凹槽 PNG 素材</td><td>P0</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 模块详细设计 -->
+      <h4>TilingGenerator（反射 BFS 平铺生成）</h4>
+      <div class="module-card">
+        <p class="module-resp"><strong>职责：</strong>从初始 G1 出发，对每条边做反射变换生成相邻 G1，坐标哈希去重，包围盒裁剪，输出完整无缝平铺网格。</p>
+        <p><strong>核心算法：</strong></p>
+        <div class="code-block"><span class="comment">// 反射 BFS 伪代码</span>
+<span class="keyword">function</span> generateTiling(radius) {
+  <span class="keyword">const</span> grid = <span class="keyword">new</span> Map();  <span class="comment">// key = "x,y" 坐标哈希</span>
+  <span class="keyword">const</span> queue = [{ center: {x:0,y:0}, verts: G1_VERTS }];
+
+  <span class="keyword">while</span> (queue.length > 0) {
+    <span class="keyword">const</span> tile = queue.shift();
+    <span class="keyword">const</span> key = hashKey(tile.center);
+    <span class="keyword">if</span> (grid.has(key)) <span class="keyword">continue</span>;  <span class="comment">// 去重</span>
+    <span class="keyword">if</span> (outOfBounds(tile.center, radius)) <span class="keyword">continue</span>;  <span class="comment">// 裁剪</span>
+
+    grid.set(key, tile);
+
+    <span class="comment">// 对每条边反射生成相邻 G1</span>
+    <span class="keyword">for</span> (<span class="keyword">const</span> edge <span class="keyword">of</span> G1_EDGES) {
+      <span class="keyword">const</span> neighbor = reflectAcrossEdge(tile, edge);
+      queue.push(neighbor);
+    }
+  }
+  <span class="keyword">return</span> grid;
+}</div>
+        <p><strong>输出：</strong><code>Map&lt;string, Tile&gt;</code>，key 为 G1 中心坐标哈希，value 为 G1 实例（含顶点、边、邻居引用）。</p>
+      </div>
+
+      <h4>SlotBoard（凹槽网格 + 数字系统）</h4>
+      <div class="module-card">
+        <p class="module-resp"><strong>职责：</strong>管理凹槽区域的 G1 槽位集合，每个槽位携带剩余数字（1-N），碎片覆盖时数字 -1，归零时槽位封闭并移除。</p>
+        <p><strong>关键数据：</strong>槽位状态机 <code>active → clearing → cleared</code>，数字递减时触发粒子特效和角色层显现。</p>
+        <p><strong>通信：</strong>监听 <code>match</code> 事件 → 执行数字递减 → 发射 <code>clear</code> 事件（触发渲染层动画）。</p>
+      </div>
+
+      <h4>ConveyorSystem（传送链）</h4>
+      <div class="module-card">
+        <p class="module-resp"><strong>职责：</strong>管理传送链上的碎片队列，按时间推进碎片前进，头部碎片供玩家拖拽，尾部溢出即失败。</p>
+        <p><strong>碎片生成策略：</strong>根据难度系统参数生成碎片序列（类型分布、推进速度、间隔）。支持死锁干预时强制生成 G1。</p>
+      </div>
+
+      <h4>RotationSystem（60° 旋转）</h4>
+      <div class="module-card">
+        <p class="module-resp"><strong>职责：</strong>管理碎片的 60° 旋转状态（0-5 共 6 个朝向）和翻面状态，提供坐标变换查询。</p>
+        <p><strong>核心数据：</strong>预计算 6 步旋转表，旋转矩阵 <code>[0.5, -√3/2; √3/2, 0.5]</code>。</p>
+        <div class="code-block"><span class="comment">// 预计算 6 步旋转表</span>
+<span class="keyword">const</span> ROTATION_TABLE = [];
+<span class="keyword">for</span> (<span class="keyword">let</span> i = <span class="number">0</span>; i &lt; <span class="number">6</span>; i++) {
+  <span class="keyword">const</span> angle = i * Math.PI / <span class="number">3</span>;  <span class="comment">// 0°, 60°, 120°, 180°, 240°, 300°</span>
+  ROTATION_TABLE.push({
+    cos: Math.cos(angle),  <span class="comment">// 1, 0.5, -0.5, -1, -0.5, 0.5</span>
+    sin: Math.sin(angle)   <span class="comment">// 0, √3/2, √3/2, 0, -√3/2, -√3/2</span>
+  });
+}
+
+<span class="comment">// 应用旋转：返回旋转后顶点坐标</span>
+<span class="keyword">function</span> rotate(verts, step) {
+  <span class="keyword">const</span> { cos, sin } = ROTATION_TABLE[step % <span class="number">6</span>];
+  <span class="keyword">return</span> verts.map(v =&gt; ({
+    x: v.x * cos - v.y * sin,
+    y: v.x * sin + v.y * cos
+  }));
+}</div>
+      </div>
+
+      <h4>MatchValidator（三步匹配判定）</h4>
+      <div class="module-card">
+        <p class="module-resp"><strong>职责：</strong>验证碎片放置是否合法，执行三步短路判定，返回匹配结果和覆盖槽位列表。</p>
+        <p><strong>三步流程：</strong>步骤 1 覆盖+大小检测 → 步骤 2 形状吻合验证 → 步骤 3 数字一致性。详见 <a href="#design-match">2.4 节</a>。</p>
+        <p><strong>通信：</strong>接收 <code>place</code> 事件 → 执行判定 → 发射 <code>match</code>（成功）或 <code>reject</code>（失败）事件。</p>
+      </div>
+
+      <h4>DeadlockDetector（死锁检测）</h4>
+      <div class="module-card">
+        <p class="module-resp"><strong>职责：</strong>检测盘面是否存在合法放置，若无则触发三级干预（强制 G1 → 变色龙 → 紧急消除）。</p>
+        <p><strong>触发时机：</strong>玩家放置后、传送链推进前、生成新碎片时。</p>
+        <p><strong>性能策略：</strong>增量分帧执行，每帧检测 200 组（碎片×位置×朝向），总检测 ≤ 1500 组，≤ 5 帧完成（≤ 83ms）。</p>
+      </div>
+
+      <h4>PowerupSystem / UndoSystem / ScoreSystem / DifficultySystem</h4>
+      <div class="module-card">
+        <p class="module-resp">这四个系统为体验增强模块，优先级 P1-P2，可独立开发和挂载。</p>
+        <ul class="feature-list">
+          <li><strong>PowerupSystem：</strong>4 种道具（蜘蛛/网/转移石/沙漏）+ 变色龙充能机制，冷却时间管理</li>
+          <li><strong>UndoSystem：</strong>操作历史栈，快照恢复（槽位数字 + 传送链状态），连击中不可撤销</li>
+          <li><strong>ScoreSystem：</strong>连击计数器 + 倍率表 + 效率分 + 时间分，G1=10/G2=25/G3=50/G4=100/G6=200</li>
+          <li><strong>DifficultySystem：</strong>5 级难度（入门/简单/普通/困难/专家），参数化平铺大小、碎片速度、数字范围</li>
+        </ul>
+      </div>
+
+      <h4>GeometryData / LevelData / AssetLoader（数据层）</h4>
+      <div class="module-card">
+        <p class="module-resp"><strong>GeometryData：</strong>静态常量，定义 G1-G6 的顶点坐标、边长、邻接图拓扑。不可变数据。</p>
+        <p class="module-resp"><strong>LevelData：</strong>关卡配置表，每关含平铺半径、槽位数字分布、碎片序列、目标分数。可从 JSON 硬编码或后续扩展为外部文件。</p>
+        <p class="module-resp"><strong>AssetLoader：</strong>按风格（candy/fairy/inkwash）加载 PNG 素材到 PixiJS Texture 缓存，支持切换风格时热替换。</p>
+      </div>
+
+      <!-- ===== 2.3 核心数据结构 ===== -->
+      <h3 id="design-data">2.3 核心数据结构</h3>
+
+      <div class="table-wrap">
+        <p class="table-title">表 6：核心数据结构定义</p>
+        <table>
+          <thead><tr><th>数据结构</th><th>类型</th><th>字段说明</th><th>用途</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">G1 顶点</th>
+              <td><code>{x, y, angle}[]</code></td>
+              <td>x/y: 浮点坐标；angle: 内角度数（60/90/120）</td>
+              <td>定义风筝形四边形几何形状</td>
+            </tr>
+            <tr>
+              <th scope="row">平铺网格</th>
+              <td><code>Map&lt;string, Tile&gt;</code></td>
+              <td>key = <code>"x,y"</code> 坐标哈希（量化为整数）；value = G1 实例</td>
+              <td>存储反射 BFS 生成的全部 G1 平铺</td>
+            </tr>
+            <tr>
+              <th scope="row">槽位</th>
+              <td><code>{id, tile, number, state}</code></td>
+              <td>id: 唯一标识；tile: 关联的 G1 实例；number: 剩余数字（1-N）；state: <code>'active'|'cleared'</code></td>
+              <td>凹槽区域单个位置的状态管理</td>
+            </tr>
+            <tr>
+              <th scope="row">碎片</th>
+              <td><code>{type, g1s, rotation, flipped, position}</code></td>
+              <td>type: <code>'G1'|'G2a'|'G2b'|'G3a'|'G3b'|'G4a'|'G6a'</code>；g1s: 组成 G1 数组；rotation: 0-5；flipped: bool；position: {x,y}</td>
+              <td>传送链和盘面上的宝石碎片</td>
+            </tr>
+            <tr>
+              <th scope="row">邻接图</th>
+              <td><code>{nodes, edges}</code></td>
+              <td>nodes: G1 标识数组；edges: <code>[{from, to, length}]</code>（length: 边长 √3 或 1）</td>
+              <td>图同构检测的基础数据</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code-block"><span class="comment">// ==================== 核心数据结构定义 ====================</span>
+
+<span class="comment">// G1 顶点（逆时针，对称轴 AC 水平放置，AC = 2）</span>
+<span class="keyword">const</span> G1_VERTS = [
+  { x: <span class="number">0</span>,   y: <span class="number">0</span>,      angle: <span class="number">60</span>  },  <span class="comment">// A — 尖锐角</span>
+  { x: <span class="number">1.5</span>, y: -Math.sqrt(<span class="number">3</span>)/<span class="number">2</span>, angle: <span class="number">90</span>  },  <span class="comment">// D — 直角（下）</span>
+  { x: <span class="number">2</span>,   y: <span class="number">0</span>,      angle: <span class="number">120</span> },  <span class="comment">// C — 钝角</span>
+  { x: <span class="number">1.5</span>, y: Math.sqrt(<span class="number">3</span>)/<span class="number">2</span>,  angle: <span class="number">90</span>  }   <span class="comment">// B — 直角（上）</span>
+];
+
+<span class="comment">// 平铺网格：Map&lt;string, Tile&gt;</span>
+<span class="comment">// key = 量化坐标哈希，例如 "2,0" 表示中心在 (2,0) 的 G1</span>
+<span class="keyword">const</span> tilingGrid = <span class="keyword">new</span> Map();  <span class="comment">// Map&lt;string, Tile&gt;</span>
+
+<span class="comment">// 槽位</span>
+<span class="keyword">const</span> slot = {
+  id: <span class="string">"slot_0"</span>,           <span class="comment">// 唯一标识</span>
+  tile: g1Instance,        <span class="comment">// 关联的 G1 实例</span>
+  number: <span class="number">3</span>,              <span class="comment">// 剩余数字（覆盖递减）</span>
+  state: <span class="string">'active'</span>           <span class="comment">// 'active' | 'cleared'</span>
+};
+
+<span class="comment">// 碎片</span>
+<span class="keyword">const</span> fragment = {
+  type: <span class="string">'G3a'</span>,            <span class="comment">// 宝石类型</span>
+  g1s: [g1_1, g1_2, g1_3], <span class="comment">// 组成的 G1 数组</span>
+  rotation: <span class="number">2</span>,            <span class="comment">// 0-5（60° 步进）</span>
+  flipped: <span class="keyword">false</span>,          <span class="comment">// 翻面状态</span>
+  position: { x: <span class="number">100</span>, y: <span class="number">200</span> }  <span class="comment">// 屏幕坐标</span>
+};
+
+<span class="comment">// 邻接图</span>
+<span class="keyword">const</span> adjacencyGraph = {
+  nodes: [<span class="string">'g1_1'</span>, <span class="string">'g1_2'</span>, <span class="string">'g1_3'</span>],
+  edges: [
+    { from: <span class="string">'g1_1'</span>, to: <span class="string">'g1_2'</span>, length: Math.sqrt(<span class="number">3</span>) },
+    { from: <span class="string">'g1_2'</span>, to: <span class="string">'g1_3'</span>, length: Math.sqrt(<span class="number">3</span>) },
+    { from: <span class="string">'g1_3'</span>, to: <span class="string">'g1_1'</span>, length: Math.sqrt(<span class="number">3</span>) }
+  ]
+  <span class="comment">// G3a: triangle (3 nodes, 3 edges)</span>
+  <span class="comment">// G3b: path (3 nodes, 2 edges)</span>
+};</div>
+
+      <!-- ===== 2.4 匹配判定算法 ===== -->
+      <h3 id="design-match">2.4 匹配判定算法（三步）</h3>
+
+      <div class="callout">
+        <strong>设计说明：</strong>PRD v6.2 中的四步匹配判定（覆盖检测→形状验证→数字一致性→大小覆盖）在此架构中合并为<strong>三步</strong>——将"覆盖检测"和"大小覆盖"合并为步骤 1（覆盖+大小检测），因为两者共享相同的网格坐标遍历逻辑，合并后可一次遍历同时完成覆盖区域确定和大小验证，减少冗余计算。
+      </div>
+
+      <div class="card">
+        <div class="card-title">三步匹配判定流程</div>
+        <ul class="feature-list">
+          <li><strong>步骤 1 — 覆盖+大小检测：</strong>碎片归一化坐标对齐平铺网格，确定覆盖的 G1 槽位集合 k，验证 k 是否等于宝石包含的 G1 数。不等则立即拒绝（短路）。<span class="tag tag-doable">O(k)</span></li>
+          <li><strong>步骤 2 — 形状吻合验证：</strong>碎片 G1 邻接图与覆盖区域 G1 邻接图是否同构。将邻接图编码为规范化邻接矩阵字符串，比较字符串是否相等。不同构则拒绝。<span class="tag tag-doable">O(k²)</span></li>
+          <li><strong>步骤 3 — 数字一致性：</strong>被覆盖槽位的数字是否全部相同。不同则拒绝。<span class="tag tag-doable">O(k)</span></li>
+        </ul>
+      </div>
+
+      <div class="code-block"><span class="comment">// ==================== 三步匹配判定 ====================</span>
+
+<span class="keyword">function</span> validatePlacement(fragment, grid, slotBoard) {
+  <span class="comment">// ---- 步骤 1: 覆盖 + 大小检测 ----</span>
+  <span class="keyword">const</span> coveredSlots = getCoveredSlots(fragment, grid);
+  <span class="keyword">const</span> k = coveredSlots.length;
+  <span class="keyword">const</span> expectedCount = fragment.g1s.length;  <span class="comment">// 宝石包含的 G1 数</span>
+  <span class="keyword">if</span> (k !== expectedCount) {
+    <span class="keyword">return</span> { valid: <span class="keyword">false</span>, reason: <span class="string">'size_mismatch'</span> };
+  }
+
+  <span class="comment">// ---- 步骤 2: 形状吻合验证（图同构） ----</span>
+  <span class="keyword">const</span> fragmentGraph = buildAdjacencyGraph(fragment.g1s);
+  <span class="keyword">const</span> regionGraph = buildAdjacencyGraph(coveredSlots);
+  <span class="keyword">const</span> fragmentCode = canonicalEncode(fragmentGraph);
+  <span class="keyword">const</span> regionCode = canonicalEncode(regionGraph);
+  <span class="keyword">if</span> (fragmentCode !== regionCode) {
+    <span class="keyword">return</span> { valid: <span class="keyword">false</span>, reason: <span class="string">'shape_mismatch'</span> };
+  }
+
+  <span class="comment">// ---- 步骤 3: 数字一致性 ----</span>
+  <span class="keyword">const</span> firstNum = coveredSlots[<span class="number">0</span>].number;
+  <span class="keyword">for</span> (<span class="keyword">const</span> slot <span class="keyword">of</span> coveredSlots) {
+    <span class="keyword">if</span> (slot.number !== firstNum) {
+      <span class="keyword">return</span> { valid: <span class="keyword">false</span>, reason: <span class="string">'number_inconsistent'</span> };
+    }
+  }
+
+  <span class="keyword">return</span> { valid: <span class="keyword">true</span>, coveredSlots, number: firstNum };
+}
+
+<span class="comment">// 图同构检测：规范化编码（节点按度数排序后编码邻接矩阵）</span>
+<span class="keyword">function</span> canonicalEncode(graph) {
+  <span class="comment">// 按度数排序节点</span>
+  <span class="keyword">const</span> sorted = graph.nodes.sort((a, b) =&gt; degree(b) - degree(a));
+  <span class="comment">// 编码邻接矩阵为字符串</span>
+  <span class="keyword">let</span> code = <span class="string">''</span>;
+  <span class="keyword">for</span> (<span class="keyword">const</span> a <span class="keyword">of</span> sorted) {
+    <span class="keyword">for</span> (<span class="keyword">const</span> b <span class="keyword">of</span> sorted) {
+      code += hasEdge(graph, a, b) ? <span class="string">'1'</span> : <span class="string">'0'</span>;
+    }
+  }
+  <span class="keyword">return</span> code;  <span class="comment">// 字符串比较即可判断同构</span>
+}
+<span class="comment">// G3a: "110111" (triangle, 3 nodes 3 edges)
+// G3b: "110010" (path, 3 nodes 2 edges)
+// 二者编码不同 → 不同构 → G3a 不能放在 G3b 的位置</span></div>
+
+      <!-- ===== 2.5 关键技术方案 ===== -->
+      <h3 id="design-keytech">2.5 关键技术方案</h3>
+
+      <h4>反射 BFS 平铺生成</h4>
+      <div class="card">
+        <p>从初始 G1 出发，对每条边做反射变换生成相邻 G1。G1 有 4 条边（2 长 2 短），每条边的反射会产生一个相邻 G1。坐标哈希去重防止重复生成，包围盒裁剪限制平铺范围。</p>
+        <div class="callout">
+          <strong>去重策略：</strong>G1 中心坐标量化为整数（乘以 2 消除 0.5 偏移），格式化为 <code>"x,y"</code> 字符串作为 Map key。由于 G1 顶点坐标均为 <code>整数</code> 或 <code>整数 ± √3/2</code>，量化后 √3/2 项需特殊处理——改为以 G1 的 A 点坐标作为唯一标识。
+        </div>
+      </div>
+
+      <h4>60° 旋转</h4>
+      <div class="card">
+        <p>预计算 6 步旋转表，旋转矩阵 <code>[cos60°, -sin60°; sin60°, cos60°]</code> = <code>[0.5, -√3/2; √3/2, 0.5]</code>。各形状独立朝向数：G1=6, G2a/G2b=6, G3a=2, G3b=6, G6a=1。</p>
+        <div class="callout">
+          <strong>精度处理：</strong>旋转后坐标可能出现浮点误差（如 <code>0.5*0.5 - (√3/2)*(√3/2) = -0.5</code> 但实际计算可能为 <code>-0.4999999</code>）。使用 <code>Math.round(x * 1e6) / 1e6</code> 量化消除误差，网格坐标比较统一量化到 6 位小数。
+        </div>
+      </div>
+
+      <h4>图同构检测</h4>
+      <div class="card">
+        <p>将 G1 邻接图编码为规范化的邻接矩阵。节点按度数排序后，邻接矩阵编码为 01 字符串。比较两个字符串是否相等即可判断图同构。本游戏 G1 节点数 ≤ 6，编码长度 ≤ 36 字符，比较开销可忽略。</p>
+        <div class="callout-new">
+          <strong>关键区分：</strong>G3a 的邻接图是三角形（3 节点 3 边），G3b 的邻接图是路径（3 节点 2 边）。规范化编码后二者字符串不同，因此 G3a 不能放在 G3b 的位置上，反之亦然。
+        </div>
+      </div>
+
+      <h4>死锁检测</h4>
+      <div class="card">
+        <p>遍历传送链碎片 × 盘面合法位置 × 60° 旋转朝向，检查是否存在至少一个合法放置。若不存在则触发三级干预。</p>
+        <div class="code-block"><span class="comment">// 死锁检测伪代码</span>
+<span class="keyword">function</span> detectDeadlock(conveyor, slotBoard, grid) {
+  <span class="keyword">for</span> (<span class="keyword">const</span> fragment <span class="keyword">of</span> conveyor.fragments) {
+    <span class="keyword">for</span> (<span class="keyword">const</span> position <span class="keyword">of</span> slotBoard.validPositions) {
+      <span class="keyword">const</span> maxRotation = (fragment.type === <span class="string">'G6a'</span>) ? <span class="number">1</span> :
+                       (fragment.type === <span class="string">'G3a'</span>) ? <span class="number">2</span> : <span class="number">6</span>;
+      <span class="keyword">for</span> (<span class="keyword">let</span> r = <span class="number">0</span>; r &lt; maxRotation; r++) {
+        <span class="keyword">const</span> test = { ...fragment, rotation: r, position };
+        <span class="keyword">if</span> (validatePlacement(test, grid, slotBoard).valid) {
+          <span class="keyword">return</span> <span class="keyword">false</span>;  <span class="comment">// 存在合法放置，非死锁</span>
+        }
+      }
+    }
+  }
+  <span class="keyword">return</span> <span class="keyword">true</span>;  <span class="comment">// 死锁</span>
+}</div>
+      </div>
+
+      <!-- ===== 2.6 性能优化策略 ===== -->
+      <h3 id="design-perf">2.6 性能优化策略</h3>
+
+      <div class="card">
+        <div class="card-title">六大性能优化策略</div>
+        <ul class="feature-list">
+          <li><strong>平铺网格预生成并缓存：</strong>关卡加载时一次性生成平铺网格并缓存到 <code>Map</code>，游戏过程中直接查询，无需重复计算。相同半径的网格可跨关卡复用。</li>
+          <li><strong>旋转表预计算：</strong>6 步旋转矩阵在初始化时计算一次，后续查表使用 <code>ROTATION_TABLE[step]</code>，避免每帧重复三角函数计算。</li>
+          <li><strong>匹配判定使用网格坐标直接索引：</strong>碎片放置时通过网格坐标哈希直接索引到 G1 槽位，避免浮点数比较。坐标量化为整数哈希后 <code>Map.get(key)</code> 即 O(1)。</li>
+          <li><strong>死锁检测增量执行（分帧）：</strong>将死锁检测拆分为多帧执行，每帧检测 200 组（碎片×位置×朝向），总检测量 ≤ 1500 组，5 帧内完成（≤ 83ms），避免单帧卡顿。检测结果缓存，盘面变化时才重新检测。</li>
+          <li><strong>PixiJS Sprite 缓存和对象池：</strong>宝石碎片 Sprite 创建后回收到对象池，放置成功后不销毁而是隐藏，下次生成同类型碎片时复用。粒子特效使用对象池限制 ≤ 200 个。</li>
+          <li><strong>静态层 RenderTexture 缓存：</strong>平铺网格边框、槽位数字标签等静态内容渲染到 RenderTexture，每帧仅 blit 而非重绘，减少 draw call。</li>
+        </ul>
+      </div>
+
+      <div class="table-wrap">
+        <p class="table-title">表 7：性能预算分配</p>
+        <table>
+          <thead><tr><th>操作</th><th>预算</th><th>策略</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">每帧渲染（16ms）</th><td>≤ 10ms</td><td>PixiJS WebGL 批量渲染 + RenderTexture 缓存</td></tr>
+            <tr><th scope="row">匹配判定（单次）</th><td>≤ 16ms</th><td>三步短路 + O(k) 索引</td></tr>
+            <tr><th scope="row">死锁检测（总量）</th><td>≤ 100ms</th><td>分 5 帧 × 20ms，增量执行</td></tr>
+            <tr><th scope="row">旋转响应</th><td>≤ 50ms</th><td>查表 + CSS 过渡</td></tr>
+            <tr><th scope="row">关卡加载</th><td>≤ 1000ms</td><td>平铺预生成 + 素材懒加载</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ===== 2.7 部署方案 ===== -->
+      <h3 id="design-deploy">2.7 部署方案</h3>
+
+      <div class="card">
+        <div class="card-title">部署流程</div>
+        <ul class="feature-list">
+          <li><strong>单文件部署：</strong>将 <code>tangram.html</code> 推送至 GitHub Pages 仓库根目录即生效，无需构建步骤。</li>
+          <li><strong>PixiJS 引用：</strong>通过 <code>&lt;script src="pixi.min.js"&gt;</code> 引用本地文件（与 index2.html、match3.html 一致），避免 CDN 依赖。</li>
+          <li><strong>素材路径：</strong>素材存放于 <code>dev/assets/styles/{style}/</code> 目录，游戏中按风格切换路径前缀。</li>
+          <li><strong>菜单入口：</strong>在 <code>menu.html</code> 新增入口卡片，添加 <code>data-game="tangram"</code> 的 <code>.game-card</code> 元素，链接到 <code>tangram.html</code>。</li>
+        </ul>
+      </div>
+
+      <div class="code-block"><span class="comment">&lt;!-- menu.html 新增入口卡片 --&gt;</span>
+&lt;a class=<span class="string">"game-card"</span> data-game=<span class="string">"tangram"</span> href=<span class="string">"tangram.html"</span>&gt;
+  &lt;span class=<span class="string">"card-icon"</span>&gt;💎&lt;/span&gt;
+  &lt;div class=<span class="string">"card-body"</span>&gt;
+    &lt;div class=<span class="string">"card-title"</span>&gt;钻石宝石拼图&lt;/div&gt;
+    &lt;div class=<span class="string">"card-desc"</span>&gt;风筝形无缝平铺 · 拖拽拼合 · 揭示角色&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;span class=<span class="string">"card-arrow"</span>&gt;›&lt;/span&gt;
+&lt;/a&gt;
+
+&lt;style&gt;
+.game-card[data-game=<span class="string">"tangram"</span>] {
+  --card-color: #D61F69; --card-color2: #FF6B81;
+}
+&lt;/style&gt;</div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 第三章：技术风险与对策                                            -->
+    <!-- ================================================================ -->
+    <section id="risks">
+      <h2>3. 技术风险与对策</h2>
+
+      <p>本章识别本游戏开发过程中的主要技术风险，按风险等级分类并提供具体缓解措施。</p>
+
+      <div class="risk-card">
+        <div class="risk-level risk-high">高</div>
+        <div class="risk-content">
+          <h4>浮点精度导致匹配判定误判</h4>
+          <p>60° 旋转后坐标含 √3/2 项，浮点运算累积误差可能导致网格坐标哈希不匹配，碎片明明对齐却判定为不匹配。</p>
+          <p>影响：匹配判定误判直接导致游戏不可玩。</p>
+          <div class="mitigation">对策：坐标量化为整数（×2 消除 0.5 偏移，√3 项以 G1 的 A 点为锚点避免浮点）；所有坐标比较统一量化到 6 位小数；单元测试覆盖 6 步旋转的坐标一致性。</div>
+        </div>
+      </div>
+
+      <div class="risk-card">
+        <div class="risk-level risk-high">高</div>
+        <div class="risk-content">
+          <h4>反射 BFS 平铺生成去重失败</h4>
+          <p>G1 中心坐标可能因浮点误差导致同一位置生成多个 G1，或因哈希冲突漏去重，导致平铺网格出现重叠或空洞。</p>
+          <p>影响：平铺网格错误，游戏视觉和逻辑均受损。</p>
+          <div class="mitigation">对策：以 G1 的 A 点（60° 顶点）坐标作为唯一标识而非中心点；坐标量化为整数后再哈希；生成后验证每个 G1 的 4 条边是否恰好与相邻 G1 共享。</div>
+        </div>
+      </div>
+
+      <div class="risk-card">
+        <div class="risk-level risk-mid">中</div>
+        <div class="risk-content">
+          <h4>死锁检测卡顿</h4>
+          <p>高难度关卡盘面 G1 数较多（≥ 50），碎片数 ≥ 5，6 朝向，总检测量可达 1500+ 次，单帧执行可能超过 100ms 预算。</p>
+          <p>影响：放置后卡顿，影响 60fps 渲染。</p>
+          <div class="mitigation">对策：增量分帧执行（每帧 ≤ 200 组）；检测结果缓存（盘面未变时不重复检测）；提前剪枝（碎片无法放入的区域跳过）。</div>
+        </div>
+      </div>
+
+      <div class="risk-card">
+        <div class="risk-level risk-mid">中</div>
+        <div class="risk-content">
+          <h4>单文件体积超标</h4>
+          <p>10 个系统模块 + 几何数据 + 关卡数据 + 渲染逻辑，代码量可能超过 150KB 限制。现有 match3.html 已达 264KB。</p>
+          <p>影响：首屏加载时间超标，影响移动端体验。</p>
+          <div class="mitigation">对策：P0/P1/P2 分期实现，首版仅含 P0 功能；发布前代码压缩（去注释、缩短变量名）；接受 200-300KB 作为合理上限；关卡数据后续可外置为 JSON 文件。</div>
+        </div>
+      </div>
+
+      <div class="risk-card">
+        <div class="risk-level risk-mid">中</div>
+        <div class="risk-content">
+          <h4>角色图案显现效果不足</h4>
+          <p>PRD 要求槽位归零后"露出角色图案"，但程序化几何角色渲染效果有限，缺乏美术资源支持。</p>
+          <p>影响：游戏视觉表现力不足，影响完成感。</p>
+          <div class="mitigation">对策：使用仓库 <code>images/</code> 下 696 张关卡图片作为底层角色图案；槽位归零时通过 alpha 渐变显现；首版简化为纯色/渐变背景 + 图标，后续迭代增强。</div>
+        </div>
+      </div>
+
+      <div class="risk-card">
+        <div class="risk-level risk-low">低</div>
+        <div class="risk-content">
+          <h4>移动端触控拖拽体验</h4>
+          <p>碎片拖拽需要精确对齐凹槽，移动端手指遮挡和触控精度可能影响放置体验。</p>
+          <p>影响：移动端可玩性降低。</p>
+          <div class="mitigation">对策：拖拽时显示对齐辅助线/高亮目标槽位；放置容差放大（吸附范围 ±10px）；参考 match3.html 的触控处理方案。</div>
+        </div>
+      </div>
+
+      <div class="risk-card">
+        <div class="risk-level risk-low">低</div>
+        <div class="risk-content">
+          <h4>candy 风格素材路径问题</h4>
+          <p><code>candy‌</code> 目录名含隐藏 Unicode 字符（U+200C ZWNJ），代码中引用路径可能编码错误。</p>
+          <p>影响：candy 风格素材加载失败。</p>
+          <div class="mitigation">对策：开发测试阶段使用 fairy 或 inkwash 风格；candy 风格路径在代码中使用编码后的字符串或动态拼接；首版默认 fairy 风格。</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <p class="table-title">表 8：技术风险汇总</p>
+        <table>
+          <thead><tr><th>风险</th><th>等级</th><th>影响范围</th><th>对策状态</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">浮点精度误判</th><td><span class="tag tag-risk-high">高</span></td><td>匹配判定</td><td>坐标量化方案已定</td></tr>
+            <tr><th scope="row">平铺去重失败</th><td><span class="tag tag-risk-high">高</span></td><td>平铺生成</td><td>A 点锚点方案已定</td></tr>
+            <tr><th scope="row">死锁检测卡顿</th><td><span class="tag tag-risk-mid">中</span></td><td>性能</td><td>分帧策略已定</td></tr>
+            <tr><th scope="row">文件体积超标</th><td><span class="tag tag-risk-mid">中</span></td><td>部署</td><td>分期实现策略已定</td></tr>
+            <tr><th scope="row">角色图案效果</th><td><span class="tag tag-risk-mid">中</span></td><td>视觉</td><td>696 张图片可用</td></tr>
+            <tr><th scope="row">移动端触控</th><td><span class="tag tag-risk-low">低</span></td><td>体验</td><td>对齐辅助方案已定</td></tr>
+            <tr><th scope="row">candy 路径</th><td><span class="tag tag-risk-low">低</span></td><td>素材加载</td><td>默认 fairy 风格</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    </main>
+
+    <!-- ========== Footer ========== -->
+    <div class="page__content">
+      <footer>
+        <div class="sources">
+          <h2>参考文档</h2>
+          <ol>
+            <li>钻石宝石拼图 PRD v6.2 — <code>tangram-puzzle-prd.html</code></li>
+            <li>开发指南 — <code>dev/README.md</code></li>
+            <li>WebGL 拼图参考 — <code>index2.html</code>（PixiJS 单文件架构）</li>
+            <li>消消乐参考 — <code>match3.html</code>（PixiJS 单文件架构，264KB）</li>
+            <li>游戏合集入口 — <code>menu.html</code></li>
+          </ol>
+        </div>
+      </footer>
+    </div>
+
+    </div>
+  </article>
+</body>
+</html>

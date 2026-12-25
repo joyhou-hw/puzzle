@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>7 个宝石形状 SVG 预览</title>
+<style>
+:root {
+  --bg: #1a1b2e; --surface: #252640; --text: #e8e8f0; --muted: #8888aa;
+  --brand: #D61F69; --border: #3a3b55;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, "PingFang SC", system-ui, sans-serif;
+  background: var(--bg); color: var(--text); padding: 2rem 1rem;
+  display: flex; flex-direction: column; align-items: center; gap: 1.2rem;
+}
+h1 { font-size: 1.5rem; color: var(--brand); letter-spacing: 2px; }
+.subtitle { color: var(--muted); font-size: 0.85rem; margin-top: -0.8rem; }
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.2rem;
+  max-width: 900px; width: 100%;
+}
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 1rem; display: flex; flex-direction: column;
+  align-items: center; gap: 0.5rem;
+}
+.card-title { font-size: 1rem; font-weight: 700; }
+.card-sub { font-size: 0.7rem; color: var(--muted); }
+svg { display: block; }
+.desc { font-size: 0.68rem; color: var(--muted); text-align: center; line-height: 1.6; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; font-size: 0.7rem; color: var(--muted); }
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+</style>
+</head>
+<body>
+
+<h1>7 个宝石形状预览</h1>
+<p class="subtitle">G1 · G2a · G2b · G3a · G3b · G4a · G6a</p>
+
+<div class="grid" id="grid"></div>
+<div class="legend" id="legend"></div>
+
+<script>
+const S3 = Math.sqrt(3);
+
+// ========== G1 基础单元 ==========
+const G1 = [
+  { x: 0,   y: 0,      angle: 60,  label: 'A' },
+  { x: 1.5, y: -S3/2,  angle: 90,  label: 'D' },
+  { x: 2,   y: 0,      angle: 120, label: 'C' },
+  { x: 1.5, y: S3/2,   angle: 90,  label: 'B' }
+];
+
+function reflect(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx*dx + dy*dy;
+  const t = ((p.x - a.x)*dx + (p.y - a.y)*dy) / l2;
+  const px = a.x + t*dx, py = a.y + t*dy;
+  return { x: 2*px - p.x, y: 2*py - p.y };
+}
+function reflectPoly(verts, ai, bi) {
+  const a = verts[ai], b = verts[bi];
+  return verts.map(v => ({ ...reflect(v, a, b), angle: v.angle, label: v.label }));
+}
+function reflectAcrossLine(verts, pa, pb) {
+  return verts.map(v => ({ ...reflect(v, pa, pb), angle: v.angle, label: v.label }));
+}
+function dist(a, b) { return Math.sqrt((a.x-b.x)**2 + (a.y-b.y)**2); }
+
+// ========== 构造 7 个形状 ==========
+// G1: 单个风筝形
+const SHAPE_G1 = [G1];
+
+// G2a: 沿长边BA拼接
+const SHAPE_G2a = [G1, reflectPoly(G1, 3, 0)];
+
+// G2b: 沿短边DC拼接
+const SHAPE_G2b = [G1, reflectPoly(G1, 1, 2)];
+
+// G3a: 三个C(120°)汇聚中心
+const SHAPE_G3a = [G1, reflectPoly(G1, 1, 2), reflectPoly(G1, 2, 3)];
+
+// G3b: 三个A(60°)汇聚中心
+const SHAPE_G3b = [G1, reflectPoly(G1, 0, 1), reflectPoly(G1, 3, 0)];
+
+// G4a: 两个G2b沿合并长边(2√3)拼接
+const g2b = [G1, reflectPoly(G1, 1, 2)];
+const SHAPE_G4a = [...g2b, ...g2b.map(g1 => reflectAcrossLine(g1, {x:0,y:0}, {x:3,y:-S3}))];
+
+// G6a: 6个A汇聚中心
+const SHAPE_G6a = [];
+for (let i = 0; i < 6; i++) {
+  const ang = i * 60 * Math.PI / 180;
+  const c = Math.cos(ang), s = Math.sin(ang);
+  SHAPE_G6a.push(G1.map(v => ({
+    x: (v.x - G1[0].x) * c - (v.y - G1[0].y) * s,
+    y: (v.x - G1[0].x) * s + (v.y - G1[0].y) * c,
+    angle: v.angle, label: v.label
+  })));
+}
+
+// ========== 颜色方案 ==========
+const palettes = {
+  G1:  { fills: ['rgba(220,38,38,0.4)'],            edge: '#ff6b6b', name: '深红 Ruby Red' },
+  G2a: { fills: ['rgba(217,119,6,0.38)','rgba(245,158,11,0.38)'], edge: '#f59e0b', name: '琥珀橙 Amber' },
+  G2b: { fills: ['rgba(37,99,235,0.38)','rgba(59,130,246,0.38)'], edge: '#3b82f6', name: '蓝宝石 Sapphire' },
+  G3a: { fills: ['rgba(22,163,74,0.36)','rgba(34,197,94,0.36)','rgba(74,222,128,0.36)'], edge: '#22c55e', name: '翡翠绿 Emerald' },
+  G3b: { fills: ['rgba(139,92,246,0.36)','rgba(167,139,250,0.36)','rgba(196,181,253,0.36)'], edge: '#a78bfa', name: '紫罗兰 Violet' },
+  G4a: { fills: ['rgba(234,179,8,0.35)','rgba(245,200,66,0.35)','rgba(202,138,4,0.35)','rgba(250,204,21,0.35)'], edge: '#eab308', name: '金色 Gold' },
+  G6a: { fills: ['rgba(226,232,240,0.3)','rgba(203,213,225,0.3)','rgba(148,163,184,0.3)','rgba(241,245,249,0.3)','rgba(226,232,240,0.3)','rgba(203,213,225,0.3)'], edge: '#e2e8f0', name: '钻石白 Diamond White' },
+};
+
+const shapes = [
+  { key: 'G1',  title: 'G1 单钻',     sub: '1 G1 · 风筝形',           g1s: SHAPE_G1 },
+  { key: 'G2a', title: 'G2a 凸五边形', sub: '2 G1 · 沿长边拼接',       g1s: SHAPE_G2a },
+  { key: 'G2b', title: 'G2b 凹五边形', sub: '2 G1 · 沿短边拼接',       g1s: SHAPE_G2b },
+  { key: 'G3a', title: 'G3a 等边三角形', sub: '3 G1 · C120°汇聚',      g1s: SHAPE_G3a },
+  { key: 'G3b', title: 'G3b 扇形',     sub: '3 G1 · A60°汇聚',         g1s: SHAPE_G3b },
+  { key: 'G4a', title: 'G4a 蝴蝶形',   sub: '4 G1 · 2×G2b背靠背',     g1s: SHAPE_G4a },
+  { key: 'G6a', title: 'G6a 正六边形', sub: '6 G1 · A60°×6汇聚中心',  g1s: SHAPE_G6a },
+];
+
+// ========== 分析函数 ==========
+function analyzeShape(g1s) {
+  const vmap = {};
+  g1s.forEach((g1) => {
+    g1.forEach((v) => {
+      const k = `${Math.round(v.x*1000)},${Math.round(v.y*1000)}`;
+      if (!vmap[k]) vmap[k] = { x: v.x, y: v.y, angles: [] };
+      vmap[k].angles.push(v.angle);
+    });
+  });
+  const boundary = [], interior = [];
+  Object.values(vmap).forEach(v => {
+    const total = v.angles.reduce((s,a) => s+a, 0);
+    if (Math.abs(total - 360) < 1) interior.push(v);
+    else { v.boundary = total; boundary.push(v); }
+  });
+  const allEdges = [];
+  g1s.forEach((g1, gi) => {
+    for (let i = 0; i < g1.length; i++) {
+      const j = (i+1) % g1.length;
+      allEdges.push({ from: g1[i], to: g1[j], len: dist(g1[i], g1[j]), gi });
+    }
+  });
+  const isShared = new Array(allEdges.length).fill(false);
+  for (let i = 0; i < allEdges.length; i++) {
+    for (let j = 0; j < allEdges.length; j++) {
+      if (i === j) continue;
+      const e1 = allEdges[i], e2 = allEdges[j];
+      if (e1.gi === e2.gi) continue;
+      const sd = Math.abs(e1.from.x-e2.from.x)<0.01 && Math.abs(e1.from.y-e2.from.y)<0.01 && Math.abs(e1.to.x-e2.to.x)<0.01 && Math.abs(e1.to.y-e2.to.y)<0.01;
+      const od = Math.abs(e1.from.x-e2.to.x)<0.01 && Math.abs(e1.from.y-e2.to.y)<0.01 && Math.abs(e1.to.x-e2.from.x)<0.01 && Math.abs(e1.to.y-e2.from.y)<0.01;
+      if (sd || od) { isShared[i] = true; isShared[j] = true; break; }
+    }
+  }
+  const bedges = allEdges.filter((_, i) => !isShared[i]);
+  const iedges = allEdges.filter((_, i) => isShared[i]);
+  // 合并共线边
+  const used = new Set();
+  const merged = [];
+  for (let i = 0; i < bedges.length; i++) {
+    if (used.has(i)) continue;
+    let from = bedges[i].from, to = bedges[i].to, len = bedges[i].len;
+    let found = true;
+    while (found) {
+      found = false;
+      const toKey = `${Math.round(to.x*1000)},${Math.round(to.y*1000)}`;
+      const toV = boundary.find(v => `${Math.round(v.x*1000)},${Math.round(v.y*1000)}` === toKey);
+      if (toV && Math.abs(toV.boundary - 180) < 1) {
+        for (let j = 0; j < bedges.length; j++) {
+          if (used.has(j) || j === i) continue;
+          if (Math.abs(bedges[j].from.x - to.x) < 0.01 && Math.abs(bedges[j].from.y - to.y) < 0.01) {
+            const d1 = { x: to.x-from.x, y: to.y-from.y };
+            const d2 = { x: bedges[j].to.x-bedges[j].from.x, y: bedges[j].to.y-bedges[j].from.y };
+            if (Math.abs(d1.x*d2.y - d1.y*d2.x) < 0.01) {
+              to = bedges[j].to; len += bedges[j].len; used.add(j); found = true;
+            }
+            break;
+          }
+        }
+      }
+    }
+    used.add(i);
+    merged.push({ from, to, len });
+  }
+  return { boundary, interior, merged, iedges };
+}
+
+// ========== SVG 渲染 ==========
+function renderSVG(shape, palette) {
+  const g1s = shape.g1s;
+  const analysis = analyzeShape(g1s);
+  const targetSize = 240, pad = 35;
+  let minX=1e9, maxX=-1e9, minY=1e9, maxY=-1e9;
+  g1s.forEach(g1 => g1.forEach(v => {
+    if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+    if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+  }));
+  const bw = maxX - minX, bh = maxY - minY;
+  const scale = Math.min((targetSize - 2*pad) / bw, (targetSize - 2*pad) / bh);
+  const ox = pad + (targetSize - 2*pad - bw*scale) / 2;
+  const oy = pad + (targetSize - 2*pad - bh*scale) / 2;
+  const tx = x => ox + (x - minX) * scale;
+  const ty = y => oy + (maxY - y) * scale;
+
+  let svg = `<svg width="${targetSize}" height="${targetSize}" viewBox="0 0 ${targetSize} ${targetSize}" style="background:linear-gradient(135deg,#2d1b4e,#1a3a5f);border-radius:8px">`;
+
+  // G1 填充
+  g1s.forEach((g1, i) => {
+    const pts = g1.map(v => `${tx(v.x)},${ty(v.y)}`).join(' ');
+    svg += `<polygon points="${pts}" fill="${palette.fills[i % palette.fills.length]}" stroke="${palette.edge}" stroke-width="0.8" opacity="0.85"/>`;
+  });
+
+  // 内部共享边
+  analysis.iedges.forEach(e => {
+    svg += `<line x1="${tx(e.from.x)}" y1="${ty(e.from.y)}" x2="${tx(e.to.x)}" y2="${ty(e.to.y)}" stroke="rgba(255,255,255,0.4)" stroke-width="1" stroke-dasharray="3,2"/>`;
+  });
+
+  // 合并边界边
+  analysis.merged.forEach(e => {
+    svg += `<line x1="${tx(e.from.x)}" y1="${ty(e.from.y)}" x2="${tx(e.to.x)}" y2="${ty(e.to.y)}" stroke="${palette.edge}" stroke-width="2.5"/>`;
+  });
+
+  // 边界顶点标注
+  analysis.boundary.forEach(v => {
+    const px = tx(v.x), py = ty(v.y);
+    const a = v.boundary;
+    let color = '#5DD9FE';
+    if (Math.abs(a - 60) < 1) color = '#FFD60A';
+    else if (Math.abs(a - 120) < 1) color = '#FF8FA0';
+    else if (Math.abs(a - 180) < 1) color = 'rgba(255,255,255,0.25)';
+    else if (a > 180.5) color = '#FF4D4F';
+    const r = Math.abs(a - 180) < 1 ? 1.5 : 3.5;
+    svg += `<circle cx="${px}" cy="${py}" r="${r}" fill="${color}" stroke="rgba(255,255,255,0.3)" stroke-width="0.5"/>`;
+    if (Math.abs(a - 180) > 1) {
+      const label = Math.round(a) + '°';
+      const cx = tx((minX+maxX)/2), cy = ty((minY+maxY)/2);
+      let dx = px - cx, dy = py - cy;
+      const dl = Math.sqrt(dx*dx + dy*dy) || 1;
+      dx = dx/dl * 15; dy = dy/dl * 15;
+      svg += `<text x="${px+dx}" y="${py+dy+4}" fill="${color}" font-size="9" font-weight="700" text-anchor="middle">${label}</text>`;
+    }
+  });
+
+  // 内部顶点
+  analysis.interior.forEach(v => {
+    const px = tx(v.x), py = ty(v.y);
+    svg += `<circle cx="${px}" cy="${py}" r="2" fill="rgba(255,255,255,0.5)"/>`;
+    svg += `<text x="${px}" y="${py-7}" fill="rgba(255,255,255,0.45)" font-size="7" text-anchor="middle">360°</text>`;
+  });
+
+  svg += '</svg>';
+  return svg;
+}
+
+function descText(g1s) {
+  const a = analyzeShape(g1s);
+  const concave = a.boundary.filter(v => v.boundary > 180.5).length;
+  const sum = a.boundary.reduce((s,v) => s+v.boundary, 0);
+  const exp = a.boundary.length > 2 ? (a.boundary.length - 2) * 180 : 0;
+  const lenTypes = a.merged.map(e => {
+    if (Math.abs(e.len - S3) < 0.01) return '√3';
+    if (Math.abs(e.len - 1) < 0.01) return '1';
+    if (Math.abs(e.len - 2) < 0.01) return '2';
+    if (Math.abs(e.len - 2*S3) < 0.01) return '2√3';
+    return e.len.toFixed(2);
+  });
+  return `${a.boundary.length}顶点(${concave}凹) · ${a.interior.length}内部 · 边:${lenTypes.join('+')} · 内角和${Math.round(sum)}°${exp>0?'/'+exp+'°':''} ${exp>0&&Math.abs(sum-exp)<1?'✓':'✗'}`;
+}
+
+// ========== 渲染 ==========
+const grid = document.getElementById('grid');
+shapes.forEach(s => {
+  const p = palettes[s.key];
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `
+    <div class="card-title" style="color:${p.edge}">${s.title}</div>
+    <div class="card-sub">${s.sub} · ${p.name}</div>
+    ${renderSVG(s, p)}
+    <div class="desc">${descText(s.g1s)}</div>
+  `;
+  grid.appendChild(card);
+});
+
+document.getElementById('legend').innerHTML = `
+  <div class="legend-item"><span class="legend-dot" style="background:#FFD60A"></span>60°</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#5DD9FE"></span>90°</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#FF8FA0"></span>120°</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#FF4D4F"></span>凹角(>180°)</div>
+  <div class="legend-item"><span class="legend-dot" style="background:rgba(255,255,255,0.3)"></span>180°退化(已合并)</div>
+  <div class="legend-item"><span style="border-top:2.5px solid #eab308;width:20px;display:inline-block"></span>边界边</div>
+  <div class="legend-item"><span style="border-top:2px dashed rgba(255,255,255,0.4);width:20px;display:inline-block"></span>内部共享边</div>
+`;
+</script>
+</body>
+</html>

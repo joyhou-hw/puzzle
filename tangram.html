@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<title>钻石宝石拼图</title>
+<script src="pixi.min.js"></script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#0f1216; --surface:#1a1d24; --surface-muted:#23272d;
+  --text:#e5e5e5; --text-muted:#9ca3af; --border:rgba(229,229,229,0.10);
+  --brand:#D61F69; --brand-soft:rgba(214,31,105,0.12); --brand-text:#ff6b9d;
+  --gold:#eab308; --gold-soft:rgba(234,179,8,0.12);
+  --danger:#ff4d4f; --warning:#faad14; --success:#52c41a;
+  --shadow:0 2px 12px rgba(0,0,0,0.4);
+  --radius:8px; --radius-card:12px;
+  --font-sans:-apple-system,"SF Pro Text","PingFang SC",system-ui,"Segoe UI",Roboto,sans-serif;
+}
+* { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+html,body {
+  height:100%; background:var(--bg); color:var(--text);
+  font:14px/1.5 var(--font-sans); overflow:hidden; overscroll-behavior:none;
+}
+body { display:flex; flex-direction:column; }
+
+/* ---- Topbar ---- */
+.topbar {
+  flex:0 0 auto; display:flex; align-items:center; gap:8px;
+  padding:8px 12px; padding-top:max(8px,env(safe-area-inset-top));
+  background:linear-gradient(180deg,#1e2228 0%,#171a1f 100%);
+  border-bottom:1px solid rgba(214,31,105,0.15);
+  box-shadow:0 2px 12px rgba(0,0,0,0.3); z-index:10;
+}
+.topbar .btn-back {
+  padding:6px 12px; border-radius:20px; border:1px solid var(--border);
+  background:var(--surface); color:var(--text); font:inherit; font-size:12px;
+  cursor:pointer; white-space:nowrap; transition:all .15s; text-decoration:none;
+  display:inline-flex; align-items:center; gap:4px;
+}
+.topbar .btn-back:active { background:var(--brand-soft); color:var(--brand-text); }
+.stat-group { display:flex; align-items:center; gap:6px; flex:1 1 auto; justify-content:center; }
+.stat-chip {
+  display:flex; flex-direction:column; align-items:center; padding:2px 12px;
+  border-radius:12px; background:var(--surface-muted); min-width:56px;
+}
+.stat-chip .stat-label { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; }
+.stat-chip .stat-value { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--brand-text); }
+.stat-chip.score .stat-value { color:var(--gold); }
+.stat-chip.combo .stat-value { color:var(--warning); }
+.topbar .spacer { flex:0 0 auto; width:40px; }
+.btn-icon {
+  width:34px; height:34px; border-radius:50%; border:1px solid var(--border);
+  background:var(--surface); color:var(--text); font-size:16px; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; transition:all .15s;
+}
+.btn-icon:active { background:var(--brand-soft); color:var(--brand-text); }
+.btn-icon:disabled { opacity:.4; cursor:not-allowed; }
+
+/* ---- Game Container ---- */
+#game-container {
+  flex:1 1 auto; position:relative; min-height:0; overflow:hidden;
+  background:radial-gradient(ellipse at center,#1a1535 0%,#0f0f1e 100%);
+}
+#game-canvas { display:block; width:100%; height:100%; touch-action:none; }
+
+/* ---- Toolbar ---- */
+.toolbar {
+  flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+  gap:8px; padding:6px 12px; padding-bottom:max(6px,env(safe-area-inset-bottom));
+  background:var(--surface); border-top:1px solid var(--border);
+}
+.tool-btn {
+  display:flex; flex-direction:column; align-items:center; gap:2px;
+  padding:6px 14px; border-radius:var(--radius); border:1px solid var(--border);
+  background:var(--surface-muted); color:var(--text); font:inherit; font-size:11px;
+  cursor:pointer; transition:all .15s; white-space:nowrap;
+}
+.tool-btn:active { background:var(--brand-soft); border-color:var(--brand); color:var(--brand-text); }
+.tool-btn:disabled { opacity:.35; cursor:not-allowed; }
+.tool-btn .tool-icon { font-size:18px; line-height:1; }
+.tool-btn .tool-cd { font-size:9px; color:var(--text-muted); height:11px; }
+
+/* ---- Overlay ---- */
+.overlay {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  background:rgba(0,0,0,0.75); backdrop-filter:blur(4px); z-index:100;
+  animation:fadeIn .3s ease;
+}
+@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+.overlay-card {
+  background:linear-gradient(135deg,#252640,#1a1b2e); border:1px solid var(--border);
+  border-radius:16px; padding:28px 32px; text-align:center; max-width:340px; width:90%;
+  box-shadow:0 8px 40px rgba(0,0,0,0.5);
+}
+.overlay-card h2 { font-size:1.4rem; color:var(--brand-text); margin-bottom:8px; }
+.overlay-card p { color:var(--text-muted); font-size:13px; margin-bottom:16px; line-height:1.6; }
+.overlay-card .score-display { font-size:2rem; font-weight:800; color:var(--gold); margin:12px 0; }
+.overlay-card .btn-primary {
+  padding:10px 28px; border-radius:24px; border:none;
+  background:linear-gradient(135deg,var(--brand),#ff4081); color:#fff;
+  font:inherit; font-size:14px; font-weight:600; cursor:pointer;
+  transition:all .15s; box-shadow:0 4px 16px rgba(214,31,105,0.3);
+}
+.overlay-card .btn-primary:active { transform:scale(.97); }
+
+/* ---- Toast ---- */
+.toast {
+  position:absolute; top:60px; left:50%; transform:translateX(-50%);
+  padding:8px 20px; border-radius:20px; background:rgba(0,0,0,0.8);
+  color:var(--text); font-size:13px; z-index:50; pointer-events:none;
+  animation:toastIn .3s ease, toastOut .3s ease 1.5s forwards;
+}
+@keyframes toastIn { from{opacity:0;transform:translateX(-50%) translateY(-10px)} to{opacity:1;transform:translateX(-50%) translateY(0)} }
+@keyframes toastOut { to{opacity:0;transform:translateX(-50%) translateY(-10px)} }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="btn-back" href="menu.html">‹ 返回</a>
+  <div class="stat-group">
+    <div class="stat-chip"><span class="stat-label">关卡</span><span class="stat-value" id="stat-level">1</span></div>
+    <div class="stat-chip score"><span class="stat-label">分数</span><span class="stat-value" id="stat-score">0</span></div>
+    <div class="stat-chip combo"><span class="stat-label">连击</span><span class="stat-value" id="stat-combo">0</span></div>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn-icon" id="btn-undo" title="撤销" disabled>↶</button>
+</div>
+<div id="game-container">
+  <canvas id="game-canvas"></canvas>
+</div>
+<div class="toolbar">
+  <button class="tool-btn" id="btn-rotate-l"><span class="tool-icon">↺</span><span>左转</span></button>
+  <button class="tool-btn" id="btn-rotate-r"><span class="tool-icon">↻</span><span>右转</span></button>
+  <button class="tool-btn" id="btn-flip"><span class="tool-icon">⇄</span><span>翻转</span></button>
+  <button class="tool-btn" id="btn-spider" disabled><span class="tool-icon">🕷️</span><span>蜘蛛</span><span class="tool-cd" id="cd-spider"></span></button>
+  <button class="tool-btn" id="btn-hourglass" disabled><span class="tool-icon">⏳</span><span>沙漏</span><span class="tool-cd" id="cd-hourglass"></span></button>
+</div>
+
+<script>
+'use strict';
+
+// ============================================================
+//  常量 & 几何数据
+// ============================================================
+const S3 = Math.sqrt(3);
+const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
+
+// G1 风筝形顶点（逆时针：A,D,C,B），轴 AC 水平，AC=2
+const G1_VERTICES = [
+  { x: 0,   y: 0,      ang: 60  }, // A
+  { x: 1.5, y: -S3/2,  ang: 90  }, // D
+  { x: 2,   y: 0,      ang: 120 }, // C
+  { x: 1.5, y: S3/2,   ang: 90  }, // B
+];
+
+// 反射点跨过线 a-b
+function reflectPt(p, a, b) {
+  const dx=b.x-a.x, dy=b.y-a.y, l2=dx*dx+dy*dy;
+  const t=((p.x-a.x)*dx+(p.y-a.y)*dy)/l2;
+  const px=a.x+t*dx, py=a.y+t*dy;
+  return { x:2*px-p.x, y:2*py-p.y };
+}
+// 反射多边形（保留 ang）
+function reflectPoly(verts, ai, bi) {
+  const a=verts[ai], b=verts[bi];
+  return verts.map(v=>({ ...reflectPt(v,a,b), ang:v.ang }));
+}
+function reflectAcrossLine(verts, pa, pb) {
+  return verts.map(v=>({ ...reflectPt(v,pa,pb), ang:v.ang }));
+}
+
+// 宝石类型定义
+const GEM_TYPES = {
+  G1:  { n:1, color:0xdc2626, edge:0xff6b6b, name:'G1' },
+  G2a: { n:2, color:0xd97706, edge:0xf59e0b, name:'G2a' },
+  G2b: { n:2, color:0x2563eb, edge:0x3b82f6, name:'G2b' },
+  G3a: { n:3, color:0x16a34a, edge:0x22c55e, name:'G3a' },
+  G3b: { n:3, color:0x8b5cf6, edge:0xa78bfa, name:'G3b' },
+  G4a: { n:4, color:0xca8a04, edge:0xeab308, name:'G4a' },
+  G6a: { n:6, color:0xc0c0d0, edge:0xe2e8f0, name:'G6a' },
+};
+
+// 构造各宝石的 G1 单元集合
+function buildGemG1s(type) {
+  const g1 = G1_VERTICES.map(v=>({...v}));
+  switch(type) {
+    case 'G1': return [g1];
+    case 'G2a': return [g1, reflectPoly(g1,3,0)];
+    case 'G2b': return [g1, reflectPoly(g1,1,2)];
+    case 'G3a': return [g1, reflectPoly(g1,1,2), reflectPoly(g1,2,3)];
+    case 'G3b': return [g1, reflectPoly(g1,0,1), reflectPoly(g1,3,0)];
+    case 'G4a': {
+      const g2b=[g1, reflectPoly(g1,1,2)];
+      return [...g2b, ...g2b.map(g=>reflectAcrossLine(g,{x:0,y:0},{x:3,y:-S3}))];
+    }
+    case 'G6a': {
+      const arr=[];
+      for(let i=0;i<6;i++){
+        const a=i*60*DEG, c=Math.cos(a), s=Math.sin(a);
+        arr.push(g1.map(v=>({ x:(v.x-g1[0].x)*c-(v.y-g1[0].y)*s, y:(v.x-g1[0].x)*s+(v.y-g1[0].y)*c, ang:v.ang })));
+      }
+      return arr;
+    }
+  }
+  return [g1];
+}
+
+// 60° 旋转表（6 步）
+const ROT_TABLE = [];
+for (let i = 0; i < 6; i++) {
+  const a = i * 60 * DEG;
+  ROT_TABLE.push({ cos: Math.cos(a), sin: Math.sin(a) });
+}
+
+// 旋转 + 翻转一组点
+function transformG1s(g1s, rotation, flipped) {
+  const r = ROT_TABLE[rotation % 6];
+  return g1s.map(g1 => g1.map(v => {
+    let x = v.x, y = v.y;
+    if (flipped) y = -y;
+    return {
+      x: x * r.cos - y * r.sin,
+      y: x * r.sin + y * r.cos,
+      ang: v.ang
+    };
+  }));
+}
+
+// 计算邻接图规范化编码
+function adjacencyCode(g1s) {
+  const n = g1s.length;
+  if (n <= 1) return '0';
+  const edges = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (sharesEdge(g1s[i], g1s[j])) edges.push([i, j]);
+    }
+  }
+  // 规范化：邻接矩阵行字符串
+  const mat = Array.from({length:n}, () => new Array(n).fill(0));
+  edges.forEach(([i,j]) => { mat[i][j]=1; mat[j][i]=1; });
+  const rows = mat.map(r => r.join(''));
+  // 尝试所有排列取最小
+  const perms = permutations(n);
+  let best = null;
+  for (const p of perms) {
+    const s = p.map(i => rows[i]).join('|');
+    if (best === null || s < best) best = s;
+  }
+  return best;
+}
+
+function sharesEdge(a, b) {
+  for (let i = 0; i < 4; i++) {
+    const j = (i+1)%4;
+    const a1=a[i], b1=a[j];
+    for (let k = 0; k < 4; k++) {
+      const l = (k+1)%4;
+      const a2=b[k], b2=b[l];
+      if ((close(a1,a2)&&close(b1,b2)) || (close(a1,b2)&&close(b1,a2))) return true;
+    }
+  }
+  return false;
+}
+function close(a,b) { return Math.abs(a.x-b.x)<0.01 && Math.abs(a.y-b.y)<0.01; }
+
+// 点是否在多边形内（射线法）
+function pointInPoly(pt, verts) {
+  let inside = false;
+  for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+    const xi = verts[i].x, yi = verts[i].y;
+    const xj = verts[j].x, yj = verts[j].y;
+    const hit = ((yi > pt.y) !== (yj > pt.y)) &&
+      (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi);
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+
+function permutations(n) {
+  if (n > 6) { // too many, just use identity
+    return [[...Array(n).keys()]];
+  }
+  const arr = [...Array(n).keys()];
+  const result = [];
+  function permute(a, l) {
+    if (l === a.length) { result.push([...a]); return; }
+    for (let i = l; i < a.length; i++) {
+      [a[l],a[i]]=[a[i],a[l]];
+      permute(a, l+1);
+      [a[l],a[i]]=[a[i],a[l]];
+    }
+  }
+  permute(arr, 0);
+  return result;
+}
+
+// 预计算每种宝石的邻接编码
+const GEM_ADJ_CODES = {};
+for (const [type, _] of Object.entries(GEM_TYPES)) {
+  GEM_ADJ_CODES[type] = adjacencyCode(buildGemG1s(type));
+}
+
+// ============================================================
+//  TilingGenerator — 反射 BFS 生成 G1 无缝平铺
+// ============================================================
+const TilingGenerator = {
+  // 排序顶点 key（同一位置的镜像 tile 产生相同 key）
+  vertexKey(verts) {
+    return verts.map(v => `${Math.round(v.x*1000)},${Math.round(v.y*1000)}`)
+      .sort().join('|');
+  },
+
+  generate(targetCount) {
+    const start = G1_VERTICES.map(v=>({...v}));
+    const seen = new Map(); // vertexKey -> tile
+    const queue = [];
+    const sk = this.vertexKey(start);
+    seen.set(sk, { id: 0, verts: start });
+    queue.push(sk);
+    const tiles = [seen.get(sk)];
+    let idCounter = 1;
+    while (queue.length > 0 && tiles.length < targetCount * 4) {
+      const k = queue.shift();
+      const tile = seen.get(k);
+      for (let i = 0; i < 4; i++) {
+        const j = (i+1)%4;
+        const nt = reflectPoly(tile.verts, i, j);
+        const nk = this.vertexKey(nt);
+        if (!seen.has(nk)) {
+          const t = { id: idCounter++, verts: nt };
+          seen.set(nk, t);
+          tiles.push(t);
+          queue.push(nk);
+        }
+      }
+    }
+    return tiles;
+  },
+
+  // 裁剪到矩形区域（按质心）
+  clipToRect(tiles, minX, maxX, minY, maxY) {
+    const seen = new Set();
+    const result = [];
+    for (const t of tiles) {
+      const cx = t.verts.reduce((s,v)=>s+v.x,0)/4;
+      const cy = t.verts.reduce((s,v)=>s+v.y,0)/4;
+      if (cx >= minX && cx <= maxX && cy >= minY && cy <= maxY) {
+        const vk = this.vertexKey(t.verts);
+        if (!seen.has(vk)) {
+          seen.add(vk);
+          result.push(t);
+        }
+      }
+    }
+    return result;
+  },
+
+  // 为每个 tile 分配网格坐标（用排序顶点 key）
+  buildGrid(tiles) {
+    const grid = new Map();
+    for (const t of tiles) {
+      const vk = this.vertexKey(t.verts);
+      if (!grid.has(vk)) grid.set(vk, t);
+    }
+    return grid;
+  }
+};
+
+// ============================================================
+//  SlotBoard — 凹槽网格 + 数字系统
+// ============================================================
+class SlotBoard {
+  constructor(tiles, maxNum) {
+    this.tiles = tiles;
+    this.grid = TilingGenerator.buildGrid(tiles);
+    this.slots = tiles.map(t => ({
+      id: t.id,
+      tile: t,
+      number: 0,
+      state: 'active', // 'active' | 'cleared'
+    }));
+    this.maxNum = maxNum;
+  }
+
+  // 按难度随机分配数字
+  assignNumbers(range) {
+    this.slots.forEach(s => {
+      s.number = 1 + Math.floor(Math.random() * range);
+      s.state = 'active';
+    });
+  }
+
+  // 获取中心坐标对应的槽位
+  getSlotByCenter(x, y) {
+    const cx = Math.round(x * 100) / 100;
+    const cy = Math.round(y * 100) / 100;
+    return this.grid.get(`${cx},${cy}`);
+  }
+
+  // 给定一组变换后的 G1 单元，找到对应槽位（用顶点集合 key 匹配）
+  findSlots(transformedG1s) {
+    const slots = [];
+    for (const g1 of transformedG1s) {
+      const vk = g1.map(v => `${Math.round(v.x*1000)},${Math.round(v.y*1000)}`)
+        .sort().join('|');
+      const tile = this.grid.get(vk);
+      if (!tile) return null;
+      const slot = this.slots.find(s => s.tile.id === tile.id);
+      if (!slot || slot.state === 'cleared') return null;
+      slots.push(slot);
+    }
+    return slots;
+  }
+
+  // 三步匹配判定
+  tryMatch(gemType, rotation, flipped, anchorX, anchorY) {
+    const def = GEM_TYPES[gemType];
+    const baseG1s = buildGemG1s(gemType);
+    const transformed = transformG1s(baseG1s, rotation, flipped);
+
+    // 平移到锚点
+    const tG1s = transformed.map(g1 => g1.map(v => ({
+      x: v.x + anchorX, y: v.y + anchorY, ang: v.ang
+    })));
+
+    // 步骤1：覆盖+大小检测
+    const slots = this.findSlots(tG1s);
+    if (!slots || slots.length !== def.n) return { ok: false, reason: 'coverage' };
+
+    // 检查是否有重复槽位
+    const slotIds = new Set(slots.map(s => s.id));
+    if (slotIds.size !== slots.length) return { ok: false, reason: 'duplicate' };
+
+    // 步骤2：形状吻合验证（邻接图同构）
+    const regionCode = adjacencyCode(tG1s);
+    const gemCode = GEM_ADJ_CODES[gemType];
+    if (regionCode !== gemCode) return { ok: false, reason: 'shape' };
+
+    // 步骤3：数字一致性
+    const num = slots[0].number;
+    for (const s of slots) {
+      if (s.number !== num) return { ok: false, reason: 'number', slots, number: -1 };
+    }
+
+    return { ok: true, slots, number: num };
+  }
+
+  // 放置宝石，递减数字
+  place(slots) {
+    slots.forEach(s => {
+      s.number--;
+      if (s.number <= 0) {
+        s.state = 'cleared';
+      }
+    });
+  }
+
+  // 撤销放置（从历史快照恢复实际数字）
+  unplace(historySlots) {
+    for (const hs of historySlots) {
+      const slot = this.slots.find(s => s.id === hs.id);
+      if (slot) {
+        slot.number = hs.number;
+        slot.state = hs.state;
+      }
+    }
+  }
+
+  get activeCount() {
+    return this.slots.filter(s => s.state === 'active').length;
+  }
+  get clearedCount() {
+    return this.slots.filter(s => s.state === 'cleared').length;
+  }
+  get totalSlots() {
+    return this.slots.length;
+  }
+}
+
+// ============================================================
+//  ConveyorSystem — 传送链
+// ============================================================
+class ConveyorSystem {
+  constructor(maxLen, pushInterval) {
+    this.maxLen = maxLen;
+    this.pushInterval = pushInterval;
+    this.pieces = [];
+    this.timer = 0;
+    this.paused = false;
+    this.pauseTimer = 0;
+  }
+
+  push(type) {
+    if (this.pieces.length >= this.maxLen) return false;
+    this.pieces.push({
+      type, rotation: 0, flipped: false, id: Math.random()
+    });
+    return true;
+  }
+
+  update(dt) {
+    if (this.paused) {
+      this.pauseTimer -= dt;
+      if (this.pauseTimer <= 0) this.paused = false;
+      return;
+    }
+    this.timer += dt;
+    if (this.timer >= this.pushInterval) {
+      this.timer = 0;
+      return this.generatePiece();
+    }
+    return null;
+  }
+
+  generatePiece() {
+    // 根据当前盘面数字分布生成
+    const rand = Math.random();
+    if (rand < 0.5) return 'G1';
+    if (rand < 0.7) return Math.random() < 0.5 ? 'G2a' : 'G2b';
+    if (rand < 0.85) return Math.random() < 0.5 ? 'G3a' : 'G3b';
+    if (rand < 0.95) return 'G4a';
+    return 'G6a';
+  }
+
+  removePiece(index) {
+    return this.pieces.splice(index, 1)[0];
+  }
+
+  removeFirst() {
+    return this.pieces.shift();
+  }
+
+  clearAll() {
+    this.pieces = [];
+  }
+
+  pause(duration) {
+    this.paused = true;
+    this.pauseTimer = duration;
+  }
+
+  isFull() {
+    return this.pieces.length >= this.maxLen;
+  }
+}
+
+// ============================================================
+//  Game — 主游戏逻辑
+// ============================================================
+class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.level = 1;
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.undoCount = 3;
+    this.history = [];
+    this.gemScale = 30;
+    this.draggedPiece = null;
+    this.floatingGem = null;
+    this.dragOffset = { x: 0, y: 0 };
+    this._dragSource = null;
+    this._dragStart = { x: 0, y: 0 };
+    this._dragMoved = false;
+    this._pressFloating = false;
+    this.board = null;
+    this.conveyor = null;
+    this.toolCooldowns = { spider: 0, hourglass: 0 };
+    this.gameState = 'playing';
+    this._ready = false;
+
+    this._setupInteraction();
+    this._setupUI();
+    this._tickerCb = null;
+  }
+
+  async init() {
+    this.app = new PIXI.Application();
+    await this.app.init({
+      view: this.canvas,
+      resizeTo: this.canvas.parentElement,
+      background: 0x0f0f1e,
+      antialias: true,
+    });
+    this.renderer = this.app.renderer;
+    this.stage = this.app.stage;
+    this.ticker = this.app.ticker;
+    this._ready = true;
+  }
+
+  // ---- 难度配置 ----
+  getDifficultyConfig() {
+    const configs = [
+      // 入门
+      { tileCount: 25, numRange: 2, conveyorLen: 10, pushInterval: 5.0, bigChance: 0, undo: 5 },
+      // 简单
+      { tileCount: 30, numRange: 2, conveyorLen: 9, pushInterval: 4.0, bigChance: 0.05, undo: 5 },
+      // 中等
+      { tileCount: 40, numRange: 3, conveyorLen: 8, pushInterval: 3.0, bigChance: 0.10, undo: 3 },
+      // 困难
+      { tileCount: 50, numRange: 4, conveyorLen: 7, pushInterval: 2.5, bigChance: 0.15, undo: 2 },
+      // 专家
+      { tileCount: 60, numRange: 5, conveyorLen: 6, pushInterval: 2.0, bigChance: 0.20, undo: 2 },
+    ];
+    const idx = Math.min(Math.floor((this.level - 1) / 5), configs.length - 1);
+    return configs[idx];
+  }
+
+  startLevel() {
+    const cfg = this.getDifficultyConfig();
+    this.score = this.score; // keep score across levels
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.undoCount = cfg.undo;
+    this.history = [];
+    this.gameState = 'playing';
+    this.toolCooldowns = { spider: 0, hourglass: 0 };
+    this.draggedPiece = null;
+    this.floatingGem = null;
+    this._highlight = null;
+    this._dragSource = null;
+    this._dragMoved = false;
+    this._pressFloating = false;
+    const tiles = TilingGenerator.generate(cfg.tileCount * 3);
+    const clipped = TilingGenerator.clipToRect(tiles, -4, 8, -4, 4);
+    // 取前 N 个
+    const usedTiles = clipped.slice(0, cfg.tileCount);
+
+    this.board = new SlotBoard(usedTiles, cfg.numRange);
+    this.board.assignNumbers(cfg.numRange);
+
+    // 传送链
+    this.conveyor = new ConveyorSystem(cfg.conveyorLen, cfg.pushInterval);
+    // 初始填充
+    for (let i = 0; i < 3; i++) {
+      this.conveyor.push('G1');
+    }
+
+    this._renderScene();
+    this._startTicker();
+    this._updateUI();
+  }
+
+  // ---- 渲染 ----
+  _renderScene() {
+    this.stage.removeChildren();
+    this.gemLayer = new PIXI.Container();
+    this.slotLayer = new PIXI.Container();
+    this.conveyorLayer = new PIXI.Container();
+    this.fxLayer = new PIXI.Container();
+    this.stage.addChild(this.slotLayer);
+    this.stage.addChild(this.gemLayer);
+    this.stage.addChild(this.conveyorLayer);
+    this.stage.addChild(this.fxLayer);
+
+    this._renderBoard();
+    this._renderConveyor();
+  }
+
+  // 统一渲染入口（拖动/旋转时调用）
+  _renderAll() {
+    this._renderBoard();
+    this._renderHighlight();
+    this._renderConveyor();
+  }
+
+  _getBoardCenter() {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    return { x: w / 2, y: h * 0.42 };
+  }
+
+  _getConveyorY() {
+    return this.renderer.height * 0.82;
+  }
+
+  _renderBoard() {
+    this.slotLayer.removeChildren();
+    const center = this._getBoardCenter();
+
+    // 计算平铺中心
+    let mcx=0, mcy=0;
+    this.board.tiles.forEach(t => {
+      const cx = t.verts.reduce((s,v)=>s+v.x,0)/4;
+      const cy = t.verts.reduce((s,v)=>s+v.y,0)/4;
+      mcx += cx; mcy += cy;
+    });
+    mcx /= this.board.tiles.length;
+    mcy /= this.board.tiles.length;
+
+    // 绘制每个槽位
+    for (const slot of this.board.slots) {
+      const g = new PIXI.Graphics();
+      const pts = slot.tile.verts.map(v => ({
+        x: center.x + (v.x - mcx) * this.gemScale,
+        y: center.y + (v.y - mcy) * this.gemScale
+      }));
+
+      // PixiJS v8: 先画路径，再 fill/stroke
+      g.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < 4; i++) g.lineTo(pts[i].x, pts[i].y);
+      g.closePath();
+
+      if (slot.state === 'cleared') {
+        g.fill({ color: 0x1a3a1a, alpha: 0.4 });
+        g.stroke({ color: 0x33aa44, width: 1.5, alpha: 0.8 });
+      } else {
+        // 数字1-5 各用不同填充色和边框色，便于区分
+        const fillColors = [0x1a4a2a, 0x3a4a1a, 0x4a3a1a, 0x4a1a3a, 0x1a2a4a];
+        const strokeColors = [0x33ff66, 0xdddd33, 0xffaa33, 0xff66aa, 0x66aaff];
+        const idx = (slot.number - 1) % 5;
+        g.fill({ color: fillColors[idx], alpha: 0.85 });
+        g.stroke({ color: strokeColors[idx], width: 2, alpha: 0.95 });
+      }
+
+      // A 顶点标记（60° 尖角，朝向指示）
+      if (slot.state === 'active') {
+        g.circle(pts[0].x, pts[0].y, 3);
+        g.fill({ color: 0xFFD60A, alpha: 0.9 });
+        // C 顶点标记（120° 钝角）
+        g.circle(pts[2].x, pts[2].y, 2.5);
+        g.fill({ color: 0xFF8FA0, alpha: 0.8 });
+      }
+
+      // 数字
+      if (slot.state === 'active' && slot.number > 0) {
+        const cx = pts.reduce((s,p)=>s+p.x,0)/4;
+        const cy = pts.reduce((s,p)=>s+p.y,0)/4;
+        const txt = new PIXI.Text({ text: String(slot.number), style: {
+          fontFamily: 'Arial', fontSize: 13, fontWeight: 'bold',
+          fill: '#ffffff',
+        }});
+        txt.anchor.set(0.5);
+        txt.position.set(cx, cy);
+        g.addChild(txt);
+      }
+
+      this.slotLayer.addChild(g);
+    }
+    this._boardCenter = { cx: center.x - mcx * this.gemScale, cy: center.y - mcy * this.gemScale };
+  }
+
+  _renderConveyor() {
+    this.conveyorLayer.removeChildren();
+    const convY = this._getConveyorY();
+    const w = this.renderer.width;
+    const slotW = Math.min(70, (w - 40) / this.conveyor.maxLen);
+    const startX = (w - slotW * this.conveyor.maxLen) / 2 + slotW / 2;
+
+    // 传送链背景
+    const bg = new PIXI.Graphics();
+    bg.roundRect(startX - slotW/2 - 8, convY - slotW/2 - 8, slotW * this.conveyor.maxLen + 16, slotW + 16, 12);
+    bg.fill({ color: 0x1a1d24, alpha: 0.8 });
+    bg.stroke({ color: 0x333344, width: 1 });
+    this.conveyorLayer.addChild(bg);
+
+    // 小鸟图标（左端）
+    const bird = new PIXI.Text({ text: '🐦', style: { fontSize: 22 } });
+    bird.anchor.set(0.5);
+    bird.position.set(startX - slotW/2 - 18, convY);
+    this.conveyorLayer.addChild(bird);
+
+    // 变色龙图标（右端）
+    const cham = new PIXI.Text({ text: '🦎', style: { fontSize: 22 } });
+    cham.anchor.set(0.5);
+    cham.position.set(startX + slotW * this.conveyor.maxLen + slotW/2 + 10, convY);
+    this.conveyorLayer.addChild(cham);
+
+    // 溢出指示
+    if (this.conveyor.isFull()) {
+      const warn = new PIXI.Text({ text: '⚠️', style: { fontSize: 18 } });
+      warn.anchor.set(0.5);
+      warn.position.set(startX + slotW * this.conveyor.maxLen + slotW/2 + 30, convY);
+      this.conveyorLayer.addChild(warn);
+    }
+
+    // 绘制碎片
+    this._conveyorSlots = [];
+    for (let i = 0; i < this.conveyor.pieces.length; i++) {
+      const piece = this.conveyor.pieces[i];
+      const x = startX + i * slotW;
+      const y = convY;
+      const sprite = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.7);
+      sprite.position.set(x, y);
+      sprite.interactive = true;
+      sprite.cursor = 'pointer';
+      sprite._pieceIndex = i;
+      sprite._piece = piece;
+      this.conveyorLayer.addChild(sprite);
+      this._conveyorSlots.push({ sprite, x, y, piece });
+    }
+
+    // 拖拽中的宝石
+    if (this.draggedPiece) {
+      const ds = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.7);
+      ds.position.set(this.draggedPiece.x, this.draggedPiece.y);
+      ds.alpha = 0.9;
+      ds.zIndex = 100;
+      this.conveyorLayer.addChild(ds);
+    }
+
+    // 漂浮的宝石（放置失败后等待旋转重试）
+    if (this.floatingGem) {
+      const fs = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.7);
+      fs.position.set(this.floatingGem.x, this.floatingGem.y);
+      fs.alpha = 0.8;
+      // 脉冲发光效果
+      fs.zIndex = 90;
+      this.conveyorLayer.addChild(fs);
+      // 提示圆圈
+      const ring = new PIXI.Graphics();
+      ring.circle(this.floatingGem.x, this.floatingGem.y, slotW * 0.5);
+      ring.stroke({ color: 0xffaa33, width: 2, alpha: 0.5 });
+      this.conveyorLayer.addChild(ring);
+    }
+  }
+
+  _createGemSprite(type, rotation, flipped, size) {
+    const def = GEM_TYPES[type];
+    const baseG1s = buildGemG1s(type);
+    const transformed = transformG1s(baseG1s, rotation, flipped);
+
+    const g = new PIXI.Graphics();
+    const scale = size / 4; // normalize
+
+    // 计算包围盒
+    let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+    transformed.forEach(g1 => g1.forEach(v => {
+      minX=Math.min(minX,v.x); maxX=Math.max(maxX,v.x);
+      minY=Math.min(minY,v.y); maxY=Math.max(maxY,v.y);
+    }));
+    const bw=maxX-minX, bh=maxY-minY;
+    const sc = Math.min(size/bw, size/bh) * 0.85;
+    const ox = -(minX+maxX)/2 * sc, oy = -(minY+maxY)/2 * sc;
+
+    // 绘制每个 G1
+    transformed.forEach((g1, i) => {
+      const pts = g1.map(v => ({ x: v.x*sc+ox, y: v.y*sc+oy }));
+      g.moveTo(pts[0].x, pts[0].y);
+      for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
+      g.closePath();
+      g.fill({ color: def.color, alpha: 0.7 });
+      g.stroke({ color: def.edge, width: 1.2 });
+    });
+
+    // 内部共享边虚线
+    const isShared = new Array(transformed.length * 4).fill(false);
+    for (let i = 0; i < transformed.length; i++) {
+      for (let j = i+1; j < transformed.length; j++) {
+        for (let ei = 0; ei < 4; ei++) {
+          const ei2 = (ei+1)%4;
+          const a1=transformed[i][ei], b1=transformed[i][ei2];
+          for (let ej = 0; ej < 4; ej++) {
+            const ej2 = (ej+1)%4;
+            const a2=transformed[j][ej], b2=transformed[j][ej2];
+            if ((close(a1,a2)&&close(b1,b2)) || (close(a1,b2)&&close(b1,a2))) {
+              isShared[i*4+ei] = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    return g;
+  }
+
+  // ---- 交互 ----
+  _setupInteraction() {
+    this.canvas.addEventListener('pointerdown', e => this._onPointerDown(e));
+    this.canvas.addEventListener('pointermove', e => this._onPointerMove(e));
+    this.canvas.addEventListener('pointerup', e => this._onPointerUp(e));
+    this.canvas.addEventListener('pointercancel', e => this._onPointerUp(e));
+
+    document.getElementById('btn-rotate-l').addEventListener('click', () => this._rotateDragged(-1));
+    document.getElementById('btn-rotate-r').addEventListener('click', () => this._rotateDragged(1));
+    document.getElementById('btn-flip').addEventListener('click', () => this._flipDragged());
+    document.getElementById('btn-undo').addEventListener('click', () => this._undo());
+    document.getElementById('btn-spider').addEventListener('click', () => this._useSpider());
+    document.getElementById('btn-hourglass').addEventListener('click', () => this._useHourglass());
+  }
+
+  _setupUI() {
+    this._ui = {
+      level: document.getElementById('stat-level'),
+      score: document.getElementById('stat-score'),
+      combo: document.getElementById('stat-combo'),
+      undo: document.getElementById('btn-undo'),
+      spider: document.getElementById('btn-spider'),
+      hourglass: document.getElementById('btn-hourglass'),
+      cdSpider: document.getElementById('cd-spider'),
+      cdHourglass: document.getElementById('cd-hourglass'),
+    };
+  }
+
+  _updateUI() {
+    this._ui.level.textContent = this.level;
+    this._ui.score.textContent = this.score;
+    this._ui.combo.textContent = this.combo > 0 ? '×' + this.combo : '0';
+    this._ui.undo.disabled = this.history.length === 0 || this.undoCount <= 0;
+    this._ui.spider.disabled = this.toolCooldowns.spider > 0;
+    this._ui.hourglass.disabled = this.toolCooldowns.hourglass > 0;
+    this._ui.cdSpider.textContent = this.toolCooldowns.spider > 0 ? Math.ceil(this.toolCooldowns.spider) + 's' : '';
+    this._ui.cdHourglass.textContent = this.toolCooldowns.hourglass > 0 ? Math.ceil(this.toolCooldowns.hourglass) + 's' : '';
+  }
+
+  _onPointerDown(e) {
+    if (this.gameState !== 'playing') return;
+    const rect = this.canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    this._dragStart = { x: px, y: py };
+    this._dragMoved = false;
+    this._dragSource = null;
+    this._pressFloating = false;
+
+    // 按在漂浮宝石上：先进入"按住"状态，移动超过阈值才转为拖拽；
+    // 未移动就松手则视为点击（旋转），从根上区分点击与拖动
+    if (this.floatingGem) {
+      const dx = px - this.floatingGem.x;
+      const dy = py - this.floatingGem.y;
+      if (dx*dx + dy*dy < 45*45) {
+        this._pressFloating = true;
+        return;
+      }
+    }
+
+    // 传送链碎片：直接进入拖拽
+    if (this._conveyorSlots) {
+      for (let i = this._conveyorSlots.length - 1; i >= 0; i--) {
+        const cs = this._conveyorSlots[i];
+        if (Math.abs(px - cs.x) < 35 && Math.abs(py - cs.y) < 35) {
+          const piece = this.conveyor.removePiece(i);
+          this.draggedPiece = { ...piece, x: px, y: py };
+          this._dragSource = 'conveyor';
+          this.conveyor.pause(0.5);
+          this._renderConveyor();
+          this._updateHighlight();
+          this._renderAll();
+          return;
+        }
+      }
+    }
+  }
+
+  _onPointerMove(e) {
+    if (!this.draggedPiece && !this._pressFloating) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    // 未超过移动阈值前不动作（区分点击与拖动）
+    if (!this._dragMoved) {
+      const dx = px - this._dragStart.x;
+      const dy = py - this._dragStart.y;
+      if (dx*dx + dy*dy < 10*10) return;
+      this._dragMoved = true;
+      // 按住漂浮宝石并开始移动 → 转为拖拽
+      if (this._pressFloating) {
+        this._pressFloating = false;
+        this.draggedPiece = { ...this.floatingGem };
+        this.floatingGem = null;
+        this._dragSource = 'floating';
+      }
+    }
+    if (!this.draggedPiece) return;
+
+    this.draggedPiece.x = px;
+    this.draggedPiece.y = py;
+    // 拖动过程中只更新高亮提示，绝不判定安放
+    this._updateHighlight();
+    this._renderAll();
+  }
+
+  _onPointerUp(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const dx = px - this._dragStart.x;
+    const dy = py - this._dragStart.y;
+    // 用松手坐标判断是否拖动过，不依赖 move 事件是否丢失
+    const movedFar = this._dragMoved || (dx*dx + dy*dy >= 10*10);
+
+    // 按住漂浮宝石且未拖动 → 点击旋转（旋转后若匹配则安放）
+    if (this._pressFloating) {
+      this._pressFloating = false;
+      if (this.floatingGem) {
+        this.floatingGem.rotation = (this.floatingGem.rotation + 1) % 6;
+        this._checkFloatingPlacement();
+        this._renderAll();
+        this._updateUI();
+      }
+      return;
+    }
+
+    if (!this.draggedPiece) return;
+
+    // 点击传送链碎片（未拖动）→ 放回传送链
+    if (!movedFar && this._dragSource === 'conveyor') {
+      this.conveyor.push(this.draggedPiece.type);
+      this.draggedPiece = null;
+      this._dragSource = null;
+      this._clearHighlight();
+      this._renderAll();
+      return;
+    }
+
+    // 拖动松手：以松手坐标为准重新判定，不看最后一次 move 的位置
+    this.draggedPiece.x = px;
+    this.draggedPiece.y = py;
+    this._updateHighlight();
+
+    if (this._highlight && this._highlight.result.ok) {
+      this._onPlaceSuccess(this._highlight.result);
+      this.draggedPiece = null;
+      this._dragSource = null;
+      this._clearHighlight();
+    } else {
+      // 放置失败 → 宝石漂浮在松手位置
+      this.floatingGem = {
+        type: this.draggedPiece.type,
+        rotation: this.draggedPiece.rotation,
+        flipped: this.draggedPiece.flipped,
+        x: this.draggedPiece.x,
+        y: this.draggedPiece.y,
+      };
+      this.draggedPiece = null;
+      this._dragSource = null;
+      this.combo = 0;
+      this._clearHighlight();
+      this._updateHighlight();
+    }
+    this._renderAll();
+    this._updateUI();
+  }
+
+  // 漂浮宝石旋转/翻转后：重新匹配，成功则直接镶嵌
+  _checkFloatingPlacement() {
+    if (!this.floatingGem) return false;
+    this._updateHighlight();
+    if (this._highlight && this._highlight.result.ok) {
+      this._onPlaceSuccess(this._highlight.result);
+      this._clearHighlight();
+      return true;
+    }
+    return false;
+  }
+
+  // ---- 高亮预览 ----
+  // 仅以指针正下方的凹槽作为落点，不做全局最近锚点搜索
+  _slotAtPoint(bx, by) {
+    for (const slot of this.board.slots) {
+      if (pointInPoly({ x: bx, y: by }, slot.tile.verts)) return slot;
+    }
+    return null;
+  }
+
+  _updateHighlight() {
+    this._clearHighlight();
+    const piece = this.draggedPiece || this.floatingGem;
+    if (!piece) return;
+
+    // 屏幕坐标 → 平铺坐标
+    const bx = (piece.x - this._boardCenter.cx) / this.gemScale;
+    const by = (piece.y - this._boardCenter.cy) / this.gemScale;
+
+    // 只认指针正下方的凹槽；不在任何凹槽上则不高亮
+    const pointed = this._slotAtPoint(bx, by);
+    if (!pointed) {
+      this._highlight = { slots: [], color: 0, alpha: 0, result: { ok: false } };
+      return;
+    }
+
+    const transformed = transformG1s(buildGemG1s(piece.type), piece.rotation, piece.flipped);
+
+    // 与渲染一致：宝石以包围盒中心对齐指针，因此指针在宝石本地坐标系中的位置 = 包围盒中心
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    transformed.forEach(g1 => g1.forEach(v => {
+      minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
+      minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
+    }));
+    const localCx = (minX + maxX) / 2;
+    const localCy = (minY + maxY) / 2;
+
+    // 指针下方对应的宝石单元：包含本地中心的 G1；在边界上时取最近的
+    let lucky = -1;
+    for (let i = 0; i < transformed.length; i++) {
+      if (pointInPoly({ x: localCx, y: localCy }, transformed[i])) { lucky = i; break; }
+    }
+    if (lucky < 0) {
+      let bestD = 1e9;
+      for (let i = 0; i < transformed.length; i++) {
+        const gx = transformed[i].reduce((s,v)=>s+v.x,0)/4;
+        const gy = transformed[i].reduce((s,v)=>s+v.y,0)/4;
+        const d = (gx - localCx)**2 + (gy - localCy)**2;
+        if (d < bestD) { bestD = d; lucky = i; }
+      }
+    }
+
+    // 将宝石该单元的 A 顶点对齐到指针下方凹槽的 A 顶点，得到锚点
+    const anchorX = pointed.tile.verts[0].x - transformed[lucky][0].x;
+    const anchorY = pointed.tile.verts[0].y - transformed[lucky][0].y;
+
+    // 用该锚点做匹配判定（形状覆盖 + 邻接 + 数字）
+    const result = this.board.tryMatch(
+      piece.type, piece.rotation, piece.flipped,
+      anchorX, anchorY
+    );
+
+    // 关键约束：匹配结果必须覆盖指针正下方的凹槽。
+    // 平铺中同一顶点周围存在多个不同朝向的凹槽，若宝石朝向与指针下凹槽不一致，
+    // 顶点集合可能命中相邻的同朝向凹槽——这不是玩家指定的位置，一律视为不可放置。
+    const coversPointed = !!(result.slots && result.slots.some(s => s.id === pointed.id));
+    if (!coversPointed) {
+      this._highlight = { slots: [], color: 0, alpha: 0, result: { ok: false } };
+      return;
+    }
+
+    if (result.ok) {
+      // 形状+数字都匹配 → 绿色高亮
+      this._highlight = {
+        slots: result.slots,
+        color: 0x33ff66,
+        alpha: 0.4,
+        result: result
+      };
+    } else if (result.reason === 'number' && result.slots) {
+      // 形状匹配但数字不一致 → 橙色高亮
+      this._highlight = {
+        slots: result.slots,
+        color: 0xffaa33,
+        alpha: 0.3,
+        result: { ok: false, reason: 'number' }
+      };
+    } else {
+      // 当前朝向/位置放不下 → 不高亮
+      this._highlight = { slots: [], color: 0, alpha: 0, result: { ok: false } };
+    }
+  }
+
+  _clearHighlight() {
+    this._highlight = null;
+  }
+
+  // ---- 渲染高亮 ----
+  _renderHighlight() {
+    if (!this._highlight || this._highlight.slots.length === 0) return;
+    const center = this._getBoardCenter();
+    let mcx=0, mcy=0;
+    this.board.tiles.forEach(t => {
+      mcx += t.verts.reduce((s,v)=>s+v.x,0)/4;
+      mcy += t.verts.reduce((s,v)=>s+v.y,0)/4;
+    });
+    mcx /= this.board.tiles.length;
+    mcy /= this.board.tiles.length;
+
+    for (const slot of this._highlight.slots) {
+      const pts = slot.tile.verts.map(v => ({
+        x: center.x + (v.x - mcx) * this.gemScale,
+        y: center.y + (v.y - mcy) * this.gemScale
+      }));
+      const g = new PIXI.Graphics();
+      g.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < 4; i++) g.lineTo(pts[i].x, pts[i].y);
+      g.closePath();
+      g.fill({ color: this._highlight.color, alpha: this._highlight.alpha });
+      g.stroke({ color: this._highlight.color, width: 3, alpha: 0.9 });
+      this.slotLayer.addChild(g);
+    }
+  }
+
+  // ---- 旋转/翻转 ----
+  _rotateDragged(dir) {
+    const piece = this.draggedPiece || this.floatingGem;
+    if (!piece) return;
+    piece.rotation = (piece.rotation + dir + 6) % 6;
+    if (this.floatingGem) {
+      this._checkFloatingPlacement();
+    } else {
+      this._updateHighlight();
+    }
+    this._renderAll();
+    this._updateUI();
+  }
+
+  _flipDragged() {
+    const piece = this.draggedPiece || this.floatingGem;
+    if (!piece) return;
+    piece.flipped = !piece.flipped;
+    if (this.floatingGem) {
+      this._checkFloatingPlacement();
+    } else {
+      this._updateHighlight();
+    }
+    this._renderAll();
+    this._updateUI();
+  }
+
+  _onPlaceSuccess(result) {
+    const piece = this.draggedPiece || this.floatingGem || { type: result._type, rotation: 0, flipped: false };
+    // 保存历史
+    this.history.push({
+      slots: result.slots.map(s => ({ id: s.id, number: s.number, state: s.state })),
+      piece: { type: piece.type, rotation: piece.rotation, flipped: piece.flipped },
+    });
+
+    // 放置
+    this.board.place(result.slots);
+
+    // 计分
+    const baseScore = { G1:10, G2a:25, G2b:25, G3a:50, G3b:50, G4a:100, G6a:200 }[piece.type] || 10;
+    this.combo++;
+    const multiplier = Math.min(1 + (this.combo - 1) * 0.5, 5);
+    const gained = Math.round(baseScore * multiplier);
+    this.score += gained;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+
+    this._toast(`+${gained}` + (this.combo > 1 ? ` 连击×${this.combo}!` : ''));
+    this._spawnParticles(result.slots);
+
+    // 清除漂浮状态
+    this.floatingGem = null;
+
+    if (this.board.activeCount === 0) {
+      this._onWin();
+    }
+  }
+
+  _undo() {
+    if (this.history.length === 0 || this.undoCount <= 0) return;
+    const last = this.history.pop();
+    this.board.unplace(last.slots);
+    this.conveyor.push(last.piece.type);
+    this.undoCount--;
+    this.score = Math.max(0, this.score - 20);
+    this.combo = 0;
+    this._renderBoard();
+    this._renderConveyor();
+    this._updateUI();
+  }
+
+  _useSpider() {
+    if (this.toolCooldowns.spider > 0) return;
+    if (this.conveyor.pieces.length > 0) {
+      this.conveyor.removeFirst();
+      this.toolCooldowns.spider = 15;
+      this._renderConveyor();
+      this._updateUI();
+      this._toast('蜘蛛移除了 1 个碎片');
+    }
+  }
+
+  _useHourglass() {
+    if (this.toolCooldowns.hourglass > 0) return;
+    this.conveyor.pause(3);
+    this.toolCooldowns.hourglass = 25;
+    this._updateUI();
+    this._toast('传送链暂停 3 秒');
+  }
+
+  _onWin() {
+    this.gameState = 'won';
+    const bonus = this.conveyor.pieces.length * 5;
+    this.score += bonus;
+    this._showOverlay('🎉 通关！', `分数 +${bonus}（传送链奖励）<br>最高连击：×${this.maxCombo}`, '下一关', () => {
+      this.level++;
+      this._hideOverlay();
+      this.startLevel();
+    });
+  }
+
+  _onLose() {
+    this.gameState = 'lost';
+    this._showOverlay('💀 传送链溢出', `最终分数：${this.score}`, '重试', () => {
+      this._hideOverlay();
+      this.startLevel();
+    });
+  }
+
+  // ---- 特效 ----
+  _spawnParticles(slots) {
+    const center = this._getBoardCenter();
+    const mcx = this.board.tiles.reduce((s,t)=>s+t.verts.reduce((sx,v)=>sx+v.x,0)/4,0)/this.board.tiles.length;
+    const mcy = this.board.tiles.reduce((s,t)=>s+t.verts.reduce((sy,v)=>sy+v.y,0)/4,0)/this.board.tiles.length;
+
+    for (const slot of slots) {
+      const cx = this._boardCenter.cx + slot.tile.verts.reduce((s,v)=>s+v.x,0)/4 * this.gemScale;
+      const cy = this._boardCenter.cy + slot.tile.verts.reduce((s,v)=>s+v.y,0)/4 * this.gemScale;
+
+      for (let i = 0; i < 8; i++) {
+        const p = new PIXI.Graphics();
+        p.circle(0, 0, 2 + Math.random() * 2);
+        p.fill({ color: 0xffd700, alpha: 0.8 });
+        p.position.set(cx, cy);
+        const angle = Math.random() * TAU;
+        const speed = 1 + Math.random() * 3;
+        p._vx = Math.cos(angle) * speed;
+        p._vy = Math.sin(angle) * speed;
+        p._life = 0.6;
+        this.fxLayer.addChild(p);
+      }
+    }
+  }
+
+  _updateFx(dt) {
+    for (let i = this.fxLayer.children.length - 1; i >= 0; i--) {
+      const p = this.fxLayer.children[i];
+      p.x += p._vx * dt * 60;
+      p.y += p._vy * dt * 60;
+      p._vx *= 0.95;
+      p._vy *= 0.95;
+      p._life -= dt;
+      p.alpha = Math.max(0, p._life / 0.6);
+      if (p._life <= 0) {
+        this.fxLayer.removeChild(p);
+        p.destroy();
+      }
+    }
+  }
+
+  // ---- UI 辅助 ----
+  _toast(msg) {
+    const container = document.getElementById('game-container');
+    // 移除残留的 toast
+    container.querySelectorAll('.toast').forEach(t => t.remove());
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 1900);
+  }
+
+  _showOverlay(title, msg, btnText, onClick) {
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    overlay.innerHTML = `
+      <div class="overlay-card">
+        <h2>${title}</h2>
+        <p>${msg}</p>
+        <div class="score-display">${this.score}</div>
+        <button class="btn-primary">${btnText}</button>
+      </div>
+    `;
+    overlay.querySelector('button').addEventListener('click', onClick);
+    document.getElementById('game-container').appendChild(overlay);
+  }
+
+  _hideOverlay() {
+    const ov = document.querySelector('.overlay');
+    if (ov) ov.remove();
+  }
+
+  // ---- 主循环 ----
+  _startTicker() {
+    if (this._tickerCb) this.ticker.remove(this._tickerCb);
+    this._tickerCb = (ticker) => {
+      const dt = ticker.deltaMS / 1000;
+
+      // 传送链更新
+      if (this.gameState === 'playing' && this.conveyor) {
+        const newPiece = this.conveyor.update(dt);
+        if (newPiece) {
+          this.conveyor.push(newPiece);
+        }
+        if (this.conveyor.isFull()) {
+          // 给一点缓冲时间
+          this._loseTimer = (this._loseTimer || 0) + dt;
+          if (this._loseTimer > 1.5) {
+            this._loseTimer = 0;
+            this._onLose();
+          }
+        } else {
+          this._loseTimer = 0;
+        }
+
+        // 道具冷却
+        if (this.toolCooldowns.spider > 0) {
+          this.toolCooldowns.spider = Math.max(0, this.toolCooldowns.spider - dt);
+        }
+        if (this.toolCooldowns.hourglass > 0) {
+          this.toolCooldowns.hourglass = Math.max(0, this.toolCooldowns.hourglass - dt);
+        }
+      }
+
+      // 特效更新
+      this._updateFx(dt);
+
+      // 定期重新渲染传送链
+      this._renderTimer = (this._renderTimer || 0) + dt;
+      if (this._renderTimer > 0.1) {
+        this._renderTimer = 0;
+        if (this.conveyor) this._renderConveyor();
+        this._updateUI();
+      }
+    };
+    this.ticker.add(this._tickerCb);
+  }
+}
+
+// ============================================================
+//  启动
+// ============================================================
+window.addEventListener('load', async () => {
+  const canvas = document.getElementById('game-canvas');
+  const game = new Game(canvas);
+  await game.init();
+  game.startLevel();
+  window._game = game;
+});
+</script>
+</body>
+</html>
