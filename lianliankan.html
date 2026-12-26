@@ -543,8 +543,12 @@ function updateAnims() {
   }
 }
 
+// ============================== Icon Sets (5 themes) ==============================
+const ICON_SETS = ['animals', 'fantasy', 'festival', 'food', 'gems'];
+const DEFAULT_SET = 'gems'; // fallback if set-specific spritesheet fails to load
+
 // ============================== Sprite Sheet Texture Loading ==============================
-function loadSpriteSheet(app, callback) {
+function loadSpriteSheet(app, callback, iconSet) {
   const basePath = (function() {
     const scripts = document.getElementsByTagName('script');
     for (let i = 0; i < scripts.length; i++) {
@@ -553,16 +557,22 @@ function loadSpriteSheet(app, callback) {
     }
     return '';
   })();
-  const url = basePath + 'images/linkgame/spritesheet.webp';
+  // Use set-specific spritesheet, fallback to legacy spritesheet
+  const setUrl = basePath + 'images/linkgame/sets/' + iconSet + '/spritesheet.webp';
+  const legacyUrl = basePath + 'images/linkgame/spritesheet.webp';
   const img = new Image();
-  img.onload = () => {
-    callback(img);
-  };
+  img.onload = () => { callback(img); };
   img.onerror = (e) => {
-    console.error('Failed to load spritesheet:', url, e);
-    callback(null);
+    console.warn('Failed to load set spritesheet:', setUrl, 'trying legacy');
+    const img2 = new Image();
+    img2.onload = () => { callback(img2); };
+    img2.onerror = (e2) => {
+      console.error('Failed to load legacy spritesheet:', legacyUrl, e2);
+      callback(null);
+    };
+    img2.src = legacyUrl;
   };
-  img.src = url;
+  img.src = setUrl;
 }
 
 // ============================== Lianliankan Logic ==============================
@@ -862,6 +872,7 @@ const Storage = {
     try {
       localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify({
         diffIndex: state.diffIndex,
+        iconSet: state.iconSet,
         grid: state.grid,
         score: state.score,
         combo: state.combo,
@@ -923,6 +934,8 @@ class LianliankanGame {
     }
     this.types = types;
     this.diffName = diff.name;
+    // Randomly select an icon set for this game
+    this.iconSet = ICON_SETS[Math.floor(Math.random() * ICON_SETS.length)];
 
     this.grid = [];
     this.score = 0;
@@ -1090,6 +1103,7 @@ class GameRenderer {
   constructor(game, app) {
     this.game = game;
     this.app = app;
+    this.iconSet = game.iconSet || ICON_SETS[Math.floor(Math.random() * ICON_SETS.length)];
     this.tiles = []; // tiles[r][c] = { container, sprite, bg, shadow, phase, selected, hintHighlight }
     this.selected = null; // {r, c}
     this.hintHighlight = null; // {a, b}
@@ -1120,6 +1134,7 @@ class GameRenderer {
     const TILE = 128;
     const COLS = 6;
     this.textures = [];
+    const iconSet = this.iconSet || DEFAULT_SET;
     return new Promise((resolve, reject) => {
       loadSpriteSheet(this.app, (img) => {
         if (!img) { reject(new Error('Failed to load spritesheet')); return; }
@@ -1134,7 +1149,7 @@ class GameRenderer {
           this.textures.push(PIXI.Texture.from(canvas));
         }
         resolve();
-      });
+      }, iconSet);
     });
   }
 
