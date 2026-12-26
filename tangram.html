@@ -893,10 +893,25 @@ class Game {
     return configs[idx];
   }
 
-  async startLevel() {
+  async startLevel(fromSave = false) {
     const cfg = this.getDifficultyConfig();
-    // 懒加载当前关卡背景图
-    await this._loadLevelBg();
+    // 加载背景图：优先使用存档的背景图
+    if (fromSave && this._savedBgName) {
+      // 使用存档的背景图名
+      const name = this._savedBgName;
+      if (this._bgTexCache[name]) {
+        this._bgTextures = [this._bgTexCache[name]];
+      } else {
+        try {
+          const url = `${this._bgDir}/${name}.jpg`;
+          const tex = await PIXI.Assets.load(url);
+          this._bgTexCache[name] = tex;
+          this._bgTextures = [tex];
+        } catch (e) { this._bgTextures = []; }
+      }
+    } else {
+      await this._loadLevelBg();
+    }
     this.score = this.score;
     this.combo = 0;
     this.maxCombo = 0;
@@ -1011,8 +1026,33 @@ class Game {
     }
 
     // ---- 7. 创建棋盘 ----
-    this.board = new SlotBoard(finalTiles, cfg.numRange);
-    this.board.assignNumbers(cfg.numRange);
+    if (fromSave && this._savedSlots && this._savedSlots.length > 0) {
+      // 从存档恢复棋盘
+      const tiles = this._savedSlots.map(s => ({
+        id: s.id,
+        verts: s.verts.map(v => ({ x: v.x, y: v.y, ang: v.ang })),
+        _cluster: { id: s.clusterId },
+      }));
+      this._clusters = [];
+      const clusterIds = [...new Set(this._savedSlots.map(s => s.clusterId))];
+      for (const cid of clusterIds) this._clusters.push({ id: cid });
+
+      this.board = new SlotBoard(tiles, this._savedNumRange || cfg.numRange);
+      // 恢复每个槽位的状态
+      for (const sd of this._savedSlots) {
+        const slot = this.board.slots.find(sl => sl.id === sd.id);
+        if (slot) {
+          slot.number = sd.number;
+          slot.state = sd.state;
+        }
+      }
+      // 清理临时数据
+      this._savedSlots = null;
+      this._savedBgName = null;
+    } else {
+      this.board = new SlotBoard(finalTiles, cfg.numRange);
+      this.board.assignNumbers(cfg.numRange);
+    }
 
     // ---- 8. 河流传送系统 ----
     this.conveyor = new RiverSystem(cfg.conveyorLen, cfg.pushInterval);
@@ -2417,8 +2457,8 @@ class Game {
     this.score += bonus;
     // 通关后 70% 概率提升难度
     if (Math.random() < 0.7) this.difficulty++;
-    // 保存进度
-    this._saveProgress();
+    // 通关清除存档（下一关是新关卡）
+    this._clearProgress();
     // 先启动宝石雨
     this._startGemRain();
     // 3秒后弹出结算弹窗
@@ -2435,15 +2475,28 @@ class Game {
   // ---- 进度存储 ----
   _saveProgress() {
     try {
+      const slotsData = this.board.slots.map(s => ({
+        id: s.id,
+        number: s.number,
+        state: s.state,
+        verts: s.tile.verts.map(v => ({ x: v.x, y: v.y, ang: v.ang })),
+        clusterId: s.tile._cluster ? s.tile._cluster.id : -1,
+      }));
+      const bgIdx = (this.level - 1) % this._bgNames.length;
       const data = {
-        level: this.level + 1,  // 保存下一关
+        level: this.level,        // 当前关卡（非下一关）
         difficulty: this.difficulty,
         score: this.score,
         maxCombo: this.maxCombo,
+        bgName: this._bgNames[bgIdx],
+        numRange: this._levelCfg.numRange,
+        clusterCounts: this._levelCfg.clusterCounts,
+        slots: slotsData,
+        clusterCount: this._clusters.length,
         ts: Date.now(),
       };
       localStorage.setItem(this._saveKey, JSON.stringify(data));
-    } catch (e) {}
+    } catch (e) { console.warn('保存失败', e); }
   }
 
   _loadProgress() {
@@ -2452,6 +2505,10 @@ class Game {
       if (!raw) return null;
       return JSON.parse(raw);
     } catch (e) { return null; }
+  }
+
+  _clearProgress() {
+    try { localStorage.removeItem(this._saveKey); } catch (e) {}
   }
 
   // ---- 特效 ----
@@ -2970,16 +3027,31 @@ window.addEventListener('load', async () => {
   await game.init();
   // 加载存档进度
   const saved = game._loadProgress();
-  if (saved && saved.level > 1) {
-    game.level = saved.level;
+  let loadedFromSave = false;
+  if (saved && saved.slots && saved.slots.length > 0) {
+    // 有中途存档，恢复棋盘状态
+    game.level = saved.level || 1;
     game.difficulty = saved.difficulty || 0;
     game.score = saved.score || 0;
+    game._savedBgName = saved.bgName;
+    game._savedSlots = saved.slots;
+    game._savedClusterCount = saved.clusterCount;
+    game._savedNumRange = saved.numRange;
+    game._savedClusterCounts = saved.clusterCounts;
+    loadedFromSave = true;
   }
-  game.startLevel();
-  // 显示存档提示
-  if (saved && saved.level > 1) {
+  game.startLevel(loadedFromSave);
+  if (loadedFromSave) {
     setTimeout(() => game._toast(`📂 已载入存档 · 第${saved.level}关`), 500);
   }
+  // 页面隐藏/关闭时自动保存
+  const autoSave = () => {
+    if (game.gameState === 'playing' && game.board) {
+      game._saveProgress();
+    }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autoSave(); });
+  window.addEventListener('pagehide', autoSave);
   window._game = game;
 });
 </script>
