@@ -605,8 +605,8 @@ class RiverSystem {
   }
 
   generatePiece() {
-    // 七彩宝石概率随难度提升（3%~16.5%）
-    const rainbowChance = 0.03 + this.difficulty * 0.015;
+    // 七彩宝石概率随难度提升（8%~23%）
+    const rainbowChance = 0.08 + this.difficulty * 0.015;
     if (Math.random() < rainbowChance) return 'RAINBOW';
     const rand = Math.random();
     if (rand < 0.5) return 'G1';
@@ -697,7 +697,7 @@ class Game {
 
     // 捣乱系统
     this._chaosTimer = 0;
-    this._chaosCooldown = 12;
+    this._chaosCooldown = 20;
     this._awakenedSlots = [];  // 觉醒中的凹槽
     this._lightnings = [];    // 闪电特效
     this._rainbowHue = 0;      // 七彩宝石色相
@@ -962,7 +962,7 @@ class Game {
 
     // 重置捣乱系统
     this._chaosTimer = 0;
-    this._chaosCooldown = Math.max(5, 13 - this.difficulty * 0.8) + Math.random() * 4;
+    this._chaosCooldown = Math.max(12, 25 - this.difficulty * 1.2) + Math.random() * 6;
     this._awakenedSlots = [];
     this._lightnings = [];
 
@@ -1052,7 +1052,7 @@ class Game {
       bg.scale.set(scale);
       bg.anchor.set(0.5);
       bg.position.set(w / 2, h / 2);
-      bg.alpha = 0.35 + Math.random() * 0.15;
+      bg.alpha = 0.55 + Math.random() * 0.15;
       this.bgLayer.addChild(bg);
     }
 
@@ -2455,18 +2455,35 @@ class Game {
     const target = targets[Math.floor(Math.random() * targets.length)];
     const tc = this._slotCenter(target);
 
-    // 生成闪电路径
+    // 生成闪电路径（更多段，更曲折）
     const pts = [{ x: aw.x, y: aw.y }];
-    const segs = 6 + Math.floor(Math.random() * 4);
+    const segs = 10 + Math.floor(Math.random() * 6);
     for (let i = 1; i < segs; i++) {
       const t = i / segs;
       pts.push({
-        x: aw.x + (tc.x - aw.x) * t + (Math.random() - 0.5) * 28,
-        y: aw.y + (tc.y - aw.y) * t + (Math.random() - 0.5) * 28,
+        x: aw.x + (tc.x - aw.x) * t + (Math.random() - 0.5) * 35,
+        y: aw.y + (tc.y - aw.y) * t + (Math.random() - 0.5) * 35,
       });
     }
     pts.push({ x: tc.x, y: tc.y });
-    this._lightnings.push({ pts, life: 0.5, maxLife: 0.5 });
+    // 生成 2 条分支闪电
+    const branches = [];
+    for (let b = 0; b < 2; b++) {
+      const branchStart = 2 + Math.floor(Math.random() * (segs - 4));
+      const branchPts = [{ x: pts[branchStart].x, y: pts[branchStart].y }];
+      const bAngle = Math.random() * TAU;
+      const bLen = 20 + Math.random() * 30;
+      const bSegs = 3 + Math.floor(Math.random() * 3);
+      for (let i = 1; i <= bSegs; i++) {
+        const t = i / bSegs;
+        branchPts.push({
+          x: pts[branchStart].x + Math.cos(bAngle) * bLen * t + (Math.random() - 0.5) * 15,
+          y: pts[branchStart].y + Math.sin(bAngle) * bLen * t + (Math.random() - 0.5) * 15,
+        });
+      }
+      branches.push(branchPts);
+    }
+    this._lightnings.push({ pts, branches, life: 0.6, maxLife: 0.6 });
 
     // 改变目标数字 ±1~2
     const delta = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
@@ -2551,19 +2568,42 @@ class Game {
     // 闪电
     for (const l of this._lightnings) {
       const alpha = l.life / l.maxLife;
+      // 主闪电：多层光晕
       const g = new PIXI.Graphics();
       g.moveTo(l.pts[0].x, l.pts[0].y);
       for (let i = 1; i < l.pts.length; i++) g.lineTo(l.pts[i].x, l.pts[i].y);
-      g.stroke({ color: 0x4488ff, width: 14, alpha: alpha * 0.12 });
-      g.stroke({ color: 0x66ddff, width: 7, alpha: alpha * 0.35 });
-      g.stroke({ color: 0xffffff, width: 2.5, alpha });
+      g.stroke({ color: 0x3344ff, width: 20, alpha: alpha * 0.08 });
+      g.stroke({ color: 0x4488ff, width: 12, alpha: alpha * 0.15 });
+      g.stroke({ color: 0x66aaff, width: 6, alpha: alpha * 0.3 });
+      g.stroke({ color: 0xaaeeff, width: 3, alpha: alpha * 0.6 });
+      g.stroke({ color: 0xffffff, width: 1.5, alpha });
       this.chaosLayer.addChild(g);
+      // 分支闪电
+      if (l.branches) {
+        for (const bp of l.branches) {
+          const bg = new PIXI.Graphics();
+          bg.moveTo(bp[0].x, bp[0].y);
+          for (let i = 1; i < bp.length; i++) bg.lineTo(bp[i].x, bp[i].y);
+          bg.stroke({ color: 0x4488ff, width: 8, alpha: alpha * 0.1 });
+          bg.stroke({ color: 0x66ddff, width: 4, alpha: alpha * 0.25 });
+          bg.stroke({ color: 0xffffff, width: 1.2, alpha: alpha * 0.7 });
+          this.chaosLayer.addChild(bg);
+        }
+      }
+      // 闪电起点爆发
+      const start = l.pts[0];
+      const startBurst = new PIXI.Graphics();
+      startBurst.circle(start.x, start.y, 10 + alpha * 14);
+      startBurst.fill({ color: 0xffffff, alpha: alpha * 0.35 });
+      startBurst.circle(start.x, start.y, 5 + alpha * 8);
+      startBurst.fill({ color: 0x66ddff, alpha: alpha * 0.5 });
+      this.chaosLayer.addChild(startBurst);
       // 闪电末端爆发
       const end = l.pts[l.pts.length - 1];
       const burst = new PIXI.Graphics();
-      burst.circle(end.x, end.y, 8 + alpha * 12);
+      burst.circle(end.x, end.y, 12 + alpha * 16);
       burst.fill({ color: 0xffffff, alpha: alpha * 0.4 });
-      burst.circle(end.x, end.y, 4 + alpha * 6);
+      burst.circle(end.x, end.y, 6 + alpha * 8);
       burst.fill({ color: 0x66ddff, alpha: alpha * 0.6 });
       this.chaosLayer.addChild(burst);
     }
@@ -2621,7 +2661,7 @@ class Game {
         this._chaosTimer += dt;
         if (this._chaosTimer >= this._chaosCooldown) {
           this._chaosTimer = 0;
-          this._chaosCooldown = Math.max(5, 13 - this.difficulty * 0.8) + Math.random() * 4;
+          this._chaosCooldown = Math.max(12, 25 - this.difficulty * 1.2) + Math.random() * 6;
           this._triggerChaos();
         }
         this._updateChaos(dt);
