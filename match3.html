@@ -304,9 +304,9 @@ const CELL_STATUS = { ACTIVE: 0, DISABLED: 1, OBSTACLE: 2 };
 //  TILE ICON SPRITE SHEET (30 icons, compressed WebP, 55.7KB)
 // ============================================================
 // ============================== Icon Sets (5 themes) ==============================
-const ICON_SETS = ['animals', 'fantasy', 'festival', 'food', 'gems'];
-const DEFAULT_SET = 'gems';
-let currentIconSet = ICON_SETS[Math.floor(Math.random() * ICON_SETS.length)];
+const ICON_SETS = ['animals']; // locked to animals set
+const DEFAULT_SET = 'animals';
+let currentIconSet = 'animals';
 function getIconSetUrl(setName) {
   const basePath = (function() {
     const scripts = document.getElementsByTagName('script');
