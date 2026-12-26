@@ -1136,11 +1136,11 @@ class Game {
     const px = this._spawnPos ? this._spawnPos.x : Math.random() * w;
     const py = this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10);
     bubble.position.set(px, py);
-    bubble._vy = -(15 + Math.random() * 35);
-    bubble._vx = (Math.random() - 0.5) * 8;
+    bubble._vy = -(80 + Math.random() * 120);
+    bubble._vx = (Math.random() - 0.5) * 60;
     bubble._wobble = Math.random() * TAU;
-    bubble._wobbleSpeed = 1 + Math.random() * 2;
-    bubble._wobbleAmp = 0.5 + Math.random() * 1.5;
+    bubble._wobbleSpeed = 4 + Math.random() * 6;
+    bubble._wobbleAmp = 3 + Math.random() * 5;
     bubble._life = 1;
     bubble._fadeStart = h * 0.15;
     bubble._type = 'bubble';
@@ -1168,11 +1168,11 @@ class Game {
     bf.rect(-1, -size * 0.5, 2, size);
     bf.fill({ color: 0x333333, alpha: 0.7 });
     bf.position.set(this._spawnPos ? this._spawnPos.x : Math.random() * w, this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10));
-    bf._vy = -(10 + Math.random() * 20);
-    bf._vx = (Math.random() - 0.5) * 15;
+    bf._vy = -(60 + Math.random() * 100);
+    bf._vx = (Math.random() - 0.5) * 80;
     bf._wobble = Math.random() * TAU;
-    bf._wobbleSpeed = 3 + Math.random() * 3;
-    bf._wobbleAmp = 1.5 + Math.random() * 2;
+    bf._wobbleSpeed = 6 + Math.random() * 6;
+    bf._wobbleAmp = 4 + Math.random() * 5;
     bf._flap = 0;
     bf._flapSpeed = 8 + Math.random() * 6;
     bf._life = 1;
@@ -1201,12 +1201,12 @@ class Game {
       dan.fill({ color: 0xffffff, alpha: 0.4 });
     }
     dan.position.set(this._spawnPos ? this._spawnPos.x : Math.random() * w, this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10));
-    dan._vy = -(8 + Math.random() * 15);
-    dan._vx = (Math.random() - 0.5) * 20;
+    dan._vy = -(50 + Math.random() * 90);
+    dan._vx = (Math.random() - 0.5) * 100;
     dan._wobble = Math.random() * TAU;
-    dan._wobbleSpeed = 1.5 + Math.random() * 2;
-    dan._wobbleAmp = 2 + Math.random() * 3;
-    dan._rotSpeed = (Math.random() - 0.5) * 2;
+    dan._wobbleSpeed = 5 + Math.random() * 5;
+    dan._wobbleAmp = 5 + Math.random() * 6;
+    dan._rotSpeed = (Math.random() - 0.5) * 6;
     dan._life = 1;
     dan._fadeStart = h * 0.12;
     dan._type = 'dandelion';
@@ -1228,11 +1228,12 @@ class Game {
     ft.lineTo(0, size);
     ft.stroke({ color: c, width: 1, alpha: 0.7 });
     ft.position.set(this._spawnPos ? this._spawnPos.x : Math.random() * w, this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10));
-    ft._vy = -(5 + Math.random() * 12);
-    ft._vx = (Math.random() - 0.5) * 18;
+    ft._vy = -(40 + Math.random() * 80);
+    ft._vx = (Math.random() - 0.5) * 90;
     ft._wobble = Math.random() * TAU;
-    ft._wobbleSpeed = 1 + Math.random() * 1.5;
-    ft._wobbleAmp = 1 + Math.random() * 2;
+    ft._wobbleSpeed = 4 + Math.random() * 4;
+    ft._wobbleAmp = 4 + Math.random() * 5;
+    ft._rotSpeed = (Math.random() - 0.5) * 4;
     ft._rotSpeed = (Math.random() - 0.5) * 1.5;
     ft._life = 1;
     ft._fadeStart = h * 0.1;
@@ -1262,8 +1263,8 @@ class Game {
     const spawnX = this._spawnPos ? this._spawnPos.x : Math.random() * w;
     const spawnY = this._spawnPos ? this._spawnPos.y : -20;
     mt.position.set(spawnX, spawnY);
-    mt._vy = 30 + Math.random() * 40;
-    mt._vx = (Math.random() - 0.3) * 25;
+    mt._vy = 120 + Math.random() * 160;
+    mt._vx = (Math.random() - 0.3) * 80;
     mt._wobble = 0;
     mt._wobbleAmp = 0;
     mt._life = 1;
@@ -1326,9 +1327,15 @@ class Game {
         b._flap += b._flapSpeed * dt;
         b.scale.x = 0.8 + Math.abs(Math.sin(b._flap)) * 0.3;
       }
+      // 旋风式运动：摆动+旋转+方向变化
       b.position.x += b._vx * dt + Math.sin(b._wobble) * b._wobbleAmp;
-      b.position.y += b._vy * dt;
+      b.position.y += b._vy * dt + Math.cos(b._wobble * 0.7) * b._wobbleAmp * 0.5;
       if (b._rotSpeed) b.rotation += b._rotSpeed * dt;
+      // 随机改变方向，模拟旋风
+      if (Math.random() < 0.05) {
+        b._vx += (Math.random() - 0.5) * 30;
+        b._vy += (Math.random() - 0.5) * 20;
+      }
 
       // 顶部淡出（非流星）
       if (b._fadeStart > 0 && b.position.y < b._fadeStart) {
