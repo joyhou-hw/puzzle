@@ -584,18 +584,18 @@ class RiverSystem {
     return this.pieces.splice(index, 1)[0];
   }
 
-  // 拖出宝石后，前面的宝石（index 以下）前移填充空位
+  // 拖出宝石后，后面的宝石（index 以上）向入口方向倒流填补缝隙
   shiftForward(removedIndex) {
-    for (let i = 0; i < removedIndex && i < this.pieces.length; i++) {
+    for (let i = removedIndex; i < this.pieces.length; i++) {
       const cur = this.pieces[i];
-      // 计算目标 t：移动到后面宝石的 t 减去间距
-      if (i + 1 < this.pieces.length) {
-        const next = this.pieces[i + 1];
-        if (next.t > cur.t) {
-          cur._shiftTarget = next.t - 0.001;
+      // 目标 t：向前一个位置（入口方向）靠拢
+      if (i > 0) {
+        const prev = this.pieces[i - 1];
+        if (prev.t < cur.t) {
+          cur._shiftTarget = prev.t + 0.001;
         }
       } else {
-        cur._shiftTarget = 1 - 0.001;
+        cur._shiftTarget = 0;
       }
     }
   }
@@ -947,7 +947,7 @@ class Game {
     const w = this.renderer.width;
     const h = this.renderer.height;
 
-    // 背景图片（cover 方式填充）
+    // 背景图片（cover 方式填充，随机不透明度）
     if (this._bgTextures.length > 0) {
       const tex = this._bgTextures[(this.level - 1) % this._bgTextures.length];
       const bg = new PIXI.Sprite(tex);
@@ -955,24 +955,12 @@ class Game {
       bg.scale.set(scale);
       bg.anchor.set(0.5);
       bg.position.set(w / 2, h / 2);
-      bg.alpha = 0.35;
+      bg.alpha = 0.15 + Math.random() * 0.2;
       this.bgLayer.addChild(bg);
     }
 
-    // 深海渐变叠层（上浅下深，营造水下感）
-    const grad = new PIXI.Graphics();
-    grad.rect(0, 0, w, h);
-    grad.fill({ color: 0x0a1a3a, alpha: 0.45 });
-    this.bgLayer.addChild(grad);
-
-    // 底部加深渐变
-    const bottomGrad = new PIXI.Graphics();
-    bottomGrad.rect(0, h * 0.5, w, h * 0.5);
-    bottomGrad.fill({ color: 0x051028, alpha: 0.5 });
-    this.bgLayer.addChild(bottomGrad);
-
-    // 初始背景粒子
-    for (let i = 0; i < 15; i++) {
+    // 初始背景粒子（少量）
+    for (let i = 0; i < 5; i++) {
       this._spawnBgParticle(Math.random() * h);
     }
   }
@@ -991,6 +979,23 @@ class Game {
     }
   }
 
+  // 在指定位置生成背景粒子（镶嵌成功时触发）
+  _spawnBgParticleAt(x, y) {
+    const type = this._bgPartNames[this._bgParticleType];
+    // 临时设置生成位置
+    const oldSpawn = this._spawnPos;
+    this._spawnPos = { x, y };
+    switch (type) {
+      case 'butterfly': this._spawnButterfly(); break;
+      case 'dandelion': this._spawnDandelion(); break;
+      case 'feather': this._spawnFeather(); break;
+      case 'meteor': this._spawnMeteor(); break;
+      case 'firefly': this._spawnFirefly(); break;
+      default: this._spawnBubble(); break;
+    }
+    this._spawnPos = oldSpawn;
+  }
+
   _spawnBubble(startY) {
     const w = this.renderer.width;
     const h = this.renderer.height;
@@ -999,7 +1004,9 @@ class Game {
     bubble.circle(0, 0, size);
     bubble.fill({ color: 0xa0d8ff, alpha: 0.15 + Math.random() * 0.2 });
     bubble.stroke({ color: 0xc0e8ff, width: 0.8, alpha: 0.3 });
-    bubble.position.set(Math.random() * w, startY !== undefined ? startY : h + 10);
+    const px = this._spawnPos ? this._spawnPos.x : Math.random() * w;
+    const py = this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10);
+    bubble.position.set(px, py);
     bubble._vy = -(15 + Math.random() * 35);
     bubble._vx = (Math.random() - 0.5) * 8;
     bubble._wobble = Math.random() * TAU;
@@ -1031,7 +1038,7 @@ class Game {
     // 身体
     bf.rect(-1, -size * 0.5, 2, size);
     bf.fill({ color: 0x333333, alpha: 0.7 });
-    bf.position.set(Math.random() * w, startY !== undefined ? startY : h + 10);
+    bf.position.set(this._spawnPos ? this._spawnPos.x : Math.random() * w, this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10));
     bf._vy = -(10 + Math.random() * 20);
     bf._vx = (Math.random() - 0.5) * 15;
     bf._wobble = Math.random() * TAU;
@@ -1064,7 +1071,7 @@ class Game {
       dan.circle(Math.cos(a) * size, Math.sin(a) * size, 1);
       dan.fill({ color: 0xffffff, alpha: 0.4 });
     }
-    dan.position.set(Math.random() * w, startY !== undefined ? startY : h + 10);
+    dan.position.set(this._spawnPos ? this._spawnPos.x : Math.random() * w, this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10));
     dan._vy = -(8 + Math.random() * 15);
     dan._vx = (Math.random() - 0.5) * 20;
     dan._wobble = Math.random() * TAU;
@@ -1091,7 +1098,7 @@ class Game {
     ft.moveTo(0, -size);
     ft.lineTo(0, size);
     ft.stroke({ color: c, width: 1, alpha: 0.7 });
-    ft.position.set(Math.random() * w, startY !== undefined ? startY : h + 10);
+    ft.position.set(this._spawnPos ? this._spawnPos.x : Math.random() * w, this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : h + 10));
     ft._vy = -(5 + Math.random() * 12);
     ft._vx = (Math.random() - 0.5) * 18;
     ft._wobble = Math.random() * TAU;
@@ -1123,8 +1130,9 @@ class Game {
     mt.fill({ color: c, alpha: 0.9 });
     mt.circle(0, 0, size * 1.5);
     mt.fill({ color: c, alpha: 0.2 });
-    const fromTop = startY === undefined;
-    mt.position.set(fromTop ? Math.random() * w : Math.random() * w, fromTop ? -20 : startY);
+    const spawnX = this._spawnPos ? this._spawnPos.x : Math.random() * w;
+    const spawnY = this._spawnPos ? this._spawnPos.y : -20;
+    mt.position.set(spawnX, spawnY);
     mt._vy = 30 + Math.random() * 40;
     mt._vx = (Math.random() - 0.3) * 25;
     mt._wobble = 0;
@@ -1144,7 +1152,7 @@ class Game {
     ff.fill({ color: 0xffee88, alpha: 0.9 });
     ff.circle(0, 0, 4);
     ff.fill({ color: 0xffee88, alpha: 0.2 });
-    ff.position.set(Math.random() * w, startY !== undefined ? startY : Math.random() * h);
+    ff.position.set(this._spawnPos ? this._spawnPos.x : Math.random() * w, this._spawnPos ? this._spawnPos.y : (startY !== undefined ? startY : Math.random() * h));
     ff._vx = (Math.random() - 0.5) * 20;
     ff._vy = (Math.random() - 0.5) * 20;
     ff._wobble = Math.random() * TAU;
@@ -1945,6 +1953,17 @@ class Game {
     this._toast(`+${gained}` + (this.combo > 1 ? ` 连击×${this.combo}!` : ''));
     this._spawnParticles(result.slots);
 
+    // 镶嵌成功触发气泡爆发
+    const bcx = this._boardCenter.cx;
+    const bcy = this._boardCenter.cy;
+    for (const slot of result.slots) {
+      const cx = bcx + slot.tile.verts.reduce((s,v)=>s+v.x,0)/4 * this.gemScale;
+      const cy = bcy + slot.tile.verts.reduce((s,v)=>s+v.y,0)/4 * this.gemScale;
+      for (let i = 0; i < 5; i++) {
+        this._spawnBgParticleAt(cx + (Math.random()-0.5)*30, cy + (Math.random()-0.5)*30);
+      }
+    }
+
     // 消除部分凹槽后有概率切换背景粒子效果
     const placed = this.board.slots.filter(s => s.state === 'cleared').length;
     const total = this.board.slots.length;
@@ -2104,9 +2123,9 @@ class Game {
       // 气泡更新（每帧）
       this._updateBubbles(dt);
 
-      // 背景粒子定期生成
+      // 背景粒子定期生成（偶尔几个）
       this._bubbleTimer += dt;
-      if (this._bubbleTimer > 0.3 + Math.random() * 0.4) {
+      if (this._bubbleTimer > 2.0 + Math.random() * 3.0) {
         this._bubbleTimer = 0;
         this._spawnBgParticle();
       }
