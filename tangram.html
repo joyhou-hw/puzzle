@@ -33,6 +33,13 @@ body { display:flex; flex-direction:column; }
   border-bottom:1px solid rgba(214,31,105,0.15);
   box-shadow:0 2px 12px rgba(0,0,0,0.3); z-index:10;
 }
+.topbar .btn-back {
+  padding:2px 10px; border-radius:16px; border:1px solid var(--border);
+  background:var(--surface); color:var(--text); font:inherit; font-size:11px;
+  cursor:pointer; white-space:nowrap; transition:all .15s; text-decoration:none;
+  display:inline-flex; align-items:center;
+}
+.topbar .btn-back:active { background:var(--brand-soft); color:var(--brand-text); }
 .stat-group { display:flex; align-items:center; gap:6px; flex:1 1 auto; justify-content:center; }
 .stat-chip {
   display:flex; flex-direction:column; align-items:center; padding:1px 10px;
@@ -94,13 +101,13 @@ body { display:flex; flex-direction:column; }
 </head>
 <body>
 <div class="topbar">
-  <div class="spacer"></div>
+  <a class="btn-back" href="menu.html">菜单</a>
   <div class="stat-group">
     <div class="stat-chip"><span class="stat-label">关卡</span><span class="stat-value" id="stat-level">1</span></div>
     <div class="stat-chip score"><span class="stat-label">分数</span><span class="stat-value" id="stat-score">0</span></div>
     <div class="stat-chip combo"><span class="stat-label">连击</span><span class="stat-value" id="stat-combo">0</span></div>
   </div>
-  <button class="btn-icon" id="btn-undo" title="撤销" disabled>↶</button>
+  <div class="spacer"></div>
 </div>
 <div id="game-container">
   <canvas id="game-canvas"></canvas>
@@ -341,6 +348,25 @@ const TilingGenerator = {
 // ============================================================
 //  SlotBoard — 凹槽网格 + 数字系统
 // ============================================================
+// HSL → 十六进制颜色
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return (Math.round(f(0)*255) << 16) | (Math.round(f(8)*255) << 8) | Math.round(f(4)*255);
+}
+
+// 安全清空 Container 子元素（销毁所有子对象，避免内存泄漏）
+function clearContainer(container) {
+  if (!container) return;
+  const children = container.removeChildren();
+  for (const child of children) child.destroy({ children: true });
+}
+
+// ============================================================
+//  SlotBoard — 棋盘
+// ============================================================
 class SlotBoard {
   constructor(tiles, maxNum) {
     this.tiles = tiles;
@@ -379,13 +405,14 @@ class SlotBoard {
       if (!tile) return null;
       const slot = this.slots.find(s => s.tile.id === tile.id);
       if (!slot || slot.state === 'cleared') return null;
+      if (slot._frozen > 0) return null; // 冰封槽位不可匹配
       slots.push(slot);
     }
     return slots;
   }
 
   // 三步匹配判定
-  tryMatch(gemType, rotation, flipped, anchorX, anchorY) {
+  tryMatch(gemType, rotation, flipped, anchorX, anchorY, rainbow = false) {
     const def = GEM_TYPES[gemType];
     const baseG1s = buildGemG1s(gemType);
     const transformed = transformG1s(baseG1s, rotation, flipped);
@@ -408,7 +435,10 @@ class SlotBoard {
     const gemCode = GEM_ADJ_CODES[gemType];
     if (regionCode !== gemCode) return { ok: false, reason: 'shape' };
 
-    // 步骤3：数字一致性
+    // 步骤3：数字一致性（七彩宝石跳过数字检查）
+    if (rainbow) {
+      return { ok: true, slots, number: -1, rainbow: true };
+    }
     const num = slots[0].number;
     for (const s of slots) {
       if (s.number !== num) return { ok: false, reason: 'number', slots, number: -1 };
@@ -480,6 +510,7 @@ class RiverSystem {
     this.speed = 0.06;    // t/秒，约 16 秒走完全程
     // 贝塞尔路径控制点（归一化 0~1），由 layout 设置
     this.path = null;     // [{x,y}, ...] 屏幕坐标控制点
+    this.difficulty = 0;  // 难度，影响七彩宝石概率
   }
 
   setPath(path) {
@@ -522,10 +553,20 @@ class RiverSystem {
 
   push(type) {
     if (this.pieces.length >= this.maxLen) return false;
+    const isRainbow = type === 'RAINBOW';
+    let baseType = type;
+    if (isRainbow) {
+      const shapes = ['G1','G2a','G2b','G3a','G3b','G4a','G6a'];
+      const weights = [0.45,0.22,0.12,0.08,0.07,0.04,0.02];
+      let r = Math.random();
+      baseType = 'G1';
+      for (let i = 0; i < shapes.length; i++) { r -= weights[i]; if (r <= 0) { baseType = shapes[i]; break; } }
+    }
     this.pieces.push({
-      type, rotation: 0, flipped: false, id: Math.random(),
+      type: baseType, rotation: 0, flipped: false, id: Math.random(),
       t: 0,  // 从入口出发，t 从 0 到 1
-      texIdx: 1 + Math.floor(Math.random() * 8)  // 固定贴图编号
+      texIdx: 1 + Math.floor(Math.random() * 8),  // 固定贴图编号
+      rainbow: isRainbow,
     });
     return true;
   }
@@ -564,6 +605,9 @@ class RiverSystem {
   }
 
   generatePiece() {
+    // 七彩宝石概率随难度提升（3%~16.5%）
+    const rainbowChance = 0.03 + this.difficulty * 0.015;
+    if (Math.random() < rainbowChance) return 'RAINBOW';
     const rand = Math.random();
     if (rand < 0.5) return 'G1';
     if (rand < 0.7) return Math.random() < 0.5 ? 'G2a' : 'G2b';
@@ -650,6 +694,13 @@ class Game {
     this._flyingGems = [];
     this._enterAnim = null;
     this._gemRain = [];
+
+    // 捣乱系统
+    this._chaosTimer = 0;
+    this._chaosCooldown = 12;
+    this._awakenedSlots = [];  // 觉醒中的凹槽
+    this._lightnings = [];    // 闪电特效
+    this._rainbowHue = 0;      // 七彩宝石色相
 
     this._setupInteraction();
     this._setupUI();
@@ -907,6 +958,14 @@ class Game {
     // ---- 8. 河流传送系统 ----
     this.conveyor = new RiverSystem(cfg.conveyorLen, cfg.pushInterval);
     this.conveyor.setPath(riverPath);
+    this.conveyor.difficulty = this.difficulty;
+
+    // 重置捣乱系统
+    this._chaosTimer = 0;
+    this._chaosCooldown = Math.max(5, 13 - this.difficulty * 0.8) + Math.random() * 4;
+    this._awakenedSlots = [];
+    this._lightnings = [];
+
     for (let i = 0; i < 3; i++) {
       this.conveyor.push('G1');
     }
@@ -949,17 +1008,21 @@ class Game {
 
   // ---- 渲染 ----
   _renderScene() {
-    this.stage.removeChildren();
+    clearContainer(this.stage);
     this.bgLayer = new PIXI.Container();
     this.gemLayer = new PIXI.Container();
     this.slotLayer = new PIXI.Container();
+    this.glowLayer = new PIXI.Container();
     this.conveyorLayer = new PIXI.Container();
     this.fxLayer = new PIXI.Container();
+    this.chaosLayer = new PIXI.Container();
     this.stage.addChild(this.bgLayer);
+    this.stage.addChild(this.glowLayer);
     this.stage.addChild(this.slotLayer);
     this.stage.addChild(this.gemLayer);
     this.stage.addChild(this.conveyorLayer);
     this.stage.addChild(this.fxLayer);
+    this.stage.addChild(this.chaosLayer);
 
     this._renderBackground();
     this._renderBoard();
@@ -975,7 +1038,7 @@ class Game {
 
   // ---- 背景渲染 ----
   _renderBackground() {
-    this.bgLayer.removeChildren();
+    clearContainer(this.bgLayer);
     this._bubbles = [];
     this._fireflies = [];
     const w = this.renderer.width;
@@ -989,7 +1052,7 @@ class Game {
       bg.scale.set(scale);
       bg.anchor.set(0.5);
       bg.position.set(w / 2, h / 2);
-      bg.alpha = 0.08 + Math.random() * 0.12;
+      bg.alpha = 0.35 + Math.random() * 0.15;
       this.bgLayer.addChild(bg);
     }
 
@@ -1265,6 +1328,7 @@ class Game {
       rotation: this.floatingGem.rotation,
       flipped: this.floatingGem.flipped,
       texIdx: this.floatingGem.texIdx,
+      rainbow: this.floatingGem.rainbow,
       x: this.floatingGem.x,
       y: this.floatingGem.y,
       startX: this.floatingGem.x,
@@ -1283,7 +1347,14 @@ class Game {
       fg.t += dt * 1.5; // 飞行速度
       if (fg.t >= 1) {
         // 到达河流末尾，放回传送链
-        this.conveyor.push(fg.type);
+        if (fg.rainbow && this.conveyor.pieces.length < this.conveyor.maxLen) {
+          this.conveyor.pieces.push({
+            type: fg.type, rotation: 0, flipped: false, id: Math.random(),
+            t: 0, texIdx: fg.texIdx || (1 + Math.floor(Math.random() * 8)), rainbow: true,
+          });
+        } else {
+          this.conveyor.push(fg.type);
+        }
         this._flyingGems.splice(i, 1);
         continue;
       }
@@ -1329,7 +1400,7 @@ class Game {
   }
 
   _renderBoard() {
-    this.slotLayer.removeChildren();
+    clearContainer(this.slotLayer);
     const bcx = this._boardCenter.cx;
     const bcy = this._boardCenter.cy;
 
@@ -1429,14 +1500,43 @@ class Game {
           slotCont.addChild(txt);
         }
 
+        // 冰封槽位覆盖
+        if (slot._frozen > 0) {
+          const iceG = new PIXI.Graphics();
+          iceG.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < 4; i++) iceG.lineTo(pts[i].x, pts[i].y);
+          iceG.closePath();
+          iceG.fill({ color: 0x88ccff, alpha: 0.45 });
+          iceG.stroke({ color: 0xaaeeff, width: 2, alpha: 0.8 });
+          slotCont.addChild(iceG);
+          // 冰晶纹路
+          const cx = pts.reduce((s,p)=>s+p.x,0)/4;
+          const cy = pts.reduce((s,p)=>s+p.y,0)/4;
+          const crack = new PIXI.Graphics();
+          for (let i = 0; i < 3; i++) {
+            const a = (i / 3) * TAU + slot.id;
+            crack.moveTo(cx, cy);
+            crack.lineTo(cx + Math.cos(a) * this.gemScale * 0.6, cy + Math.sin(a) * this.gemScale * 0.6);
+            crack.stroke({ color: 0xddffff, width: 0.8, alpha: 0.5 });
+          }
+          slotCont.addChild(crack);
+          // 冰封倒计时
+          const iceTxt = new PIXI.Text({ text: '❄' + slot._frozen, style: {
+            fontFamily: 'Arial', fontSize: Math.max(10, this.gemScale * 0.35), fontWeight: 'bold',
+            fill: '#aaddff',
+          }});
+          iceTxt.anchor.set(0.5);
+          iceTxt.position.set(cx, cy);
+          slotCont.addChild(iceTxt);
+        }
+
         this.slotLayer.addChild(slotCont);
       }
-
-    // ---- 凹槽堆外轮廓发光呼吸效果 ----
-    this._renderClusterGlow();
   }
 
   _renderClusterGlow() {
+    if (!this.glowLayer) return;
+    clearContainer(this.glowLayer);
     const bcx = this._boardCenter.cx;
     const bcy = this._boardCenter.cy;
     const sc = this.gemScale;
@@ -1471,12 +1571,12 @@ class Game {
         glow.circle(cx, cy, maxR + 4 + i * 6 + pulse * 3);
         glow.stroke({ color: 0x4aa0ff, width: 2, alpha: (0.08 + pulse * 0.07) / i });
       }
-      this.slotLayer.addChildAt(glow, 0);
+      this.glowLayer.addChildAt(glow, 0);
     }
   }
 
   _renderConveyor() {
-    this.conveyorLayer.removeChildren();
+    clearContainer(this.conveyorLayer);
     const w = this.renderer.width;
     const h = this.renderer.height;
     const slotW = this.gemScale * 2; // 宝石尺寸与凹槽 AC 轴(=2)匹配
@@ -1532,7 +1632,7 @@ class Game {
     for (let i = 0; i < this.conveyor.pieces.length; i++) {
       const piece = this.conveyor.pieces[i];
       const pos = this.conveyor.bezierPoint(piece.t);
-      const sprite = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.85, piece.texIdx);
+      const sprite = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.85, piece.texIdx, piece.rainbow);
       sprite.position.set(pos.x, pos.y);
 
       // 根据河流切线方向略微倾斜宝石
@@ -1546,7 +1646,7 @@ class Game {
 
     // 拖拽中的宝石
     if (this.draggedPiece) {
-      const ds = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx);
+      const ds = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx, this.draggedPiece.rainbow);
       ds.position.set(this.draggedPiece.x, this.draggedPiece.y);
       ds.alpha = 0.9;
       ds.zIndex = 100;
@@ -1555,7 +1655,7 @@ class Game {
 
     // 漂浮的宝石
     if (this.floatingGem) {
-      const fs = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx);
+      const fs = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx, this.floatingGem.rainbow);
       fs.position.set(this.floatingGem.x, this.floatingGem.y);
       fs.alpha = 0.8;
       fs.zIndex = 90;
@@ -1573,7 +1673,7 @@ class Game {
 
     // 飞回河流的宝石动画
     for (const fg of this._flyingGems) {
-      const fs = this._createGemSprite(fg.type, fg.rotation, fg.flipped, slotW * 0.85, fg.texIdx);
+      const fs = this._createGemSprite(fg.type, fg.rotation, fg.flipped, slotW * 0.85, fg.texIdx, fg.rainbow);
       fs.position.set(fg.x, fg.y);
       fs.alpha = fg.alpha;
       fs.zIndex = 80;
@@ -1581,7 +1681,7 @@ class Game {
     }
   }
 
-  _createGemSprite(type, rotation, flipped, size, texIdx) {
+  _createGemSprite(type, rotation, flipped, size, texIdx, rainbow) {
     const def = GEM_TYPES[type];
     const baseG1s = buildGemG1s(type);
     const transformed = transformG1s(baseG1s, rotation, flipped);
@@ -1599,15 +1699,34 @@ class Game {
     // 屏幕坐标顶点
     const screenVerts = transformed.map(g1 => g1.map(v => ({ x: v.x*sc+ox, y: v.y*sc+oy })));
 
-    // 使用传入的贴图编号，若未传则随机
-    const idx = texIdx || (1 + Math.floor(Math.random() * 8));
-    const texKey = `gem_tex_${idx}`;
-    const tex = this.textures[texKey];
-
     const container = new PIXI.Container();
 
-    if (tex) {
-      // 为每个 G1 单元贴纹理，裁剪到多边形内
+    if (rainbow) {
+      // 七彩宝石：不断变换颜色的矢量绘制
+      const hue = (this._rainbowHue * 360) % 360;
+      const fillColor = hslToHex(hue, 85, 55);
+      const edgeColor = hslToHex((hue + 60) % 360, 90, 75);
+      const g = new PIXI.Graphics();
+      screenVerts.forEach(g1 => {
+        const pts = g1;
+        g.moveTo(pts[0].x, pts[0].y);
+        for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
+        g.closePath();
+        g.fill({ color: fillColor, alpha: 0.75 });
+        g.stroke({ color: edgeColor, width: 1.5, alpha: 0.9 });
+      });
+      container.addChild(g);
+      // 外发光环（中心在原点，因为 screenVerts 已居中）
+      const glowPulse = 0.5 + 0.5 * Math.sin(this._glowPulse * 3);
+      const ringG = new PIXI.Graphics();
+      ringG.circle(0, 0, sc * 0.9 + glowPulse * 6);
+      ringG.stroke({ color: fillColor, width: 2, alpha: 0.3 + glowPulse * 0.2 });
+      container.addChildAt(ringG, 0);
+    } else {
+      const idx = texIdx || (1 + Math.floor(Math.random() * 8));
+      const tex = this.textures[`gem_tex_${idx}`];
+      if (tex) {
+        // 为每个 G1 单元贴纹理，裁剪到多边形内
       screenVerts.forEach(g1 => {
         const pts = g1;
         const cx = pts.reduce((s,p)=>s+p.x,0)/4;
@@ -1639,7 +1758,6 @@ class Game {
         container.addChild(maskG);
         container.addChild(g);
       });
-      // transformG1s 已将旋转/翻转应用到顶点坐标，无需再旋转 container
     } else {
       // 回退：矢量绘制
       const g = new PIXI.Graphics();
@@ -1653,6 +1771,7 @@ class Game {
       });
       container.addChild(g);
     }
+    }
 
     return container;
   }
@@ -1663,8 +1782,6 @@ class Game {
     this.canvas.addEventListener('pointermove', e => this._onPointerMove(e));
     this.canvas.addEventListener('pointerup', e => this._onPointerUp(e));
     this.canvas.addEventListener('pointercancel', e => this._onPointerUp(e));
-
-    document.getElementById('btn-undo').addEventListener('click', () => this._undo());
   }
 
   _setupUI() {
@@ -1672,7 +1789,6 @@ class Game {
       level: document.getElementById('stat-level'),
       score: document.getElementById('stat-score'),
       combo: document.getElementById('stat-combo'),
-      undo: document.getElementById('btn-undo'),
     };
   }
 
@@ -1680,7 +1796,6 @@ class Game {
     this._ui.level.textContent = this.level;
     this._ui.score.textContent = this.score;
     this._ui.combo.textContent = this.combo > 0 ? '×' + this.combo : '0';
-    this._ui.undo.disabled = this.history.length === 0 || this.undoCount <= 0;
   }
 
   _onPointerDown(e) {
@@ -1813,6 +1928,7 @@ class Game {
         rotation: this.draggedPiece.rotation,
         flipped: this.draggedPiece.flipped,
         texIdx: this.draggedPiece.texIdx,
+        rainbow: this.draggedPiece.rainbow,
         x: this.draggedPiece.x,
         y: this.draggedPiece.y,
       };
@@ -1900,7 +2016,7 @@ class Game {
 
       const result = this.board.tryMatch(
         piece.type, piece.rotation, piece.flipped,
-        anchorX, anchorY
+        anchorX, anchorY, !!piece.rainbow
       );
 
       // 匹配结果必须覆盖指针正下方的凹槽
@@ -1979,6 +2095,14 @@ class Game {
 
     // 放置
     this.board.place(result.slots);
+
+    // 冰封倒计时：每次镶嵌后递减所有冰封槽位
+    for (const slot of this.board.slots) {
+      if (slot._frozen > 0) {
+        slot._frozen--;
+        if (slot._frozen <= 0) delete slot._frozen;
+      }
+    }
 
     // 计分
     const baseScore = { G1:10, G2a:25, G2b:25, G3a:50, G3b:50, G4a:100, G6a:200 }[piece.type] || 10;
@@ -2264,6 +2388,187 @@ class Game {
     this.fxLayer.addChild(rainG);
   }
 
+  // ============================================================
+  //  捣乱系统（凹槽觉醒）
+  // ============================================================
+
+  _slotCenter(slot) {
+    const bcx = this._boardCenter.cx;
+    const bcy = this._boardCenter.cy;
+    const sc = this.gemScale;
+    return {
+      x: bcx + slot.tile.verts.reduce((s,v)=>s+v.x,0)/4 * sc,
+      y: bcy + slot.tile.verts.reduce((s,v)=>s+v.y,0)/4 * sc,
+    };
+  }
+
+  _triggerChaos() {
+    const activeSlots = this.board.slots.filter(s => s.state === 'active' && !s._frozen);
+    if (activeSlots.length === 0) return;
+    const slot = activeSlots[Math.floor(Math.random() * activeSlots.length)];
+    const c = this._slotCenter(slot);
+
+    // 随机选择效果类型
+    const effects = ['lightning', 'ice', 'activate'];
+    const weights = [0.45, 0.35, 0.20];
+    let r = Math.random(), effect = 'lightning';
+    for (let i = 0; i < effects.length; i++) { r -= weights[i]; if (r <= 0) { effect = effects[i]; break; } }
+
+    this._awakenedSlots.push({
+      slot, x: c.x, y: c.y,
+      charge: 0,
+      chargeDuration: 1.2 + Math.random() * 0.6,
+      effect,
+      stars: Array.from({length: 6}, (_, i) => ({
+        angle: (i / 6) * TAU,
+        speed: 2.5 + Math.random() * 2,
+        radius: 14 + Math.random() * 8,
+      })),
+    });
+  }
+
+  _updateChaos(dt) {
+    for (let i = this._awakenedSlots.length - 1; i >= 0; i--) {
+      const aw = this._awakenedSlots[i];
+      aw.charge += dt;
+      for (const star of aw.stars) star.angle += star.speed * dt;
+      if (aw.charge >= aw.chargeDuration) {
+        this._executeChaosEffect(aw);
+        this._awakenedSlots.splice(i, 1);
+        this._renderBoard();
+      }
+    }
+  }
+
+  _executeChaosEffect(aw) {
+    if (aw.effect === 'lightning') this._fireLightning(aw);
+    else if (aw.effect === 'ice') this._freezeSlot(aw);
+    else this._activateEmptyArea(aw);
+  }
+
+  _fireLightning(aw) {
+    // 选择目标凹槽
+    const targets = this.board.slots.filter(s =>
+      s.state === 'active' && s.id !== aw.slot.id && !s._frozen
+    );
+    if (targets.length === 0) return;
+    const target = targets[Math.floor(Math.random() * targets.length)];
+    const tc = this._slotCenter(target);
+
+    // 生成闪电路径
+    const pts = [{ x: aw.x, y: aw.y }];
+    const segs = 6 + Math.floor(Math.random() * 4);
+    for (let i = 1; i < segs; i++) {
+      const t = i / segs;
+      pts.push({
+        x: aw.x + (tc.x - aw.x) * t + (Math.random() - 0.5) * 28,
+        y: aw.y + (tc.y - aw.y) * t + (Math.random() - 0.5) * 28,
+      });
+    }
+    pts.push({ x: tc.x, y: tc.y });
+    this._lightnings.push({ pts, life: 0.5, maxLife: 0.5 });
+
+    // 改变目标数字 ±1~2
+    const delta = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
+    target.number = Math.max(1, Math.min(9, target.number + delta));
+    this._toast('⚡ 闪电突袭！数字突变！');
+  }
+
+  _freezeSlot(aw) {
+    const targets = this.board.slots.filter(s =>
+      s.state === 'active' && s.id !== aw.slot.id && !s._frozen
+    );
+    if (targets.length === 0) return;
+    const target = targets[Math.floor(Math.random() * targets.length)];
+    // 冰封步数随难度提升
+    target._frozen = 2 + Math.floor(this.difficulty * 0.3) + Math.floor(Math.random() * 2);
+    this._toast('❄ 冰封！暂时无法镶嵌！');
+  }
+
+  _activateEmptyArea(aw) {
+    // 重新激活已清除的凹槽
+    const cleared = this.board.slots.filter(s => s.state === 'cleared');
+    if (cleared.length === 0) return;
+    const count = Math.min(2 + Math.floor(Math.random() * 3), cleared.length);
+    const range = this._levelCfg.numRange;
+    for (let i = 0; i < count; i++) {
+      const idx = Math.floor(Math.random() * cleared.length);
+      const slot = cleared.splice(idx, 1)[0];
+      slot.state = 'active';
+      slot.number = 1 + Math.floor(Math.random() * range);
+    }
+    this._toast('🔥 凹槽觉醒！新的挑战出现！');
+  }
+
+  _updateLightnings(dt) {
+    for (let i = this._lightnings.length - 1; i >= 0; i--) {
+      this._lightnings[i].life -= dt;
+      if (this._lightnings[i].life <= 0) this._lightnings.splice(i, 1);
+    }
+  }
+
+  _renderChaos() {
+    if (!this.chaosLayer) return;
+    clearContainer(this.chaosLayer);
+
+    // 觉醒中的凹槽
+    for (const aw of this._awakenedSlots) {
+      const progress = aw.charge / aw.chargeDuration;
+      const pulse = 0.5 + 0.5 * Math.sin(aw.charge * 10);
+      const hue = (aw.charge * 300) % 360;
+      const glowColor = hslToHex(hue, 90, 60);
+
+      // 凹槽上的彩色覆盖（模拟背景贴图变换）
+      const pts = aw.slot.tile.verts.map(v => ({
+        x: this._boardCenter.cx + v.x * this.gemScale,
+        y: this._boardCenter.cy + v.y * this.gemScale,
+      }));
+      const overlay = new PIXI.Graphics();
+      overlay.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < 4; i++) overlay.lineTo(pts[i].x, pts[i].y);
+      overlay.closePath();
+      overlay.fill({ color: glowColor, alpha: 0.25 + pulse * 0.25 + progress * 0.15 });
+      overlay.stroke({ color: glowColor, width: 2, alpha: 0.6 + pulse * 0.3 });
+      this.chaosLayer.addChild(overlay);
+
+      // 发光光环
+      const glow = new PIXI.Graphics();
+      glow.circle(aw.x, aw.y, 18 + pulse * 8 + progress * 12);
+      glow.fill({ color: glowColor, alpha: 0.1 + pulse * 0.12 });
+      this.chaosLayer.addChild(glow);
+
+      // 星星环绕
+      for (const star of aw.stars) {
+        const sx = aw.x + Math.cos(star.angle) * star.radius;
+        const sy = aw.y + Math.sin(star.angle) * star.radius;
+        const starG = new PIXI.Graphics();
+        starG.star(sx, sy, 5, 4 + pulse * 2, 2);
+        starG.fill({ color: 0xffee88, alpha: 0.8 + pulse * 0.2 });
+        this.chaosLayer.addChild(starG);
+      }
+    }
+
+    // 闪电
+    for (const l of this._lightnings) {
+      const alpha = l.life / l.maxLife;
+      const g = new PIXI.Graphics();
+      g.moveTo(l.pts[0].x, l.pts[0].y);
+      for (let i = 1; i < l.pts.length; i++) g.lineTo(l.pts[i].x, l.pts[i].y);
+      g.stroke({ color: 0x4488ff, width: 14, alpha: alpha * 0.12 });
+      g.stroke({ color: 0x66ddff, width: 7, alpha: alpha * 0.35 });
+      g.stroke({ color: 0xffffff, width: 2.5, alpha });
+      this.chaosLayer.addChild(g);
+      // 闪电末端爆发
+      const end = l.pts[l.pts.length - 1];
+      const burst = new PIXI.Graphics();
+      burst.circle(end.x, end.y, 8 + alpha * 12);
+      burst.fill({ color: 0xffffff, alpha: alpha * 0.4 });
+      burst.circle(end.x, end.y, 4 + alpha * 6);
+      burst.fill({ color: 0x66ddff, alpha: alpha * 0.6 });
+      this.chaosLayer.addChild(burst);
+    }
+  }
+
   _startTicker() {
     if (this._tickerCb) this.ticker.remove(this._tickerCb);
     this._tickerCb = (ticker) => {
@@ -2293,6 +2598,9 @@ class Game {
       // 凹槽发光呼吸
       this._glowPulse += dt * 1.5;
 
+      // 七彩宝石色相更新
+      this._rainbowHue += dt * 0.35;
+
       // 特效更新
       this._updateFx(dt);
 
@@ -2308,13 +2616,26 @@ class Game {
         this._renderGemRain();
       }
 
-      // 定期重新渲染传送链
+      // 捣乱系统：定时触发 + 更新觉醒/闪电
+      if (this.gameState === 'playing' && this.conveyor) {
+        this._chaosTimer += dt;
+        if (this._chaosTimer >= this._chaosCooldown) {
+          this._chaosTimer = 0;
+          this._chaosCooldown = Math.max(5, 13 - this.difficulty * 0.8) + Math.random() * 4;
+          this._triggerChaos();
+        }
+        this._updateChaos(dt);
+        this._updateLightnings(dt);
+      }
+      this._renderChaos();
+
+      // 定期重新渲染传送链（不重渲染整个棋盘，避免内存泄漏）
       this._renderTimer = (this._renderTimer || 0) + dt;
       if (this._renderTimer > 0.1) {
         this._renderTimer = 0;
         if (this.conveyor && this.gameState === 'playing') this._renderConveyor();
-        // 重新渲染棋盘以更新凹槽发光呼吸
-        if (this._clusters && this.gameState === 'playing') this._renderBoard();
+        // 凹槽发光呼吸（独立轻量层）
+        if (this._clusters && this.gameState === 'playing') this._renderClusterGlow();
         this._updateUI();
       }
     };
