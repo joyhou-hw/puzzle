@@ -867,10 +867,23 @@ class Game {
       'wc_01_meadow','wc_02_lakemtn','wc_03_cherry','wc_04_seaside','wc_05_forestmist',
       'wc_06_cottage','wc_07_autumnmaple','wc_08_aurora','wc_09_flowervalley','wc_10_sea',
     ];
-    // 打乱顺序
-    for (let i = this._bgNames.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [this._bgNames[i], this._bgNames[j]] = [this._bgNames[j], this._bgNames[i]];
+    // 从 localStorage 恢复打乱顺序，避免每次刷新背景图变化
+    const savedOrder = localStorage.getItem('tangram_bg_order');
+    if (savedOrder) {
+      try {
+        const order = JSON.parse(savedOrder);
+        if (Array.isArray(order) && order.length === this._bgNames.length) {
+          this._bgNames = order;
+        }
+      } catch (e) {}
+    }
+    if (!savedOrder) {
+      // 首次：打乱顺序并保存
+      for (let i = this._bgNames.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this._bgNames[i], this._bgNames[j]] = [this._bgNames[j], this._bgNames[i]];
+      }
+      try { localStorage.setItem('tangram_bg_order', JSON.stringify(this._bgNames)); } catch (e) {}
     }
     this._bgTexCache = {};
     this._bgTextures = [];
@@ -1945,15 +1958,23 @@ class Game {
       // 中心发光
       fx.circle(fxX, fxY, slotW * 0.4 + pulse * 5);
       fx.fill({ color: 0xffdd44, alpha: 0.15 + pulse * 0.1 });
-      // 星星
+      // 星星（手动坐标变换替代 save/translate/rotate）
       for (const s of fx._stars) {
         const a = Math.max(0, s.life);
-        fx.save();
-        fx.translate(s.x, s.y);
-        fx.rotate(s.rot);
-        fx.star(0, 0, 5, s.size, s.size * 0.4);
+        const cos = Math.cos(s.rot), sin = Math.sin(s.rot);
+        const pts = [];
+        for (let k = 0; k < 5; k++) {
+          const a1 = (k / 5) * TAU - Math.PI / 2;
+          const a2 = a1 + Math.PI / 5;
+          pts.push([s.x + Math.cos(a1) * s.size * cos - Math.sin(a1) * s.size * sin,
+                    s.y + Math.cos(a1) * s.size * sin + Math.sin(a1) * s.size * cos]);
+          pts.push([s.x + Math.cos(a2) * (s.size * 0.4) * cos - Math.sin(a2) * (s.size * 0.4) * sin,
+                    s.y + Math.cos(a2) * (s.size * 0.4) * sin + Math.sin(a2) * (s.size * 0.4) * cos]);
+        }
+        fx.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < 10; k++) fx.lineTo(pts[k][0], pts[k][1]);
+        fx.closePath();
         fx.fill({ color: 0xffee88, alpha: a });
-        fx.restore();
       }
     } else if (this._floatFx) {
       this._floatFx.clear();
@@ -2714,23 +2735,29 @@ class Game {
       const a = Math.min(1, b.life);
       const flap = Math.abs(Math.sin(b.flap));
       const ws = b.size * (0.6 + flap * 0.4);
-      this._confettiG.save();
-      this._confettiG.translate(b.x, b.y);
-      this._confettiG.rotate(b.rot);
+      const cos = Math.cos(b.rot), sin = Math.sin(b.rot);
+      const tr = (lx, ly) => [b.x + lx * cos - ly * sin, b.y + lx * sin + ly * cos];
       // 左翅
-      this._confettiG.moveTo(0, 0);
-      this._confettiG.bezierCurveTo(-ws * 0.5, -ws * 0.6, -ws, -ws * 0.2, -ws, ws * 0.2);
-      this._confettiG.bezierCurveTo(-ws * 0.5, ws * 0.4, 0, ws * 0.2, 0, 0);
+      let p = tr(-ws * 0.5, -ws * 0.6); this._confettiG.moveTo(p[0], p[1]);
+      p = tr(-ws, -ws * 0.2); this._confettiG.lineTo(p[0], p[1]);
+      p = tr(-ws, ws * 0.2); this._confettiG.lineTo(p[0], p[1]);
+      p = tr(0, ws * 0.2); this._confettiG.lineTo(p[0], p[1]);
+      this._confettiG.closePath();
       this._confettiG.fill({ color: b.color, alpha: a * 0.85 });
       // 右翅
-      this._confettiG.moveTo(0, 0);
-      this._confettiG.bezierCurveTo(ws * 0.5, -ws * 0.6, ws, -ws * 0.2, ws, ws * 0.2);
-      this._confettiG.bezierCurveTo(ws * 0.5, ws * 0.4, 0, ws * 0.2, 0, 0);
+      p = tr(ws * 0.5, -ws * 0.6); this._confettiG.moveTo(p[0], p[1]);
+      p = tr(ws, -ws * 0.2); this._confettiG.lineTo(p[0], p[1]);
+      p = tr(ws, ws * 0.2); this._confettiG.lineTo(p[0], p[1]);
+      p = tr(0, ws * 0.2); this._confettiG.lineTo(p[0], p[1]);
+      this._confettiG.closePath();
       this._confettiG.fill({ color: b.color, alpha: a * 0.85 });
       // 身体
-      this._confettiG.rect(-1, -ws * 0.3, 2, ws * 0.6);
+      p = tr(-1, -ws * 0.3); this._confettiG.moveTo(p[0], p[1]);
+      p = tr(2, -ws * 0.3); this._confettiG.lineTo(p[0], p[1]);
+      p = tr(2, ws * 0.3); this._confettiG.lineTo(p[0], p[1]);
+      p = tr(-1, ws * 0.3); this._confettiG.lineTo(p[0], p[1]);
+      this._confettiG.closePath();
       this._confettiG.fill({ color: 0x333333, alpha: a });
-      this._confettiG.restore();
     }
   }
 
@@ -3158,17 +3185,15 @@ class Game {
     for (const g of this._gemRain) {
       if (g.delay > 0) continue;
       const s = g.size;
-      this._rainG.save();
-      this._rainG.translate(g.x, g.y);
-      this._rainG.rotate(g.rot);
-      this._rainG.moveTo(0, -s);
-      this._rainG.lineTo(s * 0.7, 0);
-      this._rainG.lineTo(0, s);
-      this._rainG.lineTo(-s * 0.7, 0);
+      const cos = Math.cos(g.rot), sin = Math.sin(g.rot);
+      const tr = (lx, ly) => [g.x + lx * cos - ly * sin, g.y + lx * sin + ly * cos];
+      let p = tr(0, -s); this._rainG.moveTo(p[0], p[1]);
+      p = tr(s * 0.7, 0); this._rainG.lineTo(p[0], p[1]);
+      p = tr(0, s); this._rainG.lineTo(p[0], p[1]);
+      p = tr(-s * 0.7, 0); this._rainG.lineTo(p[0], p[1]);
       this._rainG.closePath();
       this._rainG.fill({ color: g.color, alpha: 0.8 });
       this._rainG.stroke({ color: 0xffffff, width: 0.5, alpha: 0.5 });
-      this._rainG.restore();
     }
   }
 
