@@ -2536,8 +2536,7 @@ class Game {
     this.score += bonus;
     // 通关后 70% 概率提升难度
     if (Math.random() < 0.7) this.difficulty++;
-    // 通关清除存档（下一关是新关卡）
-    this._clearProgress();
+    // 不立即清除存档——下一关 startLevel 完成后再保存新进度
 
     // 停止旧宝石雨
     this._gemRain = [];
@@ -2720,13 +2719,13 @@ class Game {
       this._confettiG.rotate(b.rot);
       // 左翅
       this._confettiG.moveTo(0, 0);
-      this._confettiG.cubicBezierTo(-ws * 0.5, -ws * 0.6, -ws, -ws * 0.2, -ws, ws * 0.2);
-      this._confettiG.cubicBezierTo(-ws * 0.5, ws * 0.4, 0, ws * 0.2, 0, 0);
+      this._confettiG.bezierCurveTo(-ws * 0.5, -ws * 0.6, -ws, -ws * 0.2, -ws, ws * 0.2);
+      this._confettiG.bezierCurveTo(-ws * 0.5, ws * 0.4, 0, ws * 0.2, 0, 0);
       this._confettiG.fill({ color: b.color, alpha: a * 0.85 });
       // 右翅
       this._confettiG.moveTo(0, 0);
-      this._confettiG.cubicBezierTo(ws * 0.5, -ws * 0.6, ws, -ws * 0.2, ws, ws * 0.2);
-      this._confettiG.cubicBezierTo(ws * 0.5, ws * 0.4, 0, ws * 0.2, 0, 0);
+      this._confettiG.bezierCurveTo(ws * 0.5, -ws * 0.6, ws, -ws * 0.2, ws, ws * 0.2);
+      this._confettiG.bezierCurveTo(ws * 0.5, ws * 0.4, 0, ws * 0.2, 0, 0);
       this._confettiG.fill({ color: b.color, alpha: a * 0.85 });
       // 身体
       this._confettiG.rect(-1, -ws * 0.3, 2, ws * 0.6);
@@ -2859,6 +2858,11 @@ class Game {
     // 清除庆祝特效
     this._confettiButterflies = [];
     this._fireworks = [];
+    this._slotDissolve = null;
+    if (this._winText) {
+      try { this._winText.destroy(); } catch(e) {}
+      this._winText = null;
+    }
 
     const w = this.renderer.width;
     const h = this.renderer.height;
@@ -2895,6 +2899,8 @@ class Game {
       this._nextBgTex = null;
       this.level++;
       await this.startLevel(); // startLevel末尾会自动调用_startEnterAnim
+      // 新关卡开始后保存进度（覆盖旧关卡存档）
+      this._saveProgress();
     }, 700);
   }
 
