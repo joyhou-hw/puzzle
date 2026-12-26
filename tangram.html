@@ -90,13 +90,13 @@ body { display:flex; flex-direction:column; }
 
 /* ---- Toast ---- */
 .toast {
-  position:absolute; top:60px; left:50%; transform:translateX(-50%);
+  position:absolute; bottom:80px; left:50%; transform:translateX(-50%);
   padding:8px 20px; border-radius:20px; background:rgba(0,0,0,0.8);
   color:var(--text); font-size:13px; z-index:50; pointer-events:none;
   animation:toastIn .3s ease, toastOut .3s ease 1.5s forwards;
 }
-@keyframes toastIn { from{opacity:0;transform:translateX(-50%) translateY(-10px)} to{opacity:1;transform:translateX(-50%) translateY(0)} }
-@keyframes toastOut { to{opacity:0;transform:translateX(-50%) translateY(-10px)} }
+@keyframes toastIn { from{opacity:0;transform:translateX(-50%) translateY(10px)} to{opacity:1;transform:translateX(-50%) translateY(0)} }
+@keyframes toastOut { to{opacity:0;transform:translateX(-50%) translateY(10px)} }
 </style>
 </head>
 <body>
@@ -705,6 +705,7 @@ class Game {
     this._setupInteraction();
     this._setupUI();
     this._tickerCb = null;
+    this._resizeObs = null;
   }
 
   async init() {
@@ -720,6 +721,37 @@ class Game {
     this.ticker = this.app.ticker;
     this._ready = true;
     await this._loadTextures();
+
+    // 屏幕尺寸变化时重新适配
+    this._resizeObs = new ResizeObserver(() => this._onResize());
+    this._resizeObs.observe(this.canvas.parentElement);
+  }
+
+  _onResize() {
+    if (!this._ready || !this.board) return;
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    // 重新计算 gemScale
+    this.gemScale = Math.max(20, Math.min(35, Math.min(w, h) * 0.022));
+    // 重新计算 boardCenter
+    if (this._boardCenter) {
+      let mcx = 0, mcy = 0, cnt = 0;
+      for (const slot of this.board.slots) {
+        mcx += slot.tile.verts.reduce((s,v)=>s+v.x,0)/4;
+        mcy += slot.tile.verts.reduce((s,v)=>s+v.y,0)/4;
+        cnt++;
+      }
+      mcx /= cnt; mcy /= cnt;
+      this._boardCenter = { cx: w/2 - mcx*this.gemScale, cy: h*0.35 - mcy*this.gemScale };
+    }
+    // 重新生成河流路径
+    if (this.conveyor) {
+      this.conveyor.setPath(this._generateRiverPath(w, h));
+    }
+    // 重新渲染整个场景
+    this._renderScene();
+    this._renderBoard();
+    this._renderConveyor();
   }
 
   // ---- 贴图加载 ----
@@ -2483,11 +2515,11 @@ class Game {
       }
       branches.push(branchPts);
     }
-    this._lightnings.push({ pts, branches, life: 0.6, maxLife: 0.6 });
+    this._lightnings.push({ pts, branches, life: 1.5, maxLife: 1.5 });
 
-    // 改变目标数字 ±1~2
+    // 改变目标数字：50% 减少 1~2，50% 增加 1~2（但不超过 5）
     const delta = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
-    target.number = Math.max(1, Math.min(9, target.number + delta));
+    target.number = Math.max(1, Math.min(5, target.number + delta));
     this._toast('⚡ 闪电突袭！数字突变！');
   }
 
