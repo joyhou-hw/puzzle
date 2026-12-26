@@ -27,32 +27,25 @@ body { display:flex; flex-direction:column; }
 
 /* ---- Topbar ---- */
 .topbar {
-  flex:0 0 auto; display:flex; align-items:center; gap:8px;
-  padding:8px 12px; padding-top:max(8px,env(safe-area-inset-top));
+  flex:0 0 auto; display:flex; align-items:center; gap:6px;
+  padding:3px 10px; padding-top:max(3px,env(safe-area-inset-top));
   background:linear-gradient(180deg,#1e2228 0%,#171a1f 100%);
   border-bottom:1px solid rgba(214,31,105,0.15);
   box-shadow:0 2px 12px rgba(0,0,0,0.3); z-index:10;
 }
-.topbar .btn-back {
-  padding:6px 12px; border-radius:20px; border:1px solid var(--border);
-  background:var(--surface); color:var(--text); font:inherit; font-size:12px;
-  cursor:pointer; white-space:nowrap; transition:all .15s; text-decoration:none;
-  display:inline-flex; align-items:center; gap:4px;
-}
-.topbar .btn-back:active { background:var(--brand-soft); color:var(--brand-text); }
 .stat-group { display:flex; align-items:center; gap:6px; flex:1 1 auto; justify-content:center; }
 .stat-chip {
-  display:flex; flex-direction:column; align-items:center; padding:2px 12px;
-  border-radius:12px; background:var(--surface-muted); min-width:56px;
+  display:flex; flex-direction:column; align-items:center; padding:1px 10px;
+  border-radius:10px; background:var(--surface-muted); min-width:50px;
 }
-.stat-chip .stat-label { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; }
-.stat-chip .stat-value { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--brand-text); }
+.stat-chip .stat-label { font-size:8px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; }
+.stat-chip .stat-value { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--brand-text); }
 .stat-chip.score .stat-value { color:var(--gold); }
 .stat-chip.combo .stat-value { color:var(--warning); }
-.topbar .spacer { flex:0 0 auto; width:40px; }
+.topbar .spacer { flex:0 0 auto; width:34px; }
 .btn-icon {
-  width:34px; height:34px; border-radius:50%; border:1px solid var(--border);
-  background:var(--surface); color:var(--text); font-size:16px; cursor:pointer;
+  width:28px; height:28px; border-radius:50%; border:1px solid var(--border);
+  background:var(--surface); color:var(--text); font-size:14px; cursor:pointer;
   display:inline-flex; align-items:center; justify-content:center; transition:all .15s;
 }
 .btn-icon:active { background:var(--brand-soft); color:var(--brand-text); }
@@ -101,13 +94,12 @@ body { display:flex; flex-direction:column; }
 </head>
 <body>
 <div class="topbar">
-  <a class="btn-back" href="menu.html">‹ 返回</a>
+  <div class="spacer"></div>
   <div class="stat-group">
     <div class="stat-chip"><span class="stat-label">关卡</span><span class="stat-value" id="stat-level">1</span></div>
     <div class="stat-chip score"><span class="stat-label">分数</span><span class="stat-value" id="stat-score">0</span></div>
     <div class="stat-chip combo"><span class="stat-label">连击</span><span class="stat-value" id="stat-combo">0</span></div>
   </div>
-  <div class="spacer"></div>
   <button class="btn-icon" id="btn-undo" title="撤销" disabled>↶</button>
 </div>
 <div id="game-container">
@@ -656,6 +648,8 @@ class Game {
     this._fireflies = [];
     this._glowPulse = 0;
     this._flyingGems = [];
+    this._enterAnim = null;
+    this._gemRain = [];
 
     this._setupInteraction();
     this._setupUI();
@@ -920,6 +914,7 @@ class Game {
     this._renderScene();
     this._startTicker();
     this._updateUI();
+    this._startEnterAnim();
   }
 
   // 随机生成蜿蜒河流路径（底部横向流动，起终点在屏幕内）
@@ -994,7 +989,7 @@ class Game {
       bg.scale.set(scale);
       bg.anchor.set(0.5);
       bg.position.set(w / 2, h / 2);
-      bg.alpha = 0.15 + Math.random() * 0.2;
+      bg.alpha = 0.08 + Math.random() * 0.12;
       this.bgLayer.addChild(bg);
     }
 
@@ -1339,9 +1334,13 @@ class Game {
     const bcy = this._boardCenter.cy;
 
     for (const slot of this.board.slots) {
+      // 进入动画偏移
+      const offX = slot._animX !== undefined ? (slot._animX - (bcx + slot.tile.verts.reduce((s,v)=>s+v.x,0)/4 * this.gemScale)) : 0;
+      const offY = slot._animY !== undefined ? (slot._animY - (bcy + slot.tile.verts.reduce((s,v)=>s+v.y,0)/4 * this.gemScale)) : 0;
+
       const pts = slot.tile.verts.map(v => ({
-        x: bcx + v.x * this.gemScale,
-        y: bcy + v.y * this.gemScale
+        x: bcx + v.x * this.gemScale + offX,
+        y: bcy + v.y * this.gemScale + offY
       }));
 
         // 包围盒
@@ -2048,11 +2047,17 @@ class Game {
     this.score += bonus;
     // 通关后 70% 概率提升难度
     if (Math.random() < 0.7) this.difficulty++;
-    this._showOverlay('🎉 通关！', `分数 +${bonus}（传送链奖励）<br>最高连击：×${this.maxCombo}`, '下一关', () => {
-      this.level++;
-      this._hideOverlay();
-      this.startLevel();
-    });
+    // 先启动宝石雨
+    this._startGemRain();
+    // 3秒后弹出结算弹窗
+    setTimeout(() => {
+      this._gemRain = [];
+      this._showOverlay('🎉 通关！', `分数 +${bonus}（传送链奖励）<br>最高连击：×${this.maxCombo}`, '下一关', () => {
+        this.level++;
+        this._hideOverlay();
+        this.startLevel();
+      });
+    }, 3000);
   }
 
   // ---- 特效 ----
@@ -2146,6 +2151,119 @@ class Game {
   }
 
   // ---- 主循环 ----
+  // ---- 关卡进入动画 ----
+  _startEnterAnim() {
+    const bcx = this._boardCenter.cx;
+    const bcy = this._boardCenter.cy;
+    const sc = this.gemScale;
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    this._enterAnim = { slots: [], t: 0, duration: 0.8 };
+    this.gameState = 'entering';
+
+    for (const slot of this.board.slots) {
+      const cx = bcx + slot.tile.verts.reduce((s,v)=>s+v.x,0)/4 * sc;
+      const cy = bcy + slot.tile.verts.reduce((s,v)=>s+v.y,0)/4 * sc;
+      // 随机从屏幕外飞入
+      const angle = Math.random() * TAU;
+      const dist = Math.max(w, h);
+      this._enterAnim.slots.push({
+        slot,
+        targetX: cx,
+        targetY: cy,
+        startX: cx + Math.cos(angle) * dist,
+        startY: cy + Math.sin(angle) * dist,
+        delay: Math.random() * 0.3,
+      });
+    }
+  }
+
+  _updateEnterAnim(dt) {
+    if (!this._enterAnim) return;
+    this._enterAnim.t += dt;
+    const allDone = true;
+    for (const item of this._enterAnim.slots) {
+      const localT = (this._enterAnim.t - item.delay) / this._enterAnim.duration;
+      if (localT < 0) continue;
+      if (localT >= 1) continue;
+      // ease-out
+      const et = 1 - Math.pow(1 - localT, 3);
+      item.slot._animX = item.startX + (item.targetX - item.startX) * et;
+      item.slot._animY = item.startY + (item.targetY - item.startY) * et;
+    }
+    if (this._enterAnim.t >= this._enterAnim.duration + 0.3) {
+      // 动画结束
+      for (const item of this._enterAnim.slots) {
+        delete item.slot._animX;
+        delete item.slot._animY;
+      }
+      this._enterAnim = null;
+      this.gameState = 'playing';
+      this._renderBoard();
+    } else {
+      this._renderBoard();
+    }
+  }
+
+  // ---- 通关宝石雨 ----
+  _startGemRain() {
+    this._gemRain = [];
+    const w = this.renderer.width;
+    const colors = [0xff6b6b, 0xffaa44, 0xffd700, 0x66ddff, 0xaa66ff, 0x66ff99, 0xff6b9d];
+    for (let i = 0; i < 60; i++) {
+      this._gemRain.push({
+        x: Math.random() * w,
+        y: -50 - Math.random() * 300,
+        size: 3 + Math.random() * 5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: 80 + Math.random() * 120,
+        vx: (Math.random() - 0.5) * 30,
+        rot: Math.random() * TAU,
+        rotSpeed: (Math.random() - 0.5) * 5,
+        delay: Math.random() * 1.5,
+        life: 3,
+      });
+    }
+  }
+
+  _updateGemRain(dt) {
+    if (this._gemRain.length === 0) return;
+    const h = this.renderer.height;
+    const w = this.renderer.width;
+    for (let i = this._gemRain.length - 1; i >= 0; i--) {
+      const g = this._gemRain[i];
+      if (g.delay > 0) { g.delay -= dt; continue; }
+      g.y += g.vy * dt;
+      g.x += g.vx * dt;
+      g.rot += g.rotSpeed * dt;
+      g.life -= dt;
+      if (g.y > h + 50 || g.life <= 0) {
+        this._gemRain.splice(i, 1);
+      }
+    }
+  }
+
+  _renderGemRain() {
+    if (this._gemRain.length === 0) return;
+    const rainG = new PIXI.Graphics();
+    for (const g of this._gemRain) {
+      if (g.delay > 0) continue;
+      const s = g.size;
+      rainG.save();
+      rainG.translate(g.x, g.y);
+      rainG.rotate(g.rot);
+      rainG.moveTo(0, -s);
+      rainG.lineTo(s * 0.7, 0);
+      rainG.lineTo(0, s);
+      rainG.lineTo(-s * 0.7, 0);
+      rainG.closePath();
+      rainG.fill({ color: g.color, alpha: 0.8 });
+      rainG.stroke({ color: 0xffffff, width: 0.5, alpha: 0.5 });
+      rainG.restore();
+    }
+    this.fxLayer.addChild(rainG);
+  }
+
   _startTicker() {
     if (this._tickerCb) this.ticker.remove(this._tickerCb);
     this._tickerCb = (ticker) => {
@@ -2181,13 +2299,22 @@ class Game {
       // 飞回宝石动画更新
       this._updateFlyingGems(dt);
 
+      // 关卡进入动画
+      if (this._enterAnim) this._updateEnterAnim(dt);
+
+      // 通关宝石雨
+      if (this._gemRain.length > 0) {
+        this._updateGemRain(dt);
+        this._renderGemRain();
+      }
+
       // 定期重新渲染传送链
       this._renderTimer = (this._renderTimer || 0) + dt;
       if (this._renderTimer > 0.1) {
         this._renderTimer = 0;
-        if (this.conveyor) this._renderConveyor();
+        if (this.conveyor && this.gameState === 'playing') this._renderConveyor();
         // 重新渲染棋盘以更新凹槽发光呼吸
-        if (this._clusters) this._renderBoard();
+        if (this._clusters && this.gameState === 'playing') this._renderBoard();
         this._updateUI();
       }
     };
