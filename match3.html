@@ -1997,6 +1997,7 @@ function startGame(diffIndex) {
   GAME.terrainChangeCooldown = 0;
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
   GAME.consciousTile = null;
+  GAME._animStuckTimer = 0;
   GAME.consciousTimer = 15000 + Math.random() * 15000;
   GAME.joyBreathTimer = 8000;
   GAME.joyJumpTimer = 15000;
@@ -2077,6 +2078,7 @@ function continueGame(data) {
   GAME.joyJumpPair = null;
   GAME.terrainChangeCooldown = 0;
   GAME.itemHintTimers = { hint: 0, shuffle: 0, bomb: 0 };
+  GAME._animStuckTimer = 0;
 
   $('start-screen').classList.add('hidden');
   $('topbar').style.display = '';
@@ -2181,7 +2183,13 @@ function triggerEasterEgg() {
   // Auto-detect matches after conversion (delayed to let effects play)
   setTimeout(() => {
     if (GAME.state === 'PLAYING') {
-      processStep();
+      try {
+        processStep();
+      } catch (e) {
+        console.error('easterEgg processStep error:', e);
+        GAME.animating = false;
+        renderAll();
+      }
     }
   }, 600);
 }
@@ -2510,6 +2518,8 @@ function animateSwap(r1, c1, r2, c2, callback) {
   const cs = GAME.cellSize;
   const duration = 200;
   const startTime = performance.now();
+  let rafId = null;
+  let timedOut = false;
 
   const x1From = GAME.boardOffsetX + c1 * cs;
   const y1From = GAME.boardOffsetY + r1 * cs;
@@ -2520,7 +2530,20 @@ function animateSwap(r1, c1, r2, c2, callback) {
   const x2To = GAME.boardOffsetX + c1 * cs;
   const y2To = GAME.boardOffsetY + r1 * cs;
 
+  // Safety timeout: force-complete after 500ms
+  const safetyTimeout = setTimeout(() => {
+    if (timedOut) return;
+    timedOut = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    if (GAME.tileRenderers[r1]) GAME.tileRenderers[r1][c1] = tr2;
+    if (GAME.tileRenderers[r2]) GAME.tileRenderers[r2][c2] = tr1;
+    if (tr1) { tr1.row = r2; tr1.col = c2; tr1.baseX = x1To; tr1.baseY = y1To; tr1.animating = false; }
+    if (tr2) { tr2.row = r1; tr2.col = c1; tr2.baseX = x2To; tr2.baseY = y2To; tr2.animating = false; }
+    if (callback) callback();
+  }, 500);
+
   function frame() {
+    if (timedOut) return;
     const t = clamp((performance.now() - startTime) / duration, 0, 1);
     const eased = 1 - Math.pow(1 - t, 2);
     if (tr1) {
@@ -2532,8 +2555,10 @@ function animateSwap(r1, c1, r2, c2, callback) {
       tr2.container.y = lerp(y2From, y2To, eased);
     }
     if (t < 1) {
-      requestAnimationFrame(frame);
+      rafId = requestAnimationFrame(frame);
     } else {
+      clearTimeout(safetyTimeout);
+      timedOut = true;
       // Update renderer array positions
       if (GAME.tileRenderers[r1]) GAME.tileRenderers[r1][c1] = tr2;
       if (GAME.tileRenderers[r2]) GAME.tileRenderers[r2][c2] = tr1;
@@ -2542,7 +2567,7 @@ function animateSwap(r1, c1, r2, c2, callback) {
       if (callback) callback();
     }
   }
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 }
 
 function swapRenderers(r1, c1, r2, c2) {
@@ -2573,6 +2598,7 @@ function processMatchChain() {
   GAME.chainLevel = 0;
 
   function processStep() {
+    try {
     const matches = MatchDetector.findMatches(GAME.board, GAME.layout, GAME.rows, GAME.cols);
     if (matches.length === 0) {
       GAME.animating = false;
@@ -2865,6 +2891,11 @@ function processMatchChain() {
     animateGravity(gravityMoves, clearedTiles, () => {
       setTimeout(processStep, 200);
     });
+    } catch (e) {
+      console.error('processStep error:', e);
+      GAME.animating = false;
+      renderAll();
+    }
   }
 
   processStep();
@@ -2931,7 +2962,29 @@ function animateGravity(gravityMoves, clearedTiles, callback) {
 
   // 4. Animate all moving and new renderers
   const startTime = performance.now();
+  let rafId = null;
+  let timedOut = false;
+
+  // Safety timeout: force-complete after 600ms
+  const safetyTimeout = setTimeout(() => {
+    if (timedOut) return;
+    timedOut = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    // Finalize: update tileRenderers array
+    for (const m of movingRenderers) {
+      if (!GAME.tileRenderers[m.tr.row]) GAME.tileRenderers[m.tr.row] = [];
+      GAME.tileRenderers[m.tr.row][m.tr.col] = m.tr;
+      m.tr.animating = false;
+    }
+    for (const m of newRenderers) {
+      if (!GAME.tileRenderers[m.tr.row]) GAME.tileRenderers[m.tr.row] = [];
+      GAME.tileRenderers[m.tr.row][m.tr.col] = m.tr;
+    }
+    callback();
+  }, 600);
+
   function animateFrame() {
+    if (timedOut) return;
     const elapsed = performance.now() - startTime;
     const progress = clamp(elapsed / animDuration, 0, 1);
     // Ease out cubic
@@ -2947,8 +3000,10 @@ function animateGravity(gravityMoves, clearedTiles, callback) {
     }
 
     if (progress < 1) {
-      requestAnimationFrame(animateFrame);
+      rafId = requestAnimationFrame(animateFrame);
     } else {
+      clearTimeout(safetyTimeout);
+      timedOut = true;
       // Finalize: update tileRenderers array
       for (const m of movingRenderers) {
         if (!GAME.tileRenderers[m.tr.row]) GAME.tileRenderers[m.tr.row] = [];
@@ -2962,7 +3017,7 @@ function animateGravity(gravityMoves, clearedTiles, callback) {
       callback();
     }
   }
-  requestAnimationFrame(animateFrame);
+  rafId = requestAnimationFrame(animateFrame);
 
   // Safety: fix any missing renderers after animation completes
   setTimeout(() => {
@@ -3307,7 +3362,13 @@ function useBomb(row, col) {
 
   animateGravity(gravityMoves, cleared, () => {
     setTimeout(() => {
-      processMatchChain();
+      try {
+        processMatchChain();
+      } catch (e) {
+        console.error('useBomb processMatchChain error:', e);
+        GAME.animating = false;
+        renderAll();
+      }
     }, 200);
   });
 }
@@ -3334,6 +3395,8 @@ function checkLevelUp() {
 }
 
 function levelUp() {
+  GAME.animating = false;
+  GAME.selected = null;
   GAME.level++;
   if (GAME.level > GAME.maxLevel) GAME.maxLevel = GAME.level;
   const newDiff = DIFFICULTIES[Math.min(GAME.level - 1, DIFFICULTIES.length - 1)];
@@ -3388,6 +3451,8 @@ function levelUp() {
 }
 
 function levelDown() {
+  GAME.animating = false;
+  GAME.selected = null;
   GAME.level--;
   const newDiff = DIFFICULTIES[Math.min(GAME.level - 1, DIFFICULTIES.length - 1)];
   GAME.difficulty = newDiff;
@@ -3883,7 +3948,15 @@ function executeConsciousEffect(ct) {
         // Apply gravity
         const gmoves = GravityProcessor.applyGravity(GAME.board, GAME.layout, GAME.rows, GAME.cols);
         animateGravity(gmoves, bombCleared, () => {
-          setTimeout(processStep, 200);
+          setTimeout(() => {
+            try {
+              processStep();
+            } catch (e) {
+              console.error('conscious bomb processStep error:', e);
+              GAME.animating = false;
+              renderAll();
+            }
+          }, 200);
         });
         if (ct.tr) ct.tr.animating = false;
         showFloatingScoreText(x2, y2 - 10, '爆炸!', 0xFF6B6B);
@@ -3966,8 +4039,16 @@ function executeConsciousEffect(ct) {
         }
         if (ct.tr) ct.tr.animating = false;
         showFloatingScoreText(x2, y2 - 10, '变色 x' + converted + '!', 0xFFD93D);
-        // Check for new matches after conversion
-        setTimeout(() => processMatchChain(), 300);
+        // Check for new matches after conversion (delayed to let effects play)
+        setTimeout(() => {
+          try {
+            processMatchChain();
+          } catch (e) {
+            console.error('conscious convert processMatchChain error:', e);
+            GAME.animating = false;
+            renderAll();
+          }
+        }, 300);
         return; // processMatchChain handles the rest
     }
 
@@ -4295,6 +4376,33 @@ function setupResize() {
 // ============================================================
 function tick() {
   GAME.elapsedTime += GAME.app.ticker.deltaMS;
+
+  // Deadlock recovery: if animating flag stuck for too long, force reset
+  if (GAME.animating) {
+    GAME._animStuckTimer = (GAME._animStuckTimer || 0) + GAME.app.ticker.deltaMS;
+    if (GAME._animStuckTimer > 3000) {
+      console.warn('Animation stuck for >3s, force resetting');
+      GAME.animating = false;
+      GAME._animStuckTimer = 0;
+      // Fix any missing renderers
+      for (let r = 0; r < GAME.rows; r++) {
+        if (!GAME.tileRenderers[r]) GAME.tileRenderers[r] = [];
+        for (let c = 0; c < GAME.cols; c++) {
+          if (GAME.layout[r][c] === CELL_STATUS.ACTIVE && GAME.board[r][c]) {
+            if (!GAME.tileRenderers[r][c]) {
+              const tr = new TileRenderer(GAME.board[r][c], GAME.cellSize, r, c);
+              tr.container.x = GAME.boardOffsetX + c * GAME.cellSize;
+              tr.container.y = GAME.boardOffsetY + r * GAME.cellSize;
+              GAME.tileLayer.addChild(tr.container);
+              GAME.tileRenderers[r][c] = tr;
+            }
+          }
+        }
+      }
+    }
+  } else {
+    GAME._animStuckTimer = 0;
+  }
 
   // Background particles
   updateBackgroundParticles(GAME.app.screen.width, GAME.app.screen.height);
