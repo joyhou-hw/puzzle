@@ -626,6 +626,10 @@ class Game {
     this._bubbleTimer = 0;
     this._flowOffset = 0;
     this._bgTextures = [];
+    this._bgParticleType = 0;
+    this._bgPartNames = ['bubble', 'butterfly', 'dandelion', 'feather', 'meteor', 'firefly'];
+    this._fireflies = [];
+    this._glowPulse = 0;
 
     this._setupInteraction();
     this._setupUI();
@@ -913,6 +917,7 @@ class Game {
   _renderBackground() {
     this.bgLayer.removeChildren();
     this._bubbles = [];
+    this._fireflies = [];
     const w = this.renderer.width;
     const h = this.renderer.height;
 
@@ -940,9 +945,23 @@ class Game {
     bottomGrad.fill({ color: 0x051028, alpha: 0.5 });
     this.bgLayer.addChild(bottomGrad);
 
-    // 初始气泡
+    // 初始背景粒子
     for (let i = 0; i < 15; i++) {
-      this._spawnBubble(Math.random() * h);
+      this._spawnBgParticle(Math.random() * h);
+    }
+  }
+
+  _spawnBgParticle(startY) {
+    const type = this._bgPartNames[this._bgParticleType];
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    switch (type) {
+      case 'butterfly': this._spawnButterfly(startY); break;
+      case 'dandelion': this._spawnDandelion(startY); break;
+      case 'feather': this._spawnFeather(startY); break;
+      case 'meteor': this._spawnMeteor(startY); break;
+      case 'firefly': this._spawnFirefly(startY); break;
+      default: this._spawnBubble(startY); break;
     }
   }
 
@@ -962,22 +981,205 @@ class Game {
     bubble._wobbleAmp = 0.5 + Math.random() * 1.5;
     bubble._life = 1;
     bubble._fadeStart = h * 0.15;
+    bubble._type = 'bubble';
     this.bgLayer.addChild(bubble);
     this._bubbles.push(bubble);
   }
 
+  _spawnButterfly(startY) {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    const colors = [0xff6b9d, 0xffaa44, 0x66ddff, 0xaa66ff, 0x66ff99];
+    const c = colors[Math.floor(Math.random() * colors.length)];
+    const size = 4 + Math.random() * 4;
+    const bf = new PIXI.Graphics();
+    // 翅膀
+    bf.ellipse(-size * 0.6, -size * 0.3, size * 0.8, size * 0.6);
+    bf.fill({ color: c, alpha: 0.6 });
+    bf.ellipse(size * 0.6, -size * 0.3, size * 0.8, size * 0.6);
+    bf.fill({ color: c, alpha: 0.6 });
+    bf.ellipse(-size * 0.5, size * 0.3, size * 0.6, size * 0.5);
+    bf.fill({ color: c, alpha: 0.4 });
+    bf.ellipse(size * 0.5, size * 0.3, size * 0.6, size * 0.5);
+    bf.fill({ color: c, alpha: 0.4 });
+    // 身体
+    bf.rect(-1, -size * 0.5, 2, size);
+    bf.fill({ color: 0x333333, alpha: 0.7 });
+    bf.position.set(Math.random() * w, startY !== undefined ? startY : h + 10);
+    bf._vy = -(10 + Math.random() * 20);
+    bf._vx = (Math.random() - 0.5) * 15;
+    bf._wobble = Math.random() * TAU;
+    bf._wobbleSpeed = 3 + Math.random() * 3;
+    bf._wobbleAmp = 1.5 + Math.random() * 2;
+    bf._flap = 0;
+    bf._flapSpeed = 8 + Math.random() * 6;
+    bf._life = 1;
+    bf._fadeStart = h * 0.1;
+    bf._type = 'butterfly';
+    this.bgLayer.addChild(bf);
+    this._bubbles.push(bf);
+  }
+
+  _spawnDandelion(startY) {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    const size = 3 + Math.random() * 4;
+    const dan = new PIXI.Graphics();
+    // 中心
+    dan.circle(0, 0, 1.5);
+    dan.fill({ color: 0xffeecc, alpha: 0.8 });
+    // 绒毛
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      dan.moveTo(0, 0);
+      dan.lineTo(Math.cos(a) * size, Math.sin(a) * size);
+      dan.stroke({ color: 0xffeecc, width: 0.6, alpha: 0.5 });
+      dan.circle(Math.cos(a) * size, Math.sin(a) * size, 1);
+      dan.fill({ color: 0xffffff, alpha: 0.4 });
+    }
+    dan.position.set(Math.random() * w, startY !== undefined ? startY : h + 10);
+    dan._vy = -(8 + Math.random() * 15);
+    dan._vx = (Math.random() - 0.5) * 20;
+    dan._wobble = Math.random() * TAU;
+    dan._wobbleSpeed = 1.5 + Math.random() * 2;
+    dan._wobbleAmp = 2 + Math.random() * 3;
+    dan._rotSpeed = (Math.random() - 0.5) * 2;
+    dan._life = 1;
+    dan._fadeStart = h * 0.12;
+    dan._type = 'dandelion';
+    this.bgLayer.addChild(dan);
+    this._bubbles.push(dan);
+  }
+
+  _spawnFeather(startY) {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    const size = 6 + Math.random() * 8;
+    const colors = [0xffffff, 0xddeeff, 0xffeedd, 0xeeddff];
+    const c = colors[Math.floor(Math.random() * colors.length)];
+    const ft = new PIXI.Graphics();
+    // 羽毛形状
+    ft.ellipse(0, 0, size * 0.35, size);
+    ft.fill({ color: c, alpha: 0.5 });
+    ft.moveTo(0, -size);
+    ft.lineTo(0, size);
+    ft.stroke({ color: c, width: 1, alpha: 0.7 });
+    ft.position.set(Math.random() * w, startY !== undefined ? startY : h + 10);
+    ft._vy = -(5 + Math.random() * 12);
+    ft._vx = (Math.random() - 0.5) * 18;
+    ft._wobble = Math.random() * TAU;
+    ft._wobbleSpeed = 1 + Math.random() * 1.5;
+    ft._wobbleAmp = 1 + Math.random() * 2;
+    ft._rotSpeed = (Math.random() - 0.5) * 1.5;
+    ft._life = 1;
+    ft._fadeStart = h * 0.1;
+    ft._type = 'feather';
+    this.bgLayer.addChild(ft);
+    this._bubbles.push(ft);
+  }
+
+  _spawnMeteor(startY) {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    const colors = [0xffaa66, 0x66aaff, 0xaa66ff, 0x66ffaa];
+    const c = colors[Math.floor(Math.random() * colors.length)];
+    const size = 3 + Math.random() * 4;
+    const mt = new PIXI.Graphics();
+    // 尾迹
+    mt.moveTo(-size * 3, size * 1.5);
+    mt.lineTo(0, -size * 0.5);
+    mt.lineTo(size * 3, size * 1.5);
+    mt.closePath();
+    mt.fill({ color: c, alpha: 0.3 });
+    // 头部光点
+    mt.circle(0, 0, size * 0.7);
+    mt.fill({ color: c, alpha: 0.9 });
+    mt.circle(0, 0, size * 1.5);
+    mt.fill({ color: c, alpha: 0.2 });
+    const fromTop = startY === undefined;
+    mt.position.set(fromTop ? Math.random() * w : Math.random() * w, fromTop ? -20 : startY);
+    mt._vy = 30 + Math.random() * 40;
+    mt._vx = (Math.random() - 0.3) * 25;
+    mt._wobble = 0;
+    mt._wobbleAmp = 0;
+    mt._life = 1;
+    mt._fadeStart = -1; // 不做顶部淡出
+    mt._type = 'meteor';
+    this.bgLayer.addChild(mt);
+    this._bubbles.push(mt);
+  }
+
+  _spawnFirefly(startY) {
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    const ff = new PIXI.Graphics();
+    ff.circle(0, 0, 1.5);
+    ff.fill({ color: 0xffee88, alpha: 0.9 });
+    ff.circle(0, 0, 4);
+    ff.fill({ color: 0xffee88, alpha: 0.2 });
+    ff.position.set(Math.random() * w, startY !== undefined ? startY : Math.random() * h);
+    ff._vx = (Math.random() - 0.5) * 20;
+    ff._vy = (Math.random() - 0.5) * 20;
+    ff._wobble = Math.random() * TAU;
+    ff._wobbleSpeed = 2 + Math.random() * 3;
+    ff._wobbleAmp = 3 + Math.random() * 5;
+    ff._pulse = Math.random() * TAU;
+    ff._pulseSpeed = 2 + Math.random() * 3;
+    ff._baseX = ff.position.x;
+    ff._baseY = ff.position.y;
+    ff._life = 1;
+    ff._fadeStart = -1;
+    ff._type = 'firefly';
+    this.bgLayer.addChild(ff);
+    this._bubbles.push(ff);
+  }
+
   _updateBubbles(dt) {
     const h = this.renderer.height;
+    const w = this.renderer.width;
     for (let i = this._bubbles.length - 1; i >= 0; i--) {
       const b = this._bubbles[i];
+      const t = b._type;
+
+      if (t === 'firefly') {
+        b._wobble += b._wobbleSpeed * dt;
+        b._pulse += b._pulseSpeed * dt;
+        b._baseX += b._vx * dt;
+        b._baseY += b._vy * dt;
+        b.position.x = b._baseX + Math.sin(b._wobble) * b._wobbleAmp;
+        b.position.y = b._baseY + Math.cos(b._wobble * 1.3) * b._wobbleAmp;
+        b.alpha = 0.3 + Math.abs(Math.sin(b._pulse)) * 0.6;
+        // 边界反弹
+        if (b._baseX < 0) b._vx = Math.abs(b._vx);
+        if (b._baseX > w) b._vx = -Math.abs(b._vx);
+        if (b._baseY < 0) b._vy = Math.abs(b._vy);
+        if (b._baseY > h) b._vy = -Math.abs(b._vy);
+        continue;
+      }
+
       b._wobble += b._wobbleSpeed * dt;
+      if (t === 'butterfly') {
+        b._flap += b._flapSpeed * dt;
+        b.scale.x = 0.8 + Math.abs(Math.sin(b._flap)) * 0.3;
+      }
       b.position.x += b._vx * dt + Math.sin(b._wobble) * b._wobbleAmp;
       b.position.y += b._vy * dt;
-      // 顶部淡出
-      if (b.position.y < b._fadeStart) {
+      if (b._rotSpeed) b.rotation += b._rotSpeed * dt;
+
+      // 顶部淡出（非流星）
+      if (b._fadeStart > 0 && b.position.y < b._fadeStart) {
         b.alpha = Math.max(0, b.position.y / b._fadeStart);
       }
-      if (b.position.y < -10 || b.alpha <= 0) {
+      // 流星到底部淡出
+      if (t === 'meteor' && b.position.y > h - 20) {
+        b.alpha = Math.max(0, (h - b.position.y) / 20);
+      }
+      // 移除
+      const dead = (t === 'meteor')
+        ? (b.position.y > h + 20 || b.alpha <= 0)
+        : (b.position.y < -10 || b.alpha <= 0);
+      if (dead) {
         this.bgLayer.removeChild(b);
         b.destroy();
         this._bubbles.splice(i, 1);
@@ -1114,6 +1316,48 @@ class Game {
 
         this.slotLayer.addChild(slotCont);
       }
+
+    // ---- 凹槽堆外轮廓发光呼吸效果 ----
+    this._renderClusterGlow();
+  }
+
+  _renderClusterGlow() {
+    const bcx = this._boardCenter.cx;
+    const bcy = this._boardCenter.cy;
+    const sc = this.gemScale;
+    const pulse = 0.5 + 0.5 * Math.sin(this._glowPulse);
+
+    for (const cluster of this._clusters) {
+      const clusterSlots = this.board.slots.filter(s => s.tile._cluster === cluster);
+      if (clusterSlots.length === 0) continue;
+
+      // 计算簇的包围圆
+      let cx = 0, cy = 0, count = 0;
+      for (const slot of clusterSlots) {
+        for (const v of slot.tile.verts) {
+          cx += bcx + v.x * sc;
+          cy += bcy + v.y * sc;
+          count++;
+        }
+      }
+      cx /= count; cy /= count;
+
+      let maxR = 0;
+      for (const slot of clusterSlots) {
+        for (const v of slot.tile.verts) {
+          const d = Math.hypot(bcx + v.x * sc - cx, bcy + v.y * sc - cy);
+          if (d > maxR) maxR = d;
+        }
+      }
+
+      // 外发光（3层渐变）
+      const glow = new PIXI.Graphics();
+      for (let i = 3; i >= 1; i--) {
+        glow.circle(cx, cy, maxR + 4 + i * 6 + pulse * 3);
+        glow.stroke({ color: 0x4aa0ff, width: 2, alpha: (0.08 + pulse * 0.07) / i });
+      }
+      this.slotLayer.addChildAt(glow, 0);
+    }
   }
 
   _renderConveyor() {
@@ -1126,38 +1370,46 @@ class Game {
     const path = this.conveyor.path;
     if (!path || path.length < 2) return;
 
-    const track = new PIXI.Graphics();
-    // 采样贝塞尔曲线绘制平滑路径
+    // 萤火虫光粒子流（替代线条，营造宝石漂浮在光河上的感觉）
     const samples = 40;
-    track.moveTo(this.conveyor.bezierPoint(0).x, this.conveyor.bezierPoint(0).y);
-    for (let i = 1; i <= samples; i++) {
-      const t = i / samples;
-      const p = this.conveyor.bezierPoint(t);
-      track.lineTo(p.x, p.y);
-    }
-    // 双层绘制：外层柔光 + 内层细线
-    track.stroke({ color: 0x1a3a6a, width: 8, alpha: 0.15 });
-    track.moveTo(this.conveyor.bezierPoint(0).x, this.conveyor.bezierPoint(0).y);
-    for (let i = 1; i <= samples; i++) {
-      const t = i / samples;
-      const p = this.conveyor.bezierPoint(t);
-      track.lineTo(p.x, p.y);
-    }
-    track.stroke({ color: 0x4a8aff, width: 2, alpha: 0.5 });
-    this.conveyorLayer.addChild(track);
-
-    // 水流光点（沿贝塞尔曲线流动）
-    const flowCount = 8;
+    const flowCount = 18;
     for (let i = 0; i < flowCount; i++) {
-      let ft = (this._flowOffset + i / flowCount) % 1;
+      let ft = (this._flowOffset * 0.6 + i / flowCount) % 1;
       if (ft < 0) ft += 1;
       const fp = this.conveyor.bezierPoint(ft);
-      const fade = Math.sin(ft * Math.PI); // 中间最亮，两端淡入淡出
+      const tangent = this.conveyor.bezierTangent(ft);
+      const fade = Math.sin(ft * Math.PI);
+      const baseAlpha = 0.25 + fade * 0.55;
+      const size = 2 + fade * 3;
+
+      // 光晕
+      const glow = new PIXI.Graphics();
+      glow.circle(0, 0, size * 3);
+      glow.fill({ color: 0x4aa0ff, alpha: baseAlpha * 0.15 });
+      glow.position.set(fp.x, fp.y);
+      this.conveyorLayer.addChild(glow);
+
+      // 核心光点
       const dot = new PIXI.Graphics();
-      dot.circle(0, 0, 2 + fade * 2);
-      dot.fill({ color: 0x80d8ff, alpha: 0.3 + fade * 0.5 });
+      dot.circle(0, 0, size);
+      dot.fill({ color: 0x80d8ff, alpha: baseAlpha });
+      dot.circle(0, 0, size * 0.5);
+      dot.fill({ color: 0xffffff, alpha: baseAlpha * 0.8 });
       dot.position.set(fp.x, fp.y);
       this.conveyorLayer.addChild(dot);
+
+      // 上下散布的伴生微光
+      const nx = -Math.sin(tangent);
+      const ny = Math.cos(tangent);
+      for (let k = -1; k <= 1; k += 2) {
+        const offX = nx * k * (4 + Math.sin(this._flowOffset * 3 + i) * 3);
+        const offY = ny * k * (4 + Math.cos(this._flowOffset * 2 + i) * 3);
+        const micro = new PIXI.Graphics();
+        micro.circle(0, 0, 1 + fade * 1);
+        micro.fill({ color: 0x80d8ff, alpha: baseAlpha * 0.5 });
+        micro.position.set(fp.x + offX, fp.y + offY);
+        this.conveyorLayer.addChild(micro);
+      }
     }
 
     // 入口标记 A（t=0）—— 小鸟
@@ -1638,6 +1890,24 @@ class Game {
     this._toast(`+${gained}` + (this.combo > 1 ? ` 连击×${this.combo}!` : ''));
     this._spawnParticles(result.slots);
 
+    // 消除部分凹槽后有概率切换背景粒子效果
+    const placed = this.board.slots.filter(s => s.state === 'cleared').length;
+    const total = this.board.slots.length;
+    const ratio = placed / total;
+    if (ratio > 0.2 && Math.random() < 0.3) {
+      const oldType = this._bgParticleType;
+      this._bgParticleType = Math.floor(Math.random() * this._bgPartNames.length);
+      if (oldType !== this._bgParticleType) {
+        // 渐变切换：清空旧粒子
+        for (const b of this._bubbles) {
+          this.bgLayer.removeChild(b);
+          b.destroy();
+        }
+        this._bubbles = [];
+        this._toast('✨ 背景效果切换');
+      }
+    }
+
     // 清除漂浮状态
     this.floatingGem = null;
 
@@ -1779,15 +2049,18 @@ class Game {
       // 气泡更新（每帧）
       this._updateBubbles(dt);
 
-      // 气泡定期生成
+      // 背景粒子定期生成
       this._bubbleTimer += dt;
       if (this._bubbleTimer > 0.3 + Math.random() * 0.4) {
         this._bubbleTimer = 0;
-        this._spawnBubble();
+        this._spawnBgParticle();
       }
 
       // 水流偏移更新
       this._flowOffset += dt * 0.15;
+
+      // 凹槽发光呼吸
+      this._glowPulse += dt * 1.5;
 
       // 特效更新
       this._updateFx(dt);
@@ -1797,6 +2070,8 @@ class Game {
       if (this._renderTimer > 0.1) {
         this._renderTimer = 0;
         if (this.conveyor) this._renderConveyor();
+        // 重新渲染棋盘以更新凹槽发光呼吸
+        if (this._clusters) this._renderBoard();
         this._updateUI();
       }
     };
