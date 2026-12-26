@@ -97,6 +97,24 @@ body { display:flex; flex-direction:column; }
 }
 @keyframes toastIn { from{opacity:0;transform:translateX(-50%) translateY(10px)} to{opacity:1;transform:translateX(-50%) translateY(0)} }
 @keyframes toastOut { to{opacity:0;transform:translateX(-50%) translateY(10px)} }
+
+/* ---- Loading ---- */
+.loading-overlay {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:16px; background:var(--bg); z-index:200;
+  animation:fadeIn .3s ease;
+}
+.loading-overlay .loading-spinner {
+  width:40px; height:40px; border-radius:50%;
+  border:3px solid rgba(214,31,105,0.2); border-top-color:var(--brand);
+  animation:spin .8s linear infinite;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+.loading-overlay .loading-text {
+  font-size:14px; color:var(--text-muted); letter-spacing:2px;
+}
+.loading-overlay.fade-out { animation:fadeOut .4s ease forwards; }
+@keyframes fadeOut { to{opacity:0;visibility:hidden} }
 </style>
 </head>
 <body>
@@ -111,6 +129,10 @@ body { display:flex; flex-direction:column; }
 </div>
 <div id="game-container">
   <canvas id="game-canvas"></canvas>
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">资源正在加载中</div>
+  </div>
 </div>
 
 <script>
@@ -718,7 +740,7 @@ class Game {
     this._convGemSprites = [];
     this._dragSprite = null;
     this._floatSprite = null;
-    this._floatRing = null;
+    this._floatFx = null;
     this._flySprites = [];
     this._boardDirty = true;
 
@@ -1113,7 +1135,7 @@ class Game {
     this._convGemSprites = [];
     this._dragSprite = null;
     this._floatSprite = null;
-    this._floatRing = null;
+    this._floatFx = null;
     this._flySprites = [];
     this._boardDirty = true;
 
@@ -1865,20 +1887,58 @@ class Game {
       this._floatSprite = null;
     }
 
-    // 漂浮宝石外发光环（单个复用 Graphics）
+    // 漂浮宝石发光+星星掉落（复用 Graphics）
     if (this.floatingGem) {
-      if (!this._floatRing) {
-        this._floatRing = new PIXI.Graphics();
-        this.conveyorLayer.addChild(this._floatRing);
+      if (!this._floatFx) {
+        this._floatFx = new PIXI.Graphics();
+        this._floatFx._stars = [];
+        this.conveyorLayer.addChild(this._floatFx);
       }
+      const fx = this._floatFx;
+      const fxX = this.floatingGem.x;
+      const fxY = this.floatingGem.y;
       const pulse = 0.5 + 0.5 * Math.sin(this._glowPulse * 2);
-      this._floatRing.clear();
-      for (let i = 2; i >= 1; i--) {
-        this._floatRing.circle(this.floatingGem.x, this.floatingGem.y, slotW * 0.5 + i * 6 + pulse * 4);
-        this._floatRing.stroke({ color: 0xffaa33, width: 2, alpha: (0.15 + pulse * 0.1) / i });
+
+      // 生成新星星
+      if (Math.random() < 0.5) {
+        fx._stars.push({
+          x: fxX + (Math.random() - 0.5) * slotW * 0.8,
+          y: fxY - slotW * 0.4,
+          vy: 20 + Math.random() * 30,
+          life: 0.6 + Math.random() * 0.4,
+          size: 1.5 + Math.random() * 2,
+          rot: Math.random() * TAU,
+        });
       }
-    } else if (this._floatRing) {
-      this._floatRing.clear();
+
+      // 更新星星
+      const dt = 0.1;
+      for (let i = fx._stars.length - 1; i >= 0; i--) {
+        const s = fx._stars[i];
+        s.y += s.vy * dt;
+        s.life -= dt;
+        s.rot += 3 * dt;
+        if (s.life <= 0) fx._stars.splice(i, 1);
+      }
+
+      // 绘制
+      fx.clear();
+      // 中心发光
+      fx.circle(fxX, fxY, slotW * 0.4 + pulse * 5);
+      fx.fill({ color: 0xffdd44, alpha: 0.15 + pulse * 0.1 });
+      // 星星
+      for (const s of fx._stars) {
+        const a = Math.max(0, s.life);
+        fx.save();
+        fx.translate(s.x, s.y);
+        fx.rotate(s.rot);
+        fx.star(0, 0, 5, s.size, s.size * 0.4);
+        fx.fill({ color: 0xffee88, alpha: a });
+        fx.restore();
+      }
+    } else if (this._floatFx) {
+      this._floatFx.clear();
+      this._floatFx._stars = [];
     }
 
     // ---- 飞回河流的宝石（复用） ----
@@ -3023,6 +3083,7 @@ class Game {
 // ============================================================
 window.addEventListener('load', async () => {
   const canvas = document.getElementById('game-canvas');
+  const loadingOverlay = document.getElementById('loading-overlay');
   const game = new Game(canvas);
   await game.init();
   // 加载存档进度
@@ -3040,7 +3101,12 @@ window.addEventListener('load', async () => {
     game._savedClusterCounts = saved.clusterCounts;
     loadedFromSave = true;
   }
-  game.startLevel(loadedFromSave);
+  await game.startLevel(loadedFromSave);
+  // 加载完成，移除加载提示
+  if (loadingOverlay) {
+    loadingOverlay.classList.add('fade-out');
+    setTimeout(() => loadingOverlay.remove(), 500);
+  }
   if (loadedFromSave) {
     setTimeout(() => game._toast(`📂 已载入存档 · 第${saved.level}关`), 500);
   }
