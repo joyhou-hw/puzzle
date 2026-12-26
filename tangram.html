@@ -65,23 +65,6 @@ body { display:flex; flex-direction:column; }
 }
 #game-canvas { display:block; width:100%; height:100%; touch-action:none; }
 
-/* ---- Toolbar ---- */
-.toolbar {
-  flex:0 0 auto; display:flex; align-items:center; justify-content:center;
-  gap:8px; padding:6px 12px; padding-bottom:max(6px,env(safe-area-inset-bottom));
-  background:var(--surface); border-top:1px solid var(--border);
-}
-.tool-btn {
-  display:flex; flex-direction:column; align-items:center; gap:2px;
-  padding:6px 14px; border-radius:var(--radius); border:1px solid var(--border);
-  background:var(--surface-muted); color:var(--text); font:inherit; font-size:11px;
-  cursor:pointer; transition:all .15s; white-space:nowrap;
-}
-.tool-btn:active { background:var(--brand-soft); border-color:var(--brand); color:var(--brand-text); }
-.tool-btn:disabled { opacity:.35; cursor:not-allowed; }
-.tool-btn .tool-icon { font-size:18px; line-height:1; }
-.tool-btn .tool-cd { font-size:9px; color:var(--text-muted); height:11px; }
-
 /* ---- Overlay ---- */
 .overlay {
   position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -129,13 +112,6 @@ body { display:flex; flex-direction:column; }
 </div>
 <div id="game-container">
   <canvas id="game-canvas"></canvas>
-</div>
-<div class="toolbar">
-  <button class="tool-btn" id="btn-rotate-l"><span class="tool-icon">↺</span><span>左转</span></button>
-  <button class="tool-btn" id="btn-rotate-r"><span class="tool-icon">↻</span><span>右转</span></button>
-  <button class="tool-btn" id="btn-flip"><span class="tool-icon">⇄</span><span>翻转</span></button>
-  <button class="tool-btn" id="btn-spider" disabled><span class="tool-icon">🕷️</span><span>蜘蛛</span><span class="tool-cd" id="cd-spider"></span></button>
-  <button class="tool-btn" id="btn-hourglass" disabled><span class="tool-icon">⏳</span><span>沙漏</span><span class="tool-cd" id="cd-hourglass"></span></button>
 </div>
 
 <script>
@@ -481,23 +457,83 @@ class SlotBoard {
   }
 }
 
+// 独立贝塞尔曲线点计算（供距离检测使用，不依赖 RiverSystem 实例）
+function bezierPointFn(path, t) {
+  if (!path || path.length < 2) return { x: 0, y: 0 };
+  const p = path;
+  if (p.length === 2) {
+    return { x: p[0].x + (p[1].x - p[0].x) * t, y: p[0].y + (p[1].y - p[0].y) * t };
+  }
+  if (p.length === 3) {
+    const u = 1 - t;
+    return { x: u*u*p[0].x + 2*u*t*p[1].x + t*t*p[2].x, y: u*u*p[0].y + 2*u*t*p[1].y + t*t*p[2].y };
+  }
+  const u = 1 - t;
+  return { x: u*u*u*p[0].x + 3*u*u*t*p[1].x + 3*u*t*t*p[2].x + t*t*t*p[3].x,
+           y: u*u*u*p[0].y + 3*u*u*t*p[1].y + 3*u*t*t*p[2].y + t*t*t*p[3].y };
+}
+
 // ============================================================
-//  ConveyorSystem — 传送链
+//  RiverSystem — 蜕蜒河流传送系统
+//  碎片沿贝塞尔曲线路径缓慢流动，从入口(A)到出口(B)
 // ============================================================
-class ConveyorSystem {
+class RiverSystem {
   constructor(maxLen, pushInterval) {
     this.maxLen = maxLen;
     this.pushInterval = pushInterval;
-    this.pieces = [];
+    this.pieces = [];     // { type, rotation, flipped, id, t }
     this.timer = 0;
     this.paused = false;
     this.pauseTimer = 0;
+    this.speed = 0.06;    // t/秒，约 16 秒走完全程
+    // 贝塞尔路径控制点（归一化 0~1），由 layout 设置
+    this.path = null;     // [{x,y}, ...] 屏幕坐标控制点
+  }
+
+  setPath(path) {
+    this.path = path;
+  }
+
+  // 贝塞尔曲线上的点（支持 3 点或 4 点）
+  bezierPoint(t) {
+    if (!this.path || this.path.length < 2) return { x: 0, y: 0 };
+    const p = this.path;
+    if (p.length === 2) {
+      return { x: p[0].x + (p[1].x - p[0].x) * t, y: p[0].y + (p[1].y - p[0].y) * t };
+    }
+    if (p.length === 3) {
+      const u = 1 - t;
+      return {
+        x: u*u*p[0].x + 2*u*t*p[1].x + t*t*p[2].x,
+        y: u*u*p[0].y + 2*u*t*p[1].y + t*t*p[2].y
+      };
+    }
+    // 4 点三次贝塞尔
+    const u = 1 - t;
+    return {
+      x: u*u*u*p[0].x + 3*u*u*t*p[1].x + 3*u*t*t*p[2].x + t*t*t*p[3].x,
+      y: u*u*u*p[0].y + 3*u*u*t*p[1].y + 3*u*t*t*p[2].y + t*t*t*p[3].y
+    };
+  }
+
+  // 贝塞尔切线方向（用于宝石倾斜）
+  bezierTangent(t) {
+    if (!this.path || this.path.length < 2) return 0;
+    const p = this.path;
+    const dt = 0.001;
+    const t1 = Math.max(0, t - dt);
+    const t2 = Math.min(1, t + dt);
+    const a = this.bezierPoint(t1);
+    const b = this.bezierPoint(t2);
+    return Math.atan2(b.y - a.y, b.x - a.x);
   }
 
   push(type) {
     if (this.pieces.length >= this.maxLen) return false;
     this.pieces.push({
-      type, rotation: 0, flipped: false, id: Math.random()
+      type, rotation: 0, flipped: false, id: Math.random(),
+      t: 0,  // 从入口出发，t 从 0 到 1
+      texIdx: 1 + Math.floor(Math.random() * 8)  // 固定贴图编号
     });
     return true;
   }
@@ -506,10 +542,20 @@ class ConveyorSystem {
     if (this.paused) {
       this.pauseTimer -= dt;
       if (this.pauseTimer <= 0) this.paused = false;
-      return;
+      return null;
     }
+
+    // 移动所有碎片
+    for (const p of this.pieces) {
+      p.t += this.speed * dt;
+    }
+
+    // 走完全程的碎片直接移除（不影响游戏，传送带无限运行）
+    this.pieces = this.pieces.filter(p => p.t < 1);
+
+    // 定时生成新碎片（满了就不生成，避免堆积）
     this.timer += dt;
-    if (this.timer >= this.pushInterval) {
+    if (this.timer >= this.pushInterval && !this.isFull()) {
       this.timer = 0;
       return this.generatePiece();
     }
@@ -517,7 +563,6 @@ class ConveyorSystem {
   }
 
   generatePiece() {
-    // 根据当前盘面数字分布生成
     const rand = Math.random();
     if (rand < 0.5) return 'G1';
     if (rand < 0.7) return Math.random() < 0.5 ? 'G2a' : 'G2b';
@@ -555,6 +600,7 @@ class Game {
   constructor(canvas) {
     this.canvas = canvas;
     this.level = 1;
+    this.difficulty = 0;
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
@@ -570,9 +616,10 @@ class Game {
     this._pressFloating = false;
     this.board = null;
     this.conveyor = null;
-    this.toolCooldowns = { spider: 0, hourglass: 0 };
     this.gameState = 'playing';
     this._ready = false;
+    this.textures = {};
+    this._texturesLoaded = false;
 
     this._setupInteraction();
     this._setupUI();
@@ -591,52 +638,195 @@ class Game {
     this.stage = this.app.stage;
     this.ticker = this.app.ticker;
     this._ready = true;
+    await this._loadTextures();
+  }
+
+  // ---- 贴图加载 ----
+  async _loadTextures() {
+    const base = `images`;
+    const slotKeys = [1, 2, 3, 4, 5];
+    const propKeys = ['bird', 'chameleon', 'spider', 'hourglass'];
+    const gemTexKeys = [1, 2, 3, 4, 5, 6, 7, 8];
+
+    const urls = [];
+    const urlMap = {};
+    for (const s of slotKeys) {
+      const u = `${base}/slots/slot_tex_${s}.jpg`;
+      urls.push(u); urlMap[u] = `slot_${s}`;
+    }
+    for (const p of propKeys) {
+      const u = `${base}/props/prop_${p}.jpg`;
+      urls.push(u); urlMap[u] = `prop_${p}`;
+    }
+    for (const gt of gemTexKeys) {
+      const u = `${base}/gem_tex/gem_tex_${gt}.jpg`;
+      urls.push(u); urlMap[u] = `gem_tex_${gt}`;
+    }
+
+    try {
+      const textures = await PIXI.Assets.load(urls);
+      this.textures = {};
+      for (const [url, tex] of Object.entries(textures)) {
+        this.textures[urlMap[url] || url] = tex;
+      }
+      this._texturesLoaded = true;
+    } catch (e) {
+      console.warn('贴图加载失败，使用矢量图形', e);
+      this._texturesLoaded = false;
+    }
   }
 
   // ---- 难度配置 ----
+  // 难度等级 0~9，每过一关有概率升一级
   getDifficultyConfig() {
     const configs = [
-      // 入门
-      { tileCount: 25, numRange: 2, conveyorLen: 10, pushInterval: 5.0, bigChance: 0, undo: 5 },
-      // 简单
-      { tileCount: 30, numRange: 2, conveyorLen: 9, pushInterval: 4.0, bigChance: 0.05, undo: 5 },
-      // 中等
-      { tileCount: 40, numRange: 3, conveyorLen: 8, pushInterval: 3.0, bigChance: 0.10, undo: 3 },
-      // 困难
-      { tileCount: 50, numRange: 4, conveyorLen: 7, pushInterval: 2.5, bigChance: 0.15, undo: 2 },
-      // 专家
-      { tileCount: 60, numRange: 5, conveyorLen: 6, pushInterval: 2.0, bigChance: 0.20, undo: 2 },
+      // Lv0: 入门 — 2 堆，30 槽，数字 1~2
+      { numRange: 2, conveyorLen: 10, pushInterval: 5.0, undo: 5, clusterCounts: [15, 15] },
+      // Lv1: 入门+ — 2 堆，35 槽，数字 1~2
+      { numRange: 2, conveyorLen: 10, pushInterval: 4.5, undo: 5, clusterCounts: [18, 17] },
+      // Lv2: 简单 — 3 堆，40 槽，数字 1~3
+      { numRange: 3, conveyorLen: 9, pushInterval: 4.0, undo: 4, clusterCounts: [14, 13, 13] },
+      // Lv3: 简单+ — 3 堆，45 槽，数字 1~3
+      { numRange: 3, conveyorLen: 9, pushInterval: 3.5, undo: 4, clusterCounts: [16, 15, 14] },
+      // Lv4: 中等 — 3 堆，50 槽，数字 1~4
+      { numRange: 4, conveyorLen: 8, pushInterval: 3.0, undo: 3, clusterCounts: [17, 16, 17] },
+      // Lv5: 中等+ — 4 堆，55 槽，数字 1~4
+      { numRange: 4, conveyorLen: 8, pushInterval: 2.8, undo: 3, clusterCounts: [14, 14, 14, 13] },
+      // Lv6: 困难 — 4 堆，60 槽，数字 1~5
+      { numRange: 5, conveyorLen: 7, pushInterval: 2.5, undo: 2, clusterCounts: [15, 15, 15, 15] },
+      // Lv7: 困难+ — 4 堆，65 槽，数字 1~5
+      { numRange: 5, conveyorLen: 7, pushInterval: 2.2, undo: 2, clusterCounts: [17, 16, 16, 16] },
+      // Lv8: 专家 — 5 堆，70 槽，数字 1~6
+      { numRange: 6, conveyorLen: 6, pushInterval: 2.0, undo: 2, clusterCounts: [14, 14, 14, 14, 14] },
+      // Lv9: 极限 — 5 堆，80 槽，数字 1~6
+      { numRange: 6, conveyorLen: 6, pushInterval: 1.8, undo: 1, clusterCounts: [16, 16, 16, 16, 16] },
     ];
-    const idx = Math.min(Math.floor((this.level - 1) / 5), configs.length - 1);
+    const idx = Math.min(this.difficulty || 0, configs.length - 1);
     return configs[idx];
   }
 
   startLevel() {
     const cfg = this.getDifficultyConfig();
-    this.score = this.score; // keep score across levels
+    this.score = this.score;
     this.combo = 0;
     this.maxCombo = 0;
     this.undoCount = cfg.undo;
     this.history = [];
     this.gameState = 'playing';
-    this.toolCooldowns = { spider: 0, hourglass: 0 };
     this.draggedPiece = null;
     this.floatingGem = null;
     this._highlight = null;
     this._dragSource = null;
     this._dragMoved = false;
     this._pressFloating = false;
-    const tiles = TilingGenerator.generate(cfg.tileCount * 3);
-    const clipped = TilingGenerator.clipToRect(tiles, -4, 8, -4, 4);
-    // 取前 N 个
-    const usedTiles = clipped.slice(0, cfg.tileCount);
+    this._levelCfg = cfg;
 
-    this.board = new SlotBoard(usedTiles, cfg.numRange);
+    const w = this.renderer.width;
+    const h = this.renderer.height;
+    this.gemScale = Math.max(20, Math.min(35, Math.min(w, h) * 0.022));
+
+    // ---- 1. 生成全屏统一平铺 ----
+    const tiles = TilingGenerator.generate(800);
+    const range = Math.ceil(Math.max(w, h) / this.gemScale / 2) + 4;
+    const clipped = TilingGenerator.clipToRect(tiles, -range, range, -range, range);
+
+    // ---- 2. 计算 boardCenter：将平铺居中到屏幕 ----
+    let mcx = 0, mcy = 0;
+    clipped.forEach(t => {
+      mcx += t.verts.reduce((s, v) => s + v.x, 0) / 4;
+      mcy += t.verts.reduce((s, v) => s + v.y, 0) / 4;
+    });
+    mcx /= clipped.length; mcy /= clipped.length;
+    this._boardCenter = { cx: w / 2 - mcx * this.gemScale, cy: h * 0.35 - mcy * this.gemScale };
+
+    // ---- 3. 随机生成河流路径（贝塞尔控制点） ----
+    const riverPath = this._generateRiverPath(w, h);
+
+    // ---- 4. 标记河流附近 + 屏幕外的 tile 为禁区 ----
+    const noGo = new Set();
+    const riverThreshold = this.gemScale * 1.6;
+    const margin = this.gemScale * 1.5; // 屏幕边距
+    const maxYScreen = h * 0.62; // 槽位只允许在上半部分，河流在下侧
+    for (const tile of clipped) {
+      const cx = tile.verts.reduce((s, v) => s + v.x, 0) / 4;
+      const cy = tile.verts.reduce((s, v) => s + v.y, 0) / 4;
+      const sx = this._boardCenter.cx + cx * this.gemScale;
+      const sy = this._boardCenter.cy + cy * this.gemScale;
+      // 河流禁区
+      if (this._distToBezier(riverPath, sx, sy) < riverThreshold) {
+        noGo.add(tile);
+        continue;
+      }
+      // 屏幕外禁区 + 槽位只允许在上方区域
+      if (sx < margin || sx > w - margin || sy < margin || sy > maxYScreen) {
+        noGo.add(tile);
+      }
+    }
+
+    // ---- 5. 构建邻接图 ----
+    const adj = new Map();
+    for (const t of clipped) adj.set(t, []);
+    for (let i = 0; i < clipped.length; i++) {
+      for (let j = i + 1; j < clipped.length; j++) {
+        if (sharesEdge(clipped[i].verts, clipped[j].verts)) {
+          adj.get(clipped[i]).push(clipped[j]);
+          adj.get(clipped[j]).push(clipped[i]);
+        }
+      }
+    }
+
+    // ---- 6. 从随机种子点 BFS 扩展生成凹槽簇 ----
+    const available = clipped.filter(t => !noGo.has(t));
+    // 洗牌
+    for (let i = available.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [available[i], available[j]] = [available[j], available[i]];
+    }
+
+    const used = new Set();
+    const finalTiles = [];
+    let tileId = 0;
+    this._clusters = [];
+
+    for (let ci = 0; ci < cfg.clusterCounts.length; ci++) {
+      // 找一个未使用的种子
+      let seed = null;
+      for (const t of available) {
+        if (!used.has(t)) { seed = t; break; }
+      }
+      if (!seed) break;
+
+      // BFS 扩展
+      const clusterTiles = [];
+      const queue = [seed];
+      used.add(seed);
+      while (queue.length > 0 && clusterTiles.length < cfg.clusterCounts[ci]) {
+        const t = queue.shift();
+        clusterTiles.push(t);
+        for (const n of (adj.get(t) || [])) {
+          if (!used.has(n) && !noGo.has(n)) {
+            used.add(n);
+            queue.push(n);
+          }
+        }
+      }
+
+      const clusterObj = { id: ci };
+      for (const t of clusterTiles) {
+        t.id = tileId++;
+        t._cluster = clusterObj;
+        finalTiles.push(t);
+      }
+      this._clusters.push(clusterObj);
+    }
+
+    // ---- 7. 创建棋盘 ----
+    this.board = new SlotBoard(finalTiles, cfg.numRange);
     this.board.assignNumbers(cfg.numRange);
 
-    // 传送链
-    this.conveyor = new ConveyorSystem(cfg.conveyorLen, cfg.pushInterval);
-    // 初始填充
+    // ---- 8. 河流传送系统 ----
+    this.conveyor = new RiverSystem(cfg.conveyorLen, cfg.pushInterval);
+    this.conveyor.setPath(riverPath);
     for (let i = 0; i < 3; i++) {
       this.conveyor.push('G1');
     }
@@ -644,6 +834,36 @@ class Game {
     this._renderScene();
     this._startTicker();
     this._updateUI();
+  }
+
+  // 随机生成蜿蜒河流路径（底部横向流动，起终点在屏幕内）
+  _generateRiverPath(w, h) {
+    const numCtrl = 4 + Math.floor(Math.random() * 2); // 4~5 个控制点
+    const path = [];
+    // 入口在左侧屏幕内，出口在右侧屏幕内
+    path.push({ x: w * 0.03, y: (0.80 + Math.random() * 0.06) * h });
+    for (let i = 1; i < numCtrl - 1; i++) {
+      const t = i / (numCtrl - 1);
+      path.push({
+        x: t * w,
+        y: (0.82 + (Math.random() - 0.5) * 0.10) * h
+      });
+    }
+    path.push({ x: w * 0.97, y: (0.80 + Math.random() * 0.06) * h });
+    return path;
+  }
+
+  // 点到贝塞尔曲线的最短距离
+  _distToBezier(path, sx, sy) {
+    const samples = 60;
+    let minDist = Infinity;
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const p = bezierPointFn(path, t);
+      const d = Math.hypot(sx - p.x, sy - p.y);
+      if (d < minDist) minDist = d;
+    }
+    return minDist;
   }
 
   // ---- 渲染 ----
@@ -669,150 +889,204 @@ class Game {
     this._renderConveyor();
   }
 
-  _getBoardCenter() {
-    const w = this.renderer.width;
-    const h = this.renderer.height;
-    return { x: w / 2, y: h * 0.42 };
-  }
-
-  _getConveyorY() {
-    return this.renderer.height * 0.82;
-  }
-
   _renderBoard() {
     this.slotLayer.removeChildren();
-    const center = this._getBoardCenter();
+    const bcx = this._boardCenter.cx;
+    const bcy = this._boardCenter.cy;
 
-    // 计算平铺中心
-    let mcx=0, mcy=0;
-    this.board.tiles.forEach(t => {
-      const cx = t.verts.reduce((s,v)=>s+v.x,0)/4;
-      const cy = t.verts.reduce((s,v)=>s+v.y,0)/4;
-      mcx += cx; mcy += cy;
-    });
-    mcx /= this.board.tiles.length;
-    mcy /= this.board.tiles.length;
-
-    // 绘制每个槽位
     for (const slot of this.board.slots) {
-      const g = new PIXI.Graphics();
       const pts = slot.tile.verts.map(v => ({
-        x: center.x + (v.x - mcx) * this.gemScale,
-        y: center.y + (v.y - mcy) * this.gemScale
+        x: bcx + v.x * this.gemScale,
+        y: bcy + v.y * this.gemScale
       }));
 
-      // PixiJS v8: 先画路径，再 fill/stroke
-      g.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < 4; i++) g.lineTo(pts[i].x, pts[i].y);
-      g.closePath();
+        // 包围盒
+        let bMinX=1e9, bMaxX=-1e9, bMinY=1e9, bMaxY=-1e9;
+        pts.forEach(p => {
+          bMinX=Math.min(bMinX,p.x); bMaxX=Math.max(bMaxX,p.x);
+          bMinY=Math.min(bMinY,p.y); bMaxY=Math.max(bMaxY,p.y);
+        });
+        const bbCx=(bMinX+bMaxX)/2, bbCy=(bMinY+bMaxY)/2;
+        const bbW=bMaxX-bMinX, bbH=bMaxY-bMinY;
 
-      if (slot.state === 'cleared') {
-        g.fill({ color: 0x1a3a1a, alpha: 0.4 });
-        g.stroke({ color: 0x33aa44, width: 1.5, alpha: 0.8 });
-      } else {
-        // 数字1-5 各用不同填充色和边框色，便于区分
-        const fillColors = [0x1a4a2a, 0x3a4a1a, 0x4a3a1a, 0x4a1a3a, 0x1a2a4a];
-        const strokeColors = [0x33ff66, 0xdddd33, 0xffaa33, 0xff66aa, 0x66aaff];
-        const idx = (slot.number - 1) % 5;
-        g.fill({ color: fillColors[idx], alpha: 0.85 });
-        g.stroke({ color: strokeColors[idx], width: 2, alpha: 0.95 });
+        const slotCont = new PIXI.Container();
+
+        if (slot.state === 'cleared') {
+          const g = new PIXI.Graphics();
+          g.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < 4; i++) g.lineTo(pts[i].x, pts[i].y);
+          g.closePath();
+          g.fill({ color: 0x1a3a1a, alpha: 0.3 });
+          g.stroke({ color: 0x33aa44, width: 1, alpha: 0.5 });
+          slotCont.addChild(g);
+        } else {
+          const strokeColors = [0x33ff66, 0xdddd33, 0xffaa33, 0xff66aa, 0x66aaff];
+          const idx = (slot.number - 1) % 5;
+          const texKey = `slot_${idx + 1}`;
+
+          if (this.textures[texKey]) { // 贴图凹槽
+            // 贴图凹槽：纹理被裁剪到多边形形状内
+            const tex = this.textures[texKey];
+            const sprite = new PIXI.Sprite(tex);
+            sprite.anchor.set(0.5);
+            const tSc = Math.max(bbW, bbH) / Math.max(tex.width, tex.height) * 1.15;
+            sprite.scale.set(tSc);
+            sprite.position.set(bbCx, bbCy);
+
+            const maskG = new PIXI.Graphics();
+            maskG.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < 4; i++) maskG.lineTo(pts[i].x, pts[i].y);
+            maskG.closePath();
+            maskG.fill({ color: 0xffffff });
+            sprite.mask = maskG;
+
+            slotCont.addChild(sprite);
+            slotCont.addChild(maskG);
+
+            // 描边
+            const outline = new PIXI.Graphics();
+            outline.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < 4; i++) outline.lineTo(pts[i].x, pts[i].y);
+            outline.closePath();
+            outline.stroke({ color: strokeColors[idx], width: 1.5, alpha: 0.6 });
+            slotCont.addChild(outline);
+          } else {
+            // 回退：纯色填充
+            const fillColors = [0x1a4a2a, 0x3a4a1a, 0x4a3a1a, 0x4a1a3a, 0x1a2a4a];
+            const g = new PIXI.Graphics();
+            g.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < 4; i++) g.lineTo(pts[i].x, pts[i].y);
+            g.closePath();
+            g.fill({ color: fillColors[idx], alpha: 0.85 });
+            g.stroke({ color: strokeColors[idx], width: 2, alpha: 0.95 });
+            slotCont.addChild(g);
+          }
+        }
+
+        // 顶点标记点
+        if (slot.state === 'active') {
+          const dotG = new PIXI.Graphics();
+          dotG.circle(pts[0].x, pts[0].y, 3);
+          dotG.fill({ color: 0xFFD60A, alpha: 0.9 });
+          dotG.circle(pts[2].x, pts[2].y, 2.5);
+          dotG.fill({ color: 0xFF8FA0, alpha: 0.8 });
+          slotCont.addChild(dotG);
+        }
+
+        // 数字
+        if (slot.state === 'active' && slot.number > 0) {
+          const cx = pts.reduce((s,p)=>s+p.x,0)/4;
+          const cy = pts.reduce((s,p)=>s+p.y,0)/4;
+          const txt = new PIXI.Text({ text: String(slot.number), style: {
+            fontFamily: 'Arial', fontSize: Math.max(11, this.gemScale * 0.45), fontWeight: 'bold',
+            fill: '#ffffff',
+          }});
+          txt.anchor.set(0.5);
+          txt.position.set(cx, cy);
+          slotCont.addChild(txt);
+        }
+
+        this.slotLayer.addChild(slotCont);
       }
-
-      // A 顶点标记（60° 尖角，朝向指示）
-      if (slot.state === 'active') {
-        g.circle(pts[0].x, pts[0].y, 3);
-        g.fill({ color: 0xFFD60A, alpha: 0.9 });
-        // C 顶点标记（120° 钝角）
-        g.circle(pts[2].x, pts[2].y, 2.5);
-        g.fill({ color: 0xFF8FA0, alpha: 0.8 });
-      }
-
-      // 数字
-      if (slot.state === 'active' && slot.number > 0) {
-        const cx = pts.reduce((s,p)=>s+p.x,0)/4;
-        const cy = pts.reduce((s,p)=>s+p.y,0)/4;
-        const txt = new PIXI.Text({ text: String(slot.number), style: {
-          fontFamily: 'Arial', fontSize: 13, fontWeight: 'bold',
-          fill: '#ffffff',
-        }});
-        txt.anchor.set(0.5);
-        txt.position.set(cx, cy);
-        g.addChild(txt);
-      }
-
-      this.slotLayer.addChild(g);
-    }
-    this._boardCenter = { cx: center.x - mcx * this.gemScale, cy: center.y - mcy * this.gemScale };
   }
 
   _renderConveyor() {
     this.conveyorLayer.removeChildren();
-    const convY = this._getConveyorY();
     const w = this.renderer.width;
-    const slotW = Math.min(70, (w - 40) / this.conveyor.maxLen);
-    const startX = (w - slotW * this.conveyor.maxLen) / 2 + slotW / 2;
+    const h = this.renderer.height;
+    const slotW = this.gemScale * 2; // 宝石尺寸与凹槽 AC 轴(=2)匹配
 
-    // 传送链背景
-    const bg = new PIXI.Graphics();
-    bg.roundRect(startX - slotW/2 - 8, convY - slotW/2 - 8, slotW * this.conveyor.maxLen + 16, slotW + 16, 12);
-    bg.fill({ color: 0x1a1d24, alpha: 0.8 });
-    bg.stroke({ color: 0x333344, width: 1 });
-    this.conveyorLayer.addChild(bg);
+    // 绘制河流路径（贝塞尔曲线细线）
+    const path = this.conveyor.path;
+    if (!path || path.length < 2) return;
 
-    // 小鸟图标（左端）
-    const bird = new PIXI.Text({ text: '🐦', style: { fontSize: 22 } });
-    bird.anchor.set(0.5);
-    bird.position.set(startX - slotW/2 - 18, convY);
-    this.conveyorLayer.addChild(bird);
+    const track = new PIXI.Graphics();
+    // 采样贝塞尔曲线绘制平滑路径
+    const samples = 40;
+    track.moveTo(this.conveyor.bezierPoint(0).x, this.conveyor.bezierPoint(0).y);
+    for (let i = 1; i <= samples; i++) {
+      const t = i / samples;
+      const p = this.conveyor.bezierPoint(t);
+      track.lineTo(p.x, p.y);
+    }
+    // 双层绘制：外层柔光 + 内层细线
+    track.stroke({ color: 0x1a3a6a, width: 8, alpha: 0.15 });
+    track.moveTo(this.conveyor.bezierPoint(0).x, this.conveyor.bezierPoint(0).y);
+    for (let i = 1; i <= samples; i++) {
+      const t = i / samples;
+      const p = this.conveyor.bezierPoint(t);
+      track.lineTo(p.x, p.y);
+    }
+    track.stroke({ color: 0x4a8aff, width: 2, alpha: 0.5 });
+    this.conveyorLayer.addChild(track);
 
-    // 变色龙图标（右端）
-    const cham = new PIXI.Text({ text: '🦎', style: { fontSize: 22 } });
-    cham.anchor.set(0.5);
-    cham.position.set(startX + slotW * this.conveyor.maxLen + slotW/2 + 10, convY);
-    this.conveyorLayer.addChild(cham);
-
-    // 溢出指示
-    if (this.conveyor.isFull()) {
-      const warn = new PIXI.Text({ text: '⚠️', style: { fontSize: 18 } });
-      warn.anchor.set(0.5);
-      warn.position.set(startX + slotW * this.conveyor.maxLen + slotW/2 + 30, convY);
-      this.conveyorLayer.addChild(warn);
+    // 入口标记 A（t=0）—— 小鸟
+    const entryPos = this.conveyor.bezierPoint(0);
+    const entryTangent = this.conveyor.bezierTangent(0);
+    if (this.textures.prop_bird) {
+      const bird = new PIXI.Sprite(this.textures.prop_bird);
+      bird.anchor.set(0.5);
+      const bSc = 28 / Math.max(bird.texture.width, bird.texture.height);
+      bird.scale.set(bSc);
+      bird.position.set(entryPos.x - Math.cos(entryTangent) * 20, entryPos.y - Math.sin(entryTangent) * 20);
+      this.conveyorLayer.addChild(bird);
+    } else {
+      const bird = new PIXI.Text({ text: '🐦', style: { fontSize: 18 } });
+      bird.anchor.set(0.5);
+      bird.position.set(entryPos.x - Math.cos(entryTangent) * 20, entryPos.y - Math.sin(entryTangent) * 20);
+      this.conveyorLayer.addChild(bird);
     }
 
-    // 绘制碎片
+    // 出口标记 B（t=1）—— 变色龙
+    const exitPos = this.conveyor.bezierPoint(1);
+    const exitTangent = this.conveyor.bezierTangent(1);
+    if (this.textures.prop_chameleon) {
+      const cham = new PIXI.Sprite(this.textures.prop_chameleon);
+      cham.anchor.set(0.5);
+      const cSc = 28 / Math.max(cham.texture.width, cham.texture.height);
+      cham.scale.set(cSc);
+      cham.position.set(exitPos.x + Math.cos(exitTangent) * 20, exitPos.y + Math.sin(exitTangent) * 20);
+      this.conveyorLayer.addChild(cham);
+    } else {
+      const cham = new PIXI.Text({ text: '🦎', style: { fontSize: 18 } });
+      cham.anchor.set(0.5);
+      cham.position.set(exitPos.x + Math.cos(exitTangent) * 20, exitPos.y + Math.sin(exitTangent) * 20);
+      this.conveyorLayer.addChild(cham);
+    }
+
+    // 绘制河流上的碎片
     this._conveyorSlots = [];
     for (let i = 0; i < this.conveyor.pieces.length; i++) {
       const piece = this.conveyor.pieces[i];
-      const x = startX + i * slotW;
-      const y = convY;
-      const sprite = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.7);
-      sprite.position.set(x, y);
-      sprite.interactive = true;
-      sprite.cursor = 'pointer';
-      sprite._pieceIndex = i;
-      sprite._piece = piece;
+      const pos = this.conveyor.bezierPoint(piece.t);
+      const sprite = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.85, piece.texIdx);
+      sprite.position.set(pos.x, pos.y);
+
+      // 根据河流切线方向略微倾斜宝石
+      const tangent = this.conveyor.bezierTangent(piece.t);
+      sprite.rotation = tangent * 0.1;
+
+      sprite.alpha = 0.92;
       this.conveyorLayer.addChild(sprite);
-      this._conveyorSlots.push({ sprite, x, y, piece });
+      this._conveyorSlots.push({ sprite, x: pos.x, y: pos.y, piece, index: i });
     }
 
     // 拖拽中的宝石
     if (this.draggedPiece) {
-      const ds = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.7);
+      const ds = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx);
       ds.position.set(this.draggedPiece.x, this.draggedPiece.y);
       ds.alpha = 0.9;
       ds.zIndex = 100;
       this.conveyorLayer.addChild(ds);
     }
 
-    // 漂浮的宝石（放置失败后等待旋转重试）
+    // 漂浮的宝石
     if (this.floatingGem) {
-      const fs = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.7);
+      const fs = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx);
       fs.position.set(this.floatingGem.x, this.floatingGem.y);
       fs.alpha = 0.8;
-      // 脉冲发光效果
       fs.zIndex = 90;
       this.conveyorLayer.addChild(fs);
-      // 提示圆圈
       const ring = new PIXI.Graphics();
       ring.circle(this.floatingGem.x, this.floatingGem.y, slotW * 0.5);
       ring.stroke({ color: 0xffaa33, width: 2, alpha: 0.5 });
@@ -820,13 +1094,10 @@ class Game {
     }
   }
 
-  _createGemSprite(type, rotation, flipped, size) {
+  _createGemSprite(type, rotation, flipped, size, texIdx) {
     const def = GEM_TYPES[type];
     const baseG1s = buildGemG1s(type);
     const transformed = transformG1s(baseG1s, rotation, flipped);
-
-    const g = new PIXI.Graphics();
-    const scale = size / 4; // normalize
 
     // 计算包围盒
     let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
@@ -834,40 +1105,70 @@ class Game {
       minX=Math.min(minX,v.x); maxX=Math.max(maxX,v.x);
       minY=Math.min(minY,v.y); maxY=Math.max(maxY,v.y);
     }));
-    const bw=maxX-minX, bh=maxY-minY;
-    const sc = Math.min(size/bw, size/bh) * 0.85;
+
+    const sc = this.gemScale;
     const ox = -(minX+maxX)/2 * sc, oy = -(minY+maxY)/2 * sc;
 
-    // 绘制每个 G1
-    transformed.forEach((g1, i) => {
-      const pts = g1.map(v => ({ x: v.x*sc+ox, y: v.y*sc+oy }));
-      g.moveTo(pts[0].x, pts[0].y);
-      for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
-      g.closePath();
-      g.fill({ color: def.color, alpha: 0.7 });
-      g.stroke({ color: def.edge, width: 1.2 });
-    });
+    // 屏幕坐标顶点
+    const screenVerts = transformed.map(g1 => g1.map(v => ({ x: v.x*sc+ox, y: v.y*sc+oy })));
 
-    // 内部共享边虚线
-    const isShared = new Array(transformed.length * 4).fill(false);
-    for (let i = 0; i < transformed.length; i++) {
-      for (let j = i+1; j < transformed.length; j++) {
-        for (let ei = 0; ei < 4; ei++) {
-          const ei2 = (ei+1)%4;
-          const a1=transformed[i][ei], b1=transformed[i][ei2];
-          for (let ej = 0; ej < 4; ej++) {
-            const ej2 = (ej+1)%4;
-            const a2=transformed[j][ej], b2=transformed[j][ej2];
-            if ((close(a1,a2)&&close(b1,b2)) || (close(a1,b2)&&close(b1,a2))) {
-              isShared[i*4+ei] = true;
-              break;
-            }
-          }
-        }
-      }
+    // 使用传入的贴图编号，若未传则随机
+    const idx = texIdx || (1 + Math.floor(Math.random() * 8));
+    const texKey = `gem_tex_${idx}`;
+    const tex = this.textures[texKey];
+
+    const container = new PIXI.Container();
+
+    if (tex) {
+      // 为每个 G1 单元贴纹理，裁剪到多边形内
+      screenVerts.forEach(g1 => {
+        const pts = g1;
+        const cx = pts.reduce((s,p)=>s+p.x,0)/4;
+        const cy = pts.reduce((s,p)=>s+p.y,0)/4;
+        const bbW = Math.max(...pts.map(p=>p.x)) - Math.min(...pts.map(p=>p.x));
+        const bbH = Math.max(...pts.map(p=>p.y)) - Math.min(...pts.map(p=>p.y));
+        const bbMax = Math.max(bbW, bbH);
+
+        const sprite = new PIXI.Sprite(tex);
+        sprite.anchor.set(0.5);
+        const tSc = bbMax / Math.max(tex.width, tex.height) * 1.3;
+        sprite.scale.set(tSc);
+        sprite.position.set(cx, cy);
+
+        const maskG = new PIXI.Graphics();
+        maskG.moveTo(pts[0].x, pts[0].y);
+        for (let j=1;j<4;j++) maskG.lineTo(pts[j].x, pts[j].y);
+        maskG.closePath();
+        maskG.fill({ color: 0xffffff });
+        sprite.mask = maskG;
+
+        const g = new PIXI.Graphics();
+        g.moveTo(pts[0].x, pts[0].y);
+        for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
+        g.closePath();
+        g.stroke({ color: def.edge, width: 1.2, alpha: 0.8 });
+
+        container.addChild(sprite);
+        container.addChild(maskG);
+        container.addChild(g);
+      });
+      if (flipped) container.scale.x = -1;
+      container.rotation = rotation * 60 * DEG;
+    } else {
+      // 回退：矢量绘制
+      const g = new PIXI.Graphics();
+      screenVerts.forEach(g1 => {
+        const pts = g1;
+        g.moveTo(pts[0].x, pts[0].y);
+        for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
+        g.closePath();
+        g.fill({ color: def.color, alpha: 0.7 });
+        g.stroke({ color: def.edge, width: 1.2 });
+      });
+      container.addChild(g);
     }
 
-    return g;
+    return container;
   }
 
   // ---- 交互 ----
@@ -877,12 +1178,7 @@ class Game {
     this.canvas.addEventListener('pointerup', e => this._onPointerUp(e));
     this.canvas.addEventListener('pointercancel', e => this._onPointerUp(e));
 
-    document.getElementById('btn-rotate-l').addEventListener('click', () => this._rotateDragged(-1));
-    document.getElementById('btn-rotate-r').addEventListener('click', () => this._rotateDragged(1));
-    document.getElementById('btn-flip').addEventListener('click', () => this._flipDragged());
     document.getElementById('btn-undo').addEventListener('click', () => this._undo());
-    document.getElementById('btn-spider').addEventListener('click', () => this._useSpider());
-    document.getElementById('btn-hourglass').addEventListener('click', () => this._useHourglass());
   }
 
   _setupUI() {
@@ -891,10 +1187,6 @@ class Game {
       score: document.getElementById('stat-score'),
       combo: document.getElementById('stat-combo'),
       undo: document.getElementById('btn-undo'),
-      spider: document.getElementById('btn-spider'),
-      hourglass: document.getElementById('btn-hourglass'),
-      cdSpider: document.getElementById('cd-spider'),
-      cdHourglass: document.getElementById('cd-hourglass'),
     };
   }
 
@@ -903,10 +1195,6 @@ class Game {
     this._ui.score.textContent = this.score;
     this._ui.combo.textContent = this.combo > 0 ? '×' + this.combo : '0';
     this._ui.undo.disabled = this.history.length === 0 || this.undoCount <= 0;
-    this._ui.spider.disabled = this.toolCooldowns.spider > 0;
-    this._ui.hourglass.disabled = this.toolCooldowns.hourglass > 0;
-    this._ui.cdSpider.textContent = this.toolCooldowns.spider > 0 ? Math.ceil(this.toolCooldowns.spider) + 's' : '';
-    this._ui.cdHourglass.textContent = this.toolCooldowns.hourglass > 0 ? Math.ceil(this.toolCooldowns.hourglass) + 's' : '';
   }
 
   _onPointerDown(e) {
@@ -931,20 +1219,25 @@ class Game {
       }
     }
 
-    // 传送链碎片：直接进入拖拽
+    // 传送链碎片：通过位置距离判断是否点中（轨道上碎片在移动）
     if (this._conveyorSlots) {
-      for (let i = this._conveyorSlots.length - 1; i >= 0; i--) {
+      let bestIdx = -1, bestDist = 40 * 40;
+      for (let i = 0; i < this._conveyorSlots.length; i++) {
         const cs = this._conveyorSlots[i];
-        if (Math.abs(px - cs.x) < 35 && Math.abs(py - cs.y) < 35) {
-          const piece = this.conveyor.removePiece(i);
-          this.draggedPiece = { ...piece, x: px, y: py };
-          this._dragSource = 'conveyor';
-          this.conveyor.pause(0.5);
-          this._renderConveyor();
-          this._updateHighlight();
-          this._renderAll();
-          return;
-        }
+        const dx = px - cs.x;
+        const dy = py - cs.y;
+        const d = dx*dx + dy*dy;
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      if (bestIdx >= 0) {
+        const piece = this.conveyor.removePiece(bestIdx);
+        this.draggedPiece = { ...piece, x: px, y: py };
+        this._dragSource = 'conveyor';
+        this.conveyor.pause(0.5);
+        this._renderConveyor();
+        this._updateHighlight();
+        this._renderAll();
+        return;
       }
     }
   }
@@ -1027,6 +1320,7 @@ class Game {
         type: this.draggedPiece.type,
         rotation: this.draggedPiece.rotation,
         flipped: this.draggedPiece.flipped,
+        texIdx: this.draggedPiece.texIdx,
         x: this.draggedPiece.x,
         y: this.draggedPiece.y,
       };
@@ -1053,8 +1347,21 @@ class Game {
   }
 
   // ---- 高亮预览 ----
-  // 仅以指针正下方的凹槽作为落点，不做全局最近锚点搜索
+  // 屏幕坐标 → 统一平铺坐标，找到指针正下方的凹槽
+  _slotAtScreenPoint(sx, sy) {
+    const bx = (sx - this._boardCenter.cx) / this.gemScale;
+    const by = (sy - this._boardCenter.cy) / this.gemScale;
+    for (const slot of this.board.slots) {
+      if (slot.state === 'cleared') continue;
+      if (pointInPoly({ x: bx, y: by }, slot.tile.verts)) {
+        return { slot, boardCenter: this._boardCenter };
+      }
+    }
+    return null;
+  }
+
   _slotAtPoint(bx, by) {
+    // 保留旧接口兼容（已被 _slotAtScreenPoint 替代）
     for (const slot of this.board.slots) {
       if (pointInPoly({ x: bx, y: by }, slot.tile.verts)) return slot;
     }
@@ -1066,16 +1373,18 @@ class Game {
     const piece = this.draggedPiece || this.floatingGem;
     if (!piece) return;
 
-    // 屏幕坐标 → 平铺坐标
-    const bx = (piece.x - this._boardCenter.cx) / this.gemScale;
-    const by = (piece.y - this._boardCenter.cy) / this.gemScale;
-
-    // 只认指针正下方的凹槽；不在任何凹槽上则不高亮
-    const pointed = this._slotAtPoint(bx, by);
-    if (!pointed) {
+    // 用屏幕坐标直接查找指针正下方的凹槽
+    const hit = this._slotAtScreenPoint(piece.x, piece.y);
+    if (!hit) {
       this._highlight = { slots: [], color: 0, alpha: 0, result: { ok: false } };
       return;
     }
+
+    const { slot: pointed, boardCenter } = hit;
+
+    // 屏幕坐标 → 平铺坐标（用该 cluster 的 boardCenter）
+    const bx = (piece.x - boardCenter.cx) / this.gemScale;
+    const by = (piece.y - boardCenter.cy) / this.gemScale;
 
     const transformed = transformG1s(buildGemG1s(piece.type), piece.rotation, piece.flipped);
 
@@ -1151,19 +1460,13 @@ class Game {
   // ---- 渲染高亮 ----
   _renderHighlight() {
     if (!this._highlight || this._highlight.slots.length === 0) return;
-    const center = this._getBoardCenter();
-    let mcx=0, mcy=0;
-    this.board.tiles.forEach(t => {
-      mcx += t.verts.reduce((s,v)=>s+v.x,0)/4;
-      mcy += t.verts.reduce((s,v)=>s+v.y,0)/4;
-    });
-    mcx /= this.board.tiles.length;
-    mcy /= this.board.tiles.length;
 
+    const bcx = this._boardCenter.cx;
+    const bcy = this._boardCenter.cy;
     for (const slot of this._highlight.slots) {
       const pts = slot.tile.verts.map(v => ({
-        x: center.x + (v.x - mcx) * this.gemScale,
-        y: center.y + (v.y - mcy) * this.gemScale
+        x: bcx + v.x * this.gemScale,
+        y: bcy + v.y * this.gemScale
       }));
       const g = new PIXI.Graphics();
       g.moveTo(pts[0].x, pts[0].y);
@@ -1173,33 +1476,6 @@ class Game {
       g.stroke({ color: this._highlight.color, width: 3, alpha: 0.9 });
       this.slotLayer.addChild(g);
     }
-  }
-
-  // ---- 旋转/翻转 ----
-  _rotateDragged(dir) {
-    const piece = this.draggedPiece || this.floatingGem;
-    if (!piece) return;
-    piece.rotation = (piece.rotation + dir + 6) % 6;
-    if (this.floatingGem) {
-      this._checkFloatingPlacement();
-    } else {
-      this._updateHighlight();
-    }
-    this._renderAll();
-    this._updateUI();
-  }
-
-  _flipDragged() {
-    const piece = this.draggedPiece || this.floatingGem;
-    if (!piece) return;
-    piece.flipped = !piece.flipped;
-    if (this.floatingGem) {
-      this._checkFloatingPlacement();
-    } else {
-      this._updateHighlight();
-    }
-    this._renderAll();
-    this._updateUI();
   }
 
   _onPlaceSuccess(result) {
@@ -1245,29 +1521,12 @@ class Game {
     this._updateUI();
   }
 
-  _useSpider() {
-    if (this.toolCooldowns.spider > 0) return;
-    if (this.conveyor.pieces.length > 0) {
-      this.conveyor.removeFirst();
-      this.toolCooldowns.spider = 15;
-      this._renderConveyor();
-      this._updateUI();
-      this._toast('蜘蛛移除了 1 个碎片');
-    }
-  }
-
-  _useHourglass() {
-    if (this.toolCooldowns.hourglass > 0) return;
-    this.conveyor.pause(3);
-    this.toolCooldowns.hourglass = 25;
-    this._updateUI();
-    this._toast('传送链暂停 3 秒');
-  }
-
   _onWin() {
     this.gameState = 'won';
     const bonus = this.conveyor.pieces.length * 5;
     this.score += bonus;
+    // 通关后 70% 概率提升难度
+    if (Math.random() < 0.7) this.difficulty++;
     this._showOverlay('🎉 通关！', `分数 +${bonus}（传送链奖励）<br>最高连击：×${this.maxCombo}`, '下一关', () => {
       this.level++;
       this._hideOverlay();
@@ -1275,23 +1534,13 @@ class Game {
     });
   }
 
-  _onLose() {
-    this.gameState = 'lost';
-    this._showOverlay('💀 传送链溢出', `最终分数：${this.score}`, '重试', () => {
-      this._hideOverlay();
-      this.startLevel();
-    });
-  }
-
   // ---- 特效 ----
   _spawnParticles(slots) {
-    const center = this._getBoardCenter();
-    const mcx = this.board.tiles.reduce((s,t)=>s+t.verts.reduce((sx,v)=>sx+v.x,0)/4,0)/this.board.tiles.length;
-    const mcy = this.board.tiles.reduce((s,t)=>s+t.verts.reduce((sy,v)=>sy+v.y,0)/4,0)/this.board.tiles.length;
-
+    const bcx = this._boardCenter.cx;
+    const bcy = this._boardCenter.cy;
     for (const slot of slots) {
-      const cx = this._boardCenter.cx + slot.tile.verts.reduce((s,v)=>s+v.x,0)/4 * this.gemScale;
-      const cy = this._boardCenter.cy + slot.tile.verts.reduce((s,v)=>s+v.y,0)/4 * this.gemScale;
+      const cx = bcx + slot.tile.verts.reduce((s,v)=>s+v.x,0)/4 * this.gemScale;
+      const cy = bcy + slot.tile.verts.reduce((s,v)=>s+v.y,0)/4 * this.gemScale;
 
       for (let i = 0; i < 8; i++) {
         const p = new PIXI.Graphics();
@@ -1362,29 +1611,11 @@ class Game {
     this._tickerCb = (ticker) => {
       const dt = ticker.deltaMS / 1000;
 
-      // 传送链更新
+      // 传送链更新（无限运行，不会溢出失败）
       if (this.gameState === 'playing' && this.conveyor) {
         const newPiece = this.conveyor.update(dt);
         if (newPiece) {
           this.conveyor.push(newPiece);
-        }
-        if (this.conveyor.isFull()) {
-          // 给一点缓冲时间
-          this._loseTimer = (this._loseTimer || 0) + dt;
-          if (this._loseTimer > 1.5) {
-            this._loseTimer = 0;
-            this._onLose();
-          }
-        } else {
-          this._loseTimer = 0;
-        }
-
-        // 道具冷却
-        if (this.toolCooldowns.spider > 0) {
-          this.toolCooldowns.spider = Math.max(0, this.toolCooldowns.spider - dt);
-        }
-        if (this.toolCooldowns.hourglass > 0) {
-          this.toolCooldowns.hourglass = Math.max(0, this.toolCooldowns.hourglass - dt);
         }
       }
 
