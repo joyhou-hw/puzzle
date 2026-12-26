@@ -1195,6 +1195,18 @@ class Game {
     this._boardDirty = true;
     this._renderHighlight();
     this._renderConveyor();
+    this._pointerRenderPending = false;
+  }
+
+  // 指针事件中延迟渲染（避免与 ticker 渲染冲突）
+  _scheduleRender() {
+    if (this._pointerRenderPending) return;
+    this._pointerRenderPending = true;
+    requestAnimationFrame(() => {
+      if (this._pointerRenderPending) {
+        this._renderAll();
+      }
+    });
   }
 
   // 按需渲染棋盘（脏标记）
@@ -2223,7 +2235,7 @@ class Game {
         this.conveyor.pause(0.5);
         this._renderConveyor();
         this._updateHighlight();
-        this._renderAll();
+        this._scheduleRender();
         return;
       }
     }
@@ -2231,6 +2243,7 @@ class Game {
 
   _onPointerMove(e) {
     if (!this.draggedPiece && !this._pressFloating) return;
+    if (!this._dragStart) return;
     const rect = this.canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
@@ -2255,15 +2268,16 @@ class Game {
     this.draggedPiece.y = py;
     // 拖动过程中只更新高亮提示，绝不判定安放
     this._updateHighlight();
-    this._renderAll();
+    this._scheduleRender();
   }
 
   _onPointerUp(e) {
+    if (!this._dragStart && !this._pressFloating) return;
     const rect = this.canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
-    const dx = px - this._dragStart.x;
-    const dy = py - this._dragStart.y;
+    const dx = px - (this._dragStart?.x ?? px);
+    const dy = py - (this._dragStart?.y ?? py);
     // 用松手坐标判断是否拖动过，不依赖 move 事件是否丢失
     const movedFar = this._dragMoved || (dx*dx + dy*dy >= 10*10);
 
@@ -2273,13 +2287,14 @@ class Game {
       if (this.floatingGem) {
         this.floatingGem.rotation = (this.floatingGem.rotation + 1) % 6;
         this._checkFloatingPlacement();
-        this._renderAll();
+        this._scheduleRender();
         this._updateUI();
       }
+      this._dragStart = null;
       return;
     }
 
-    if (!this.draggedPiece) return;
+    if (!this.draggedPiece) { this._dragStart = null; return; }
 
     // 点击传送链碎片（未拖动）→ 放回传送链末尾，前面的宝石倒流填充
     if (!movedFar && this._dragSource === 'conveyor') {
@@ -2287,7 +2302,8 @@ class Game {
       this.draggedPiece = null;
       this._dragSource = null;
       this._clearHighlight();
-      this._renderAll();
+      this._scheduleRender();
+      this._dragStart = null;
       return;
     }
 
@@ -2318,8 +2334,9 @@ class Game {
       this._clearHighlight();
       this._updateHighlight();
     }
-    this._renderAll();
+    this._scheduleRender();
     this._updateUI();
+    this._dragStart = null;
   }
 
   // 漂浮宝石旋转/翻转后：重新匹配，成功则直接镶嵌
