@@ -3657,6 +3657,13 @@ window.addEventListener('load', async () => {
     diffOverlay.classList.add('fade-out');
     setTimeout(() => diffOverlay.remove(), 400);
 
+    // 显示加载提示
+    const loadHint = document.createElement('div');
+    loadHint.className = 'loading-overlay';
+    loadHint.id = 'loading-hint';
+    loadHint.innerHTML = '<div class="loading-spinner"></div><div class="loading-text">资源正在加载中</div>';
+    document.getElementById('game-container').appendChild(loadHint);
+
     let loadedFromSave = false;
     if (preset === 'continue' && hasSave) {
       // 继续上次存档
@@ -3679,6 +3686,11 @@ window.addEventListener('load', async () => {
     }
 
     await game.startLevel(loadedFromSave);
+
+    // 移除加载提示
+    loadHint.classList.add('fade-out');
+    setTimeout(() => loadHint.remove(), 500);
+
     if (loadedFromSave) {
       setTimeout(() => game._toast(`📂 已载入存档 · 第${saved.level}关`), 500);
     } else {
