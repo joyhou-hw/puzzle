@@ -695,6 +695,15 @@ class Game {
     this._enterAnim = null;
     this._gemRain = [];
 
+    // 持久化渲染对象（避免每帧创建/销毁）
+    this._flowParts = null;
+    this._convGemSprites = [];
+    this._dragSprite = null;
+    this._floatSprite = null;
+    this._floatRing = null;
+    this._flySprites = [];
+    this._boardDirty = true;
+
     // 捣乱系统
     this._chaosTimer = 0;
     this._chaosCooldown = 20;
@@ -750,7 +759,7 @@ class Game {
     }
     // 重新渲染整个场景
     this._renderScene();
-    this._renderBoard();
+    this._boardDirty = true;
     this._renderConveyor();
   }
 
@@ -1041,6 +1050,15 @@ class Game {
   // ---- 渲染 ----
   _renderScene() {
     clearContainer(this.stage);
+    // 重置持久化渲染对象
+    this._flowParts = null;
+    this._convGemSprites = [];
+    this._dragSprite = null;
+    this._floatSprite = null;
+    this._floatRing = null;
+    this._flySprites = [];
+    this._boardDirty = true;
+
     this.bgLayer = new PIXI.Container();
     this.gemLayer = new PIXI.Container();
     this.slotLayer = new PIXI.Container();
@@ -1057,15 +1075,23 @@ class Game {
     this.stage.addChild(this.chaosLayer);
 
     this._renderBackground();
-    this._renderBoard();
+    this._boardDirty = true;
     this._renderConveyor();
   }
 
   // 统一渲染入口（拖动/旋转时调用）
   _renderAll() {
-    this._renderBoard();
+    this._boardDirty = true;
     this._renderHighlight();
     this._renderConveyor();
+  }
+
+  // 按需渲染棋盘（脏标记）
+  _renderBoardIfDirty() {
+    if (this._boardDirty) {
+      this._renderBoard();
+      this._boardDirty = false;
+    }
   }
 
   // ---- 背景渲染 ----
@@ -1571,6 +1597,9 @@ class Game {
 
         this.slotLayer.addChild(slotCont);
       }
+    // 棋盘重绘后重新创建高亮层
+    this._highlightG = null;
+    this._renderHighlight();
   }
 
   _renderClusterGlow() {
@@ -1604,7 +1633,7 @@ class Game {
         }
       }
 
-      // 外发光（3层渐变）
+      // 外发光（3层渐变）— 复用单个 Graphics
       const glow = new PIXI.Graphics();
       for (let i = 3; i >= 1; i--) {
         glow.circle(cx, cy, maxR + 4 + i * 6 + pulse * 3);
@@ -1615,108 +1644,194 @@ class Game {
   }
 
   _renderConveyor() {
-    clearContainer(this.conveyorLayer);
     const w = this.renderer.width;
     const h = this.renderer.height;
-    const slotW = this.gemScale * 2; // 宝石尺寸与凹槽 AC 轴(=2)匹配
-
-    // 绘制河流路径（贝塞尔曲线细线）
+    const slotW = this.gemScale * 2;
     const path = this.conveyor.path;
     if (!path || path.length < 2) return;
 
-    // 萤火虫光粒子流（替代线条，营造宝石漂浮在光河上的感觉）
-    const samples = 40;
+    // ---- 持久化流光粒子（复用，不再每帧创建） ----
     const flowCount = 18;
+    if (!this._flowParts || this._flowParts.length !== flowCount) {
+      // 首次或数量变化：创建持久对象
+      if (this._flowParts) {
+        for (const fp of this._flowParts) { fp.glow.destroy(); fp.dot.destroy(); fp.micro1.destroy(); fp.micro2.destroy(); }
+      }
+      this._flowParts = [];
+      for (let i = 0; i < flowCount; i++) {
+        const glow = new PIXI.Graphics();
+        const dot = new PIXI.Graphics();
+        const micro1 = new PIXI.Graphics();
+        const micro2 = new PIXI.Graphics();
+        this.conveyorLayer.addChild(glow, dot, micro1, micro2);
+        this._flowParts.push({ glow, dot, micro1, micro2 });
+      }
+    }
+
+    // 更新流光粒子位置和外观（clear + redraw，不创建新对象）
     for (let i = 0; i < flowCount; i++) {
+      const fp = this._flowParts[i];
       let ft = (this._flowOffset * 0.6 + i / flowCount) % 1;
       if (ft < 0) ft += 1;
-      const fp = this.conveyor.bezierPoint(ft);
+      const pos = this.conveyor.bezierPoint(ft);
       const tangent = this.conveyor.bezierTangent(ft);
       const fade = Math.sin(ft * Math.PI);
       const baseAlpha = 0.25 + fade * 0.55;
       const size = 2 + fade * 3;
 
-      // 光晕
-      const glow = new PIXI.Graphics();
-      glow.circle(0, 0, size * 3);
-      glow.fill({ color: 0x4aa0ff, alpha: baseAlpha * 0.15 });
-      glow.position.set(fp.x, fp.y);
-      this.conveyorLayer.addChild(glow);
+      fp.glow.clear();
+      fp.glow.circle(0, 0, size * 3);
+      fp.glow.fill({ color: 0x4aa0ff, alpha: baseAlpha * 0.15 });
+      fp.glow.position.set(pos.x, pos.y);
 
-      // 核心光点
-      const dot = new PIXI.Graphics();
-      dot.circle(0, 0, size);
-      dot.fill({ color: 0x80d8ff, alpha: baseAlpha });
-      dot.circle(0, 0, size * 0.5);
-      dot.fill({ color: 0xffffff, alpha: baseAlpha * 0.8 });
-      dot.position.set(fp.x, fp.y);
-      this.conveyorLayer.addChild(dot);
+      fp.dot.clear();
+      fp.dot.circle(0, 0, size);
+      fp.dot.fill({ color: 0x80d8ff, alpha: baseAlpha });
+      fp.dot.circle(0, 0, size * 0.5);
+      fp.dot.fill({ color: 0xffffff, alpha: baseAlpha * 0.8 });
+      fp.dot.position.set(pos.x, pos.y);
 
-      // 上下散布的伴生微光
       const nx = -Math.sin(tangent);
       const ny = Math.cos(tangent);
-      for (let k = -1; k <= 1; k += 2) {
-        const offX = nx * k * (4 + Math.sin(this._flowOffset * 3 + i) * 3);
-        const offY = ny * k * (4 + Math.cos(this._flowOffset * 2 + i) * 3);
-        const micro = new PIXI.Graphics();
-        micro.circle(0, 0, 1 + fade * 1);
-        micro.fill({ color: 0x80d8ff, alpha: baseAlpha * 0.5 });
-        micro.position.set(fp.x + offX, fp.y + offY);
-        this.conveyorLayer.addChild(micro);
-      }
+      const offX1 = nx * (4 + Math.sin(this._flowOffset * 3 + i) * 3);
+      const offY1 = ny * (4 + Math.sin(this._flowOffset * 3 + i) * 3);
+      const offX2 = -offX1, offY2 = -offY1;
+
+      fp.micro1.clear();
+      fp.micro1.circle(0, 0, 1 + fade * 1);
+      fp.micro1.fill({ color: 0x80d8ff, alpha: baseAlpha * 0.5 });
+      fp.micro1.position.set(pos.x + offX1, pos.y + offY1);
+
+      fp.micro2.clear();
+      fp.micro2.circle(0, 0, 1 + fade * 1);
+      fp.micro2.fill({ color: 0x80d8ff, alpha: baseAlpha * 0.5 });
+      fp.micro2.position.set(pos.x + offX2, pos.y + offY2);
     }
 
-    // 绘制河流上的碎片
+    // ---- 河流宝石精灵（复用，按需创建/移除） ----
+    if (!this._convGemSprites) this._convGemSprites = [];
+    const pieces = this.conveyor.pieces;
+    // 同步精灵数量与 pieces 数量
+    while (this._convGemSprites.length < pieces.length) {
+      this._convGemSprites.push(null);
+    }
+    while (this._convGemSprites.length > pieces.length) {
+      const s = this._convGemSprites.pop();
+      if (s) { this.conveyorLayer.removeChild(s); s.destroy({ children: true }); }
+    }
     this._conveyorSlots = [];
-    for (let i = 0; i < this.conveyor.pieces.length; i++) {
-      const piece = this.conveyor.pieces[i];
+    for (let i = 0; i < pieces.length; i++) {
+      const piece = pieces[i];
       const pos = this.conveyor.bezierPoint(piece.t);
-      const sprite = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.85, piece.texIdx, piece.rainbow);
-      sprite.position.set(pos.x, pos.y);
-
-      // 根据河流切线方向略微倾斜宝石
-      const tangent = this.conveyor.bezierTangent(piece.t);
-      sprite.rotation = tangent * 0.1;
-
-      sprite.alpha = 0.92;
-      this.conveyorLayer.addChild(sprite);
-      this._conveyorSlots.push({ sprite, x: pos.x, y: pos.y, piece, index: i });
-    }
-
-    // 拖拽中的宝石
-    if (this.draggedPiece) {
-      const ds = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx, this.draggedPiece.rainbow);
-      ds.position.set(this.draggedPiece.x, this.draggedPiece.y);
-      ds.alpha = 0.9;
-      ds.zIndex = 100;
-      this.conveyorLayer.addChild(ds);
-    }
-
-    // 漂浮的宝石
-    if (this.floatingGem) {
-      const fs = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx, this.floatingGem.rainbow);
-      fs.position.set(this.floatingGem.x, this.floatingGem.y);
-      fs.alpha = 0.8;
-      fs.zIndex = 90;
-      this.conveyorLayer.addChild(fs);
-
-      // 外发光呼吸效果
-      const pulse = 0.5 + 0.5 * Math.sin(this._glowPulse * 2);
-      for (let i = 2; i >= 1; i--) {
-        const ring = new PIXI.Graphics();
-        ring.circle(this.floatingGem.x, this.floatingGem.y, slotW * 0.5 + i * 6 + pulse * 4);
-        ring.stroke({ color: 0xffaa33, width: 2, alpha: (0.15 + pulse * 0.1) / i });
-        this.conveyorLayer.addChild(ring);
+      // 检查是否需要重建（类型/旋转/翻转/彩虹变化）
+      let s = this._convGemSprites[i];
+      if (!s || s._gemType !== piece.type || s._gemRot !== piece.rotation ||
+          s._gemFlip !== piece.flipped || s._gemRainbow !== !!piece.rainbow) {
+        if (s) { this.conveyorLayer.removeChild(s); s.destroy({ children: true }); }
+        s = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.85, piece.texIdx, piece.rainbow);
+        s._gemType = piece.type; s._gemRot = piece.rotation; s._gemFlip = piece.flipped; s._gemRainbow = !!piece.rainbow;
+        this.conveyorLayer.addChild(s);
+        this._convGemSprites[i] = s;
       }
+      const tangent = this.conveyor.bezierTangent(piece.t);
+      s.position.set(pos.x, pos.y);
+      s.rotation = tangent * 0.1;
+      s.alpha = 0.92;
+      this._conveyorSlots.push({ sprite: s, x: pos.x, y: pos.y, piece, index: i });
     }
 
-    // 飞回河流的宝石动画
-    for (const fg of this._flyingGems) {
-      const fs = this._createGemSprite(fg.type, fg.rotation, fg.flipped, slotW * 0.85, fg.texIdx, fg.rainbow);
-      fs.position.set(fg.x, fg.y);
-      fs.alpha = fg.alpha;
-      fs.zIndex = 80;
-      this.conveyorLayer.addChild(fs);
+    // ---- 拖拽中的宝石（复用单个精灵） ----
+    if (this.draggedPiece) {
+      if (!this._dragSprite) {
+        this._dragSprite = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx, this.draggedPiece.rainbow);
+        this._dragSprite._gemType = this.draggedPiece.type;
+        this._dragSprite._gemRot = this.draggedPiece.rotation;
+        this._dragSprite._gemFlip = this.draggedPiece.flipped;
+        this._dragSprite._gemRainbow = !!this.draggedPiece.rainbow;
+        this.conveyorLayer.addChild(this._dragSprite);
+      } else if (this._dragSprite._gemType !== this.draggedPiece.type || this._dragSprite._gemRot !== this.draggedPiece.rotation ||
+                 this._dragSprite._gemFlip !== this.draggedPiece.flipped || this._dragSprite._gemRainbow !== !!this.draggedPiece.rainbow) {
+        this._dragSprite.destroy({ children: true });
+        this._dragSprite = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx, this.draggedPiece.rainbow);
+        this._dragSprite._gemType = this.draggedPiece.type;
+        this._dragSprite._gemRot = this.draggedPiece.rotation;
+        this._dragSprite._gemFlip = this.draggedPiece.flipped;
+        this._dragSprite._gemRainbow = !!this.draggedPiece.rainbow;
+        this.conveyorLayer.addChild(this._dragSprite);
+      }
+      this._dragSprite.position.set(this.draggedPiece.x, this.draggedPiece.y);
+      this._dragSprite.alpha = 0.9;
+      this._dragSprite.zIndex = 100;
+    } else if (this._dragSprite) {
+      this._dragSprite.destroy({ children: true });
+      this._dragSprite = null;
+    }
+
+    // ---- 漂浮的宝石（复用） ----
+    if (this.floatingGem) {
+      if (!this._floatSprite) {
+        this._floatSprite = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx, this.floatingGem.rainbow);
+        this._floatSprite._gemType = this.floatingGem.type;
+        this._floatSprite._gemRot = this.floatingGem.rotation;
+        this._floatSprite._gemFlip = this.floatingGem.flipped;
+        this._floatSprite._gemRainbow = !!this.floatingGem.rainbow;
+        this.conveyorLayer.addChild(this._floatSprite);
+      } else if (this._floatSprite._gemType !== this.floatingGem.type || this._floatSprite._gemRot !== this.floatingGem.rotation ||
+                 this._floatSprite._gemFlip !== this.floatingGem.flipped || this._floatSprite._gemRainbow !== !!this.floatingGem.rainbow) {
+        this._floatSprite.destroy({ children: true });
+        this._floatSprite = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx, this.floatingGem.rainbow);
+        this._floatSprite._gemType = this.floatingGem.type;
+        this._floatSprite._gemRot = this.floatingGem.rotation;
+        this._floatSprite._gemFlip = this.floatingGem.flipped;
+        this._floatSprite._gemRainbow = !!this.floatingGem.rainbow;
+        this.conveyorLayer.addChild(this._floatSprite);
+      }
+      this._floatSprite.position.set(this.floatingGem.x, this.floatingGem.y);
+      this._floatSprite.alpha = 0.8;
+      this._floatSprite.zIndex = 90;
+    } else if (this._floatSprite) {
+      this._floatSprite.destroy({ children: true });
+      this._floatSprite = null;
+    }
+
+    // 漂浮宝石外发光环（单个复用 Graphics）
+    if (this.floatingGem) {
+      if (!this._floatRing) {
+        this._floatRing = new PIXI.Graphics();
+        this.conveyorLayer.addChild(this._floatRing);
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(this._glowPulse * 2);
+      this._floatRing.clear();
+      for (let i = 2; i >= 1; i--) {
+        this._floatRing.circle(this.floatingGem.x, this.floatingGem.y, slotW * 0.5 + i * 6 + pulse * 4);
+        this._floatRing.stroke({ color: 0xffaa33, width: 2, alpha: (0.15 + pulse * 0.1) / i });
+      }
+    } else if (this._floatRing) {
+      this._floatRing.clear();
+    }
+
+    // ---- 飞回河流的宝石（复用） ----
+    if (!this._flySprites) this._flySprites = [];
+    while (this._flySprites.length < this._flyingGems.length) {
+      this._flySprites.push(null);
+    }
+    while (this._flySprites.length > this._flyingGems.length) {
+      const s = this._flySprites.pop();
+      if (s) { this.conveyorLayer.removeChild(s); s.destroy({ children: true }); }
+    }
+    for (let i = 0; i < this._flyingGems.length; i++) {
+      const fg = this._flyingGems[i];
+      let s = this._flySprites[i];
+      if (!s || s._gemType !== fg.type || s._gemRot !== fg.rotation || s._gemFlip !== fg.flipped || s._gemRainbow !== !!fg.rainbow) {
+        if (s) { this.conveyorLayer.removeChild(s); s.destroy({ children: true }); }
+        s = this._createGemSprite(fg.type, fg.rotation, fg.flipped, slotW * 0.85, fg.texIdx, fg.rainbow);
+        s._gemType = fg.type; s._gemRot = fg.rotation; s._gemFlip = fg.flipped; s._gemRainbow = !!fg.rainbow;
+        this.conveyorLayer.addChild(s);
+        this._flySprites[i] = s;
+      }
+      s.position.set(fg.x, fg.y);
+      s.alpha = fg.alpha;
+      s.zIndex = 80;
     }
   }
 
@@ -2105,8 +2220,16 @@ class Game {
 
   // ---- 渲染高亮 ----
   _renderHighlight() {
+    // 清除旧高亮（复用持久 Graphics）
+    if (this._highlightG) {
+      this._highlightG.clear();
+    }
     if (!this._highlight || this._highlight.slots.length === 0) return;
 
+    if (!this._highlightG) {
+      this._highlightG = new PIXI.Graphics();
+      this.slotLayer.addChild(this._highlightG);
+    }
     const bcx = this._boardCenter.cx;
     const bcy = this._boardCenter.cy;
     for (const slot of this._highlight.slots) {
@@ -2114,13 +2237,11 @@ class Game {
         x: bcx + v.x * this.gemScale,
         y: bcy + v.y * this.gemScale
       }));
-      const g = new PIXI.Graphics();
-      g.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < 4; i++) g.lineTo(pts[i].x, pts[i].y);
-      g.closePath();
-      g.fill({ color: this._highlight.color, alpha: this._highlight.alpha });
-      g.stroke({ color: this._highlight.color, width: 3, alpha: 0.9 });
-      this.slotLayer.addChild(g);
+      this._highlightG.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < 4; i++) this._highlightG.lineTo(pts[i].x, pts[i].y);
+      this._highlightG.closePath();
+      this._highlightG.fill({ color: this._highlight.color, alpha: this._highlight.alpha });
+      this._highlightG.stroke({ color: this._highlight.color, width: 3, alpha: 0.9 });
     }
   }
 
@@ -2199,7 +2320,7 @@ class Game {
     this.undoCount--;
     this.score = Math.max(0, this.score - 20);
     this.combo = 0;
-    this._renderBoard();
+    this._boardDirty = true;
     this._renderConveyor();
     this._updateUI();
   }
@@ -2362,9 +2483,9 @@ class Game {
       }
       this._enterAnim = null;
       this.gameState = 'playing';
-      this._renderBoard();
+      this._boardDirty = true;
     } else {
-      this._renderBoard();
+      this._boardDirty = true;
     }
   }
 
@@ -2407,24 +2528,30 @@ class Game {
   }
 
   _renderGemRain() {
-    if (this._gemRain.length === 0) return;
-    const rainG = new PIXI.Graphics();
+    if (this._gemRain.length === 0) {
+      if (this._rainG) { this._rainG.destroy(); this._rainG = null; }
+      return;
+    }
+    if (!this._rainG) {
+      this._rainG = new PIXI.Graphics();
+      this.fxLayer.addChild(this._rainG);
+    }
+    this._rainG.clear();
     for (const g of this._gemRain) {
       if (g.delay > 0) continue;
       const s = g.size;
-      rainG.save();
-      rainG.translate(g.x, g.y);
-      rainG.rotate(g.rot);
-      rainG.moveTo(0, -s);
-      rainG.lineTo(s * 0.7, 0);
-      rainG.lineTo(0, s);
-      rainG.lineTo(-s * 0.7, 0);
-      rainG.closePath();
-      rainG.fill({ color: g.color, alpha: 0.8 });
-      rainG.stroke({ color: 0xffffff, width: 0.5, alpha: 0.5 });
-      rainG.restore();
+      this._rainG.save();
+      this._rainG.translate(g.x, g.y);
+      this._rainG.rotate(g.rot);
+      this._rainG.moveTo(0, -s);
+      this._rainG.lineTo(s * 0.7, 0);
+      this._rainG.lineTo(0, s);
+      this._rainG.lineTo(-s * 0.7, 0);
+      this._rainG.closePath();
+      this._rainG.fill({ color: g.color, alpha: 0.8 });
+      this._rainG.stroke({ color: 0xffffff, width: 0.5, alpha: 0.5 });
+      this._rainG.restore();
     }
-    this.fxLayer.addChild(rainG);
   }
 
   // ============================================================
@@ -2474,7 +2601,7 @@ class Game {
       if (aw.charge >= aw.chargeDuration) {
         this._executeChaosEffect(aw);
         this._awakenedSlots.splice(i, 1);
-        this._renderBoard();
+        this._boardDirty = true;
       }
     }
   }
@@ -2708,11 +2835,13 @@ class Game {
       }
       this._renderChaos();
 
-      // 定期重新渲染传送链（不重渲染整个棋盘，避免内存泄漏）
+      // 定期重新渲染传送链（复用对象，不创建新对象）
       this._renderTimer = (this._renderTimer || 0) + dt;
       if (this._renderTimer > 0.1) {
         this._renderTimer = 0;
-        if (this.conveyor && this.gameState === 'playing') this._renderConveyor();
+        // 棋盘仅在脏标记时重渲染
+        if (this._boardDirty) this._renderBoardIfDirty();
+        if (this.conveyor && (this.gameState === 'playing' || this.gameState === 'entering')) this._renderConveyor();
         // 凹槽发光呼吸（独立轻量层）
         if (this._clusters && this.gameState === 'playing') this._renderClusterGlow();
         this._updateUI();
