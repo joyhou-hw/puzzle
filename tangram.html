@@ -1152,8 +1152,7 @@ class Game {
         container.addChild(maskG);
         container.addChild(g);
       });
-      if (flipped) container.scale.x = -1;
-      container.rotation = rotation * 60 * DEG;
+      // transformG1s 已将旋转/翻转应用到顶点坐标，无需再旋转 container
     } else {
       // 回退：矢量绘制
       const g = new PIXI.Graphics();
@@ -1397,52 +1396,51 @@ class Game {
     const localCx = (minX + maxX) / 2;
     const localCy = (minY + maxY) / 2;
 
-    // 指针下方对应的宝石单元：包含本地中心的 G1；在边界上时取最近的
-    let lucky = -1;
-    for (let i = 0; i < transformed.length; i++) {
-      if (pointInPoly({ x: localCx, y: localCy }, transformed[i])) { lucky = i; break; }
-    }
-    if (lucky < 0) {
-      let bestD = 1e9;
-      for (let i = 0; i < transformed.length; i++) {
-        const gx = transformed[i].reduce((s,v)=>s+v.x,0)/4;
-        const gy = transformed[i].reduce((s,v)=>s+v.y,0)/4;
-        const d = (gx - localCx)**2 + (gy - localCy)**2;
-        if (d < bestD) { bestD = d; lucky = i; }
+    // 遍历所有 G1 单元作为对齐单元，找到第一个能覆盖指针下方凹槽的匹配
+    // （不同单元的 A 顶点对齐到凹槽 A 顶点后，覆盖区域不同）
+    let bestResult = null;
+
+    for (let lucky = 0; lucky < transformed.length; lucky++) {
+      // 将该单元的 A 顶点对齐到指针下方凹槽的 A 顶点
+      const anchorX = pointed.tile.verts[0].x - transformed[lucky][0].x;
+      const anchorY = pointed.tile.verts[0].y - transformed[lucky][0].y;
+
+      const result = this.board.tryMatch(
+        piece.type, piece.rotation, piece.flipped,
+        anchorX, anchorY
+      );
+
+      // 匹配结果必须覆盖指针正下方的凹槽
+      const coversPointed = !!(result.slots && result.slots.some(s => s.id === pointed.id));
+      if (!coversPointed) continue;
+
+      // 优先选择 ok 的结果；其次选 number 不一致但形状匹配的
+      if (result.ok) {
+        bestResult = result;
+        break;
+      }
+      if (!bestResult && result.slots) {
+        bestResult = result;
       }
     }
 
-    // 将宝石该单元的 A 顶点对齐到指针下方凹槽的 A 顶点，得到锚点
-    const anchorX = pointed.tile.verts[0].x - transformed[lucky][0].x;
-    const anchorY = pointed.tile.verts[0].y - transformed[lucky][0].y;
-
-    // 用该锚点做匹配判定（形状覆盖 + 邻接 + 数字）
-    const result = this.board.tryMatch(
-      piece.type, piece.rotation, piece.flipped,
-      anchorX, anchorY
-    );
-
-    // 关键约束：匹配结果必须覆盖指针正下方的凹槽。
-    // 平铺中同一顶点周围存在多个不同朝向的凹槽，若宝石朝向与指针下凹槽不一致，
-    // 顶点集合可能命中相邻的同朝向凹槽——这不是玩家指定的位置，一律视为不可放置。
-    const coversPointed = !!(result.slots && result.slots.some(s => s.id === pointed.id));
-    if (!coversPointed) {
+    if (!bestResult) {
       this._highlight = { slots: [], color: 0, alpha: 0, result: { ok: false } };
       return;
     }
 
-    if (result.ok) {
+    if (bestResult.ok) {
       // 形状+数字都匹配 → 绿色高亮
       this._highlight = {
-        slots: result.slots,
+        slots: bestResult.slots,
         color: 0x33ff66,
         alpha: 0.4,
-        result: result
+        result: bestResult
       };
-    } else if (result.reason === 'number' && result.slots) {
+    } else if (bestResult.reason === 'number' && bestResult.slots) {
       // 形状匹配但数字不一致 → 橙色高亮
       this._highlight = {
-        slots: result.slots,
+        slots: bestResult.slots,
         color: 0xffaa33,
         alpha: 0.3,
         result: { ok: false, reason: 'number' }
