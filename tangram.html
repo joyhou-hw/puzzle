@@ -547,7 +547,16 @@ class RiverSystem {
 
     // 移动所有碎片
     for (const p of this.pieces) {
-      p.t += this.speed * dt;
+      // 如果有倒流目标，加速向目标移动
+      if (p._shiftTarget !== undefined && p._shiftTarget > p.t) {
+        p.t += (p._shiftTarget - p.t) * Math.min(1, dt * 5);
+        if (p.t >= p._shiftTarget - 0.002) {
+          p.t = p._shiftTarget;
+          delete p._shiftTarget;
+        }
+      } else {
+        p.t += this.speed * dt;
+      }
     }
 
     // 走完全程的碎片直接移除（不影响游戏，传送带无限运行）
@@ -573,6 +582,22 @@ class RiverSystem {
 
   removePiece(index) {
     return this.pieces.splice(index, 1)[0];
+  }
+
+  // 拖出宝石后，前面的宝石（index 以下）前移填充空位
+  shiftForward(removedIndex) {
+    for (let i = 0; i < removedIndex && i < this.pieces.length; i++) {
+      const cur = this.pieces[i];
+      // 计算目标 t：移动到后面宝石的 t 减去间距
+      if (i + 1 < this.pieces.length) {
+        const next = this.pieces[i + 1];
+        if (next.t > cur.t) {
+          cur._shiftTarget = next.t - 0.001;
+        }
+      } else {
+        cur._shiftTarget = 1 - 0.001;
+      }
+    }
   }
 
   removeFirst() {
@@ -630,6 +655,7 @@ class Game {
     this._bgPartNames = ['bubble', 'butterfly', 'dandelion', 'feather', 'meteor', 'firefly'];
     this._fireflies = [];
     this._glowPulse = 0;
+    this._flyingGems = [];
 
     this._setupInteraction();
     this._setupUI();
@@ -1187,6 +1213,49 @@ class Game {
     }
   }
 
+  // ---- 飞回河流的宝石动画 ----
+  _returnFloatingGem() {
+    if (!this.floatingGem) return;
+    // 河流末尾位置
+    const endPos = this.conveyor.bezierPoint(1);
+    this._flyingGems.push({
+      type: this.floatingGem.type,
+      rotation: this.floatingGem.rotation,
+      flipped: this.floatingGem.flipped,
+      texIdx: this.floatingGem.texIdx,
+      x: this.floatingGem.x,
+      y: this.floatingGem.y,
+      startX: this.floatingGem.x,
+      startY: this.floatingGem.y,
+      endX: endPos.x,
+      endY: endPos.y,
+      t: 0,
+      alpha: 0.8,
+    });
+    this.floatingGem = null;
+  }
+
+  _updateFlyingGems(dt) {
+    for (let i = this._flyingGems.length - 1; i >= 0; i--) {
+      const fg = this._flyingGems[i];
+      fg.t += dt * 1.5; // 飞行速度
+      if (fg.t >= 1) {
+        // 到达河流末尾，放回传送链
+        this.conveyor.push(fg.type);
+        this._flyingGems.splice(i, 1);
+        continue;
+      }
+      // 缓动曲线（ease-in-out）
+      const t = fg.t;
+      const et = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      fg.x = fg.startX + (fg.endX - fg.startX) * et;
+      fg.y = fg.startY + (fg.endY - fg.startY) * et;
+      // 添加弧形轨迹
+      fg.y -= Math.sin(t * Math.PI) * 40;
+      fg.alpha = 0.4 + 0.4 * (1 - t);
+    }
+  }
+
   // ---- 水波纹 ----
   _spawnRipple(x, y, maxRadius) {
     const ripple = new PIXI.Graphics();
@@ -1412,40 +1481,6 @@ class Game {
       }
     }
 
-    // 入口标记 A（t=0）—— 小鸟
-    const entryPos = this.conveyor.bezierPoint(0);
-    const entryTangent = this.conveyor.bezierTangent(0);
-    if (this.textures.prop_bird) {
-      const bird = new PIXI.Sprite(this.textures.prop_bird);
-      bird.anchor.set(0.5);
-      const bSc = 28 / Math.max(bird.texture.width, bird.texture.height);
-      bird.scale.set(bSc);
-      bird.position.set(entryPos.x - Math.cos(entryTangent) * 20, entryPos.y - Math.sin(entryTangent) * 20);
-      this.conveyorLayer.addChild(bird);
-    } else {
-      const bird = new PIXI.Text({ text: '🐦', style: { fontSize: 18 } });
-      bird.anchor.set(0.5);
-      bird.position.set(entryPos.x - Math.cos(entryTangent) * 20, entryPos.y - Math.sin(entryTangent) * 20);
-      this.conveyorLayer.addChild(bird);
-    }
-
-    // 出口标记 B（t=1）—— 变色龙
-    const exitPos = this.conveyor.bezierPoint(1);
-    const exitTangent = this.conveyor.bezierTangent(1);
-    if (this.textures.prop_chameleon) {
-      const cham = new PIXI.Sprite(this.textures.prop_chameleon);
-      cham.anchor.set(0.5);
-      const cSc = 28 / Math.max(cham.texture.width, cham.texture.height);
-      cham.scale.set(cSc);
-      cham.position.set(exitPos.x + Math.cos(exitTangent) * 20, exitPos.y + Math.sin(exitTangent) * 20);
-      this.conveyorLayer.addChild(cham);
-    } else {
-      const cham = new PIXI.Text({ text: '🦎', style: { fontSize: 18 } });
-      cham.anchor.set(0.5);
-      cham.position.set(exitPos.x + Math.cos(exitTangent) * 20, exitPos.y + Math.sin(exitTangent) * 20);
-      this.conveyorLayer.addChild(cham);
-    }
-
     // 绘制河流上的碎片
     this._conveyorSlots = [];
     for (let i = 0; i < this.conveyor.pieces.length; i++) {
@@ -1479,10 +1514,24 @@ class Game {
       fs.alpha = 0.8;
       fs.zIndex = 90;
       this.conveyorLayer.addChild(fs);
-      const ring = new PIXI.Graphics();
-      ring.circle(this.floatingGem.x, this.floatingGem.y, slotW * 0.5);
-      ring.stroke({ color: 0xffaa33, width: 2, alpha: 0.5 });
-      this.conveyorLayer.addChild(ring);
+
+      // 外发光呼吸效果
+      const pulse = 0.5 + 0.5 * Math.sin(this._glowPulse * 2);
+      for (let i = 2; i >= 1; i--) {
+        const ring = new PIXI.Graphics();
+        ring.circle(this.floatingGem.x, this.floatingGem.y, slotW * 0.5 + i * 6 + pulse * 4);
+        ring.stroke({ color: 0xffaa33, width: 2, alpha: (0.15 + pulse * 0.1) / i });
+        this.conveyorLayer.addChild(ring);
+      }
+    }
+
+    // 飞回河流的宝石动画
+    for (const fg of this._flyingGems) {
+      const fs = this._createGemSprite(fg.type, fg.rotation, fg.flipped, slotW * 0.85, fg.texIdx);
+      fs.position.set(fg.x, fg.y);
+      fs.alpha = fg.alpha;
+      fs.zIndex = 80;
+      this.conveyorLayer.addChild(fs);
     }
   }
 
@@ -1621,7 +1670,13 @@ class Game {
         if (d < bestDist) { bestDist = d; bestIdx = i; }
       }
       if (bestIdx >= 0) {
+        // 如果有漂浮宝石，先飞回河流末尾
+        if (this.floatingGem) {
+          this._returnFloatingGem();
+        }
         const piece = this.conveyor.removePiece(bestIdx);
+        // 前面的宝石倒流填充空位
+        this.conveyor.shiftForward(bestIdx);
         this.draggedPiece = { ...piece, x: px, y: py };
         this._dragSource = 'conveyor';
         this.conveyor.pause(0.5);
@@ -1685,7 +1740,7 @@ class Game {
 
     if (!this.draggedPiece) return;
 
-    // 点击传送链碎片（未拖动）→ 放回传送链
+    // 点击传送链碎片（未拖动）→ 放回传送链末尾，前面的宝石倒流填充
     if (!movedFar && this._dragSource === 'conveyor') {
       this.conveyor.push(this.draggedPiece.type);
       this.draggedPiece = null;
@@ -2064,6 +2119,9 @@ class Game {
 
       // 特效更新
       this._updateFx(dt);
+
+      // 飞回宝石动画更新
+      this._updateFlyingGems(dt);
 
       // 定期重新渲染传送链
       this._renderTimer = (this._renderTimer || 0) + dt;
