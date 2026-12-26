@@ -115,6 +115,43 @@ body { display:flex; flex-direction:column; }
 }
 .loading-overlay.fade-out { animation:fadeOut .4s ease forwards; }
 @keyframes fadeOut { to{opacity:0;visibility:hidden} }
+
+/* ---- 难度选择 ---- */
+.difficulty-overlay {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:16px; background:var(--bg); z-index:150;
+  animation:fadeIn .3s ease;
+}
+.difficulty-overlay.fade-out { animation:fadeOut .4s ease forwards; }
+.difficulty-overlay h2 {
+  font-size:1.3rem; color:var(--brand-text); margin-bottom:4px; letter-spacing:2px;
+}
+.difficulty-overlay .diff-subtitle {
+  font-size:12px; color:var(--text-muted); margin-bottom:8px;
+}
+.diff-cards {
+  display:flex; flex-direction:column; gap:12px; width:90%; max-width:360px;
+}
+.diff-card {
+  display:flex; align-items:center; gap:14px; padding:16px 18px;
+  background:linear-gradient(135deg,#252640,#1a1b2e); border:1px solid var(--border);
+  border-radius:14px; cursor:pointer; transition:all .15s; position:relative; overflow:hidden;
+}
+.diff-card:active { transform:scale(.97); }
+.diff-card:disabled { opacity:.4; cursor:not-allowed; }
+.diff-card:disabled:active { transform:none; }
+.diff-card .diff-icon {
+  flex:0 0 auto; width:42px; height:42px; border-radius:12px;
+  display:flex; align-items:center; justify-content:center; font-size:22px;
+}
+.diff-card[data-diff="easy"] .diff-icon { background:rgba(82,196,26,0.18); }
+.diff-card[data-diff="hard"] .diff-icon { background:rgba(250,173,20,0.18); }
+.diff-card[data-diff="expert"] .diff-icon { background:rgba(255,77,79,0.18); }
+.diff-card[data-diff="continue"] .diff-icon { background:rgba(91,141,239,0.18); }
+.diff-card .diff-body { flex:1 1 auto; text-align:left; }
+.diff-card .diff-title { font-size:15px; font-weight:700; color:var(--text); }
+.diff-card .diff-desc { font-size:11px; color:var(--text-muted); margin-top:2px; }
+.diff-card .diff-arrow { flex:0 0 auto; color:var(--text-muted); font-size:18px; opacity:.4; }
 </style>
 </head>
 <body>
@@ -132,6 +169,44 @@ body { display:flex; flex-direction:column; }
   <div class="loading-overlay" id="loading-overlay">
     <div class="loading-spinner"></div>
     <div class="loading-text">资源正在加载中</div>
+  </div>
+  <div class="difficulty-overlay" id="difficulty-overlay" style="display:none">
+    <h2>选择难度</h2>
+    <div class="diff-subtitle">CHOOSE YOUR CHALLENGE</div>
+    <div class="diff-cards">
+      <button class="diff-card" data-diff="continue" id="diff-continue" style="display:none">
+        <div class="diff-icon">📂</div>
+        <div class="diff-body">
+          <div class="diff-title">继续上次</div>
+          <div class="diff-desc" id="diff-continue-desc">从上次退出处继续</div>
+        </div>
+        <div class="diff-arrow">›</div>
+      </button>
+      <button class="diff-card" data-diff="easy">
+        <div class="diff-icon">🌱</div>
+        <div class="diff-body">
+          <div class="diff-title">简单</div>
+          <div class="diff-desc">第1关 · 2堆30槽 · 轻松入门</div>
+        </div>
+        <div class="diff-arrow">›</div>
+      </button>
+      <button class="diff-card" data-diff="hard">
+        <div class="diff-icon">🔥</div>
+        <div class="diff-body">
+          <div class="diff-title">困难</div>
+          <div class="diff-desc">第4关 · 3堆50槽 · 挑战自我</div>
+        </div>
+        <div class="diff-arrow">›</div>
+      </button>
+      <button class="diff-card" data-diff="expert">
+        <div class="diff-icon">💎</div>
+        <div class="diff-body">
+          <div class="diff-title">专家</div>
+          <div class="diff-desc">第7关 · 4堆65槽 · 极限考验</div>
+        </div>
+        <div class="diff-arrow">›</div>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -3542,35 +3617,85 @@ class Game {
 // ============================================================
 //  启动
 // ============================================================
+// 难度配置：level=起始关卡，difficulty=难度等级
+const DIFFICULTY_PRESETS = {
+  easy:   { level: 1, difficulty: 0, label: '简单' },
+  hard:   { level: 4, difficulty: 3, label: '困难' },
+  expert: { level: 7, difficulty: 6, label: '专家' },
+};
+
 window.addEventListener('load', async () => {
   const canvas = document.getElementById('game-canvas');
   const loadingOverlay = document.getElementById('loading-overlay');
+  const diffOverlay = document.getElementById('difficulty-overlay');
   const game = new Game(canvas);
   await game.init();
-  // 加载存档进度
-  const saved = game._loadProgress();
-  let loadedFromSave = false;
-  if (saved && saved.slots && saved.slots.length > 0) {
-    // 有中途存档，恢复棋盘状态
-    game.level = saved.level || 1;
-    game.difficulty = saved.difficulty || 0;
-    game.score = saved.score || 0;
-    game._savedBgName = saved.bgName;
-    game._savedSlots = saved.slots;
-    game._savedClusterCount = saved.clusterCount;
-    game._savedNumRange = saved.numRange;
-    game._savedClusterCounts = saved.clusterCounts;
-    loadedFromSave = true;
-  }
-  await game.startLevel(loadedFromSave);
+
   // 加载完成，移除加载提示
   if (loadingOverlay) {
     loadingOverlay.classList.add('fade-out');
     setTimeout(() => loadingOverlay.remove(), 500);
   }
-  if (loadedFromSave) {
-    setTimeout(() => game._toast(`📂 已载入存档 · 第${saved.level}关`), 500);
+
+  // 检查是否有存档
+  const saved = game._loadProgress();
+  const hasSave = saved && saved.slots && saved.slots.length > 0;
+
+  // 显示"继续上次"选项
+  const continueBtn = document.getElementById('diff-continue');
+  const continueDesc = document.getElementById('diff-continue-desc');
+  if (hasSave) {
+    continueBtn.style.display = 'flex';
+    continueDesc.textContent = `第${saved.level}关 · 分数 ${saved.score || 0}`;
   }
+
+  // 显示难度选择页面
+  diffOverlay.style.display = 'flex';
+
+  // 难度选择处理
+  const startGame = async (preset) => {
+    diffOverlay.classList.add('fade-out');
+    setTimeout(() => diffOverlay.remove(), 400);
+
+    let loadedFromSave = false;
+    if (preset === 'continue' && hasSave) {
+      // 继续上次存档
+      game.level = saved.level || 1;
+      game.difficulty = saved.difficulty || 0;
+      game.score = saved.score || 0;
+      game._savedBgName = saved.bgName;
+      game._savedSlots = saved.slots;
+      game._savedClusterCount = saved.clusterCount;
+      game._savedNumRange = saved.numRange;
+      game._savedClusterCounts = saved.clusterCounts;
+      loadedFromSave = true;
+    } else {
+      // 新游戏：清除旧存档
+      game._clearProgress();
+      const p = DIFFICULTY_PRESETS[preset];
+      game.level = p.level;
+      game.difficulty = p.difficulty;
+      game.score = 0;
+    }
+
+    await game.startLevel(loadedFromSave);
+    if (loadedFromSave) {
+      setTimeout(() => game._toast(`📂 已载入存档 · 第${saved.level}关`), 500);
+    } else {
+      const p = DIFFICULTY_PRESETS[preset];
+      setTimeout(() => game._toast(`🎯 ${p.label}模式 · 第${p.level}关`), 500);
+    }
+  };
+
+  // 绑定难度选择按钮
+  diffOverlay.querySelectorAll('.diff-card').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const diff = btn.dataset.diff;
+      if (diff === 'continue' && !hasSave) return;
+      startGame(diff);
+    });
+  });
+
   // 页面隐藏/关闭时自动保存
   const autoSave = () => {
     if (game.gameState === 'playing' && game.board) {
