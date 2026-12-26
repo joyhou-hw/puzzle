@@ -711,15 +711,10 @@ class Game {
       this._texturesLoaded = false;
     }
 
-    // 加载关卡背景图片（images/backgrounds/ 下的压缩图）
+    // 背景图文件名列表（懒加载，不预加载全部）
     const bgDir = `${base}/backgrounds`;
-    const bgFiles = [];
-    try {
-      const fs = await fetch(`${bgDir}/`).catch(() => null);
-      // 无法列目录，使用预定义文件名列表
-    } catch (e) {}
-    // 预定义80张背景图文件名
-    const bgNames = [
+    this._bgDir = bgDir;
+    this._bgNames = [
       'bg_01_jiangshan','bg_02_starfall','bg_03_ocean','bg_04_cloudpeak','bg_05_desert',
       'bg_06_watertown','bg_07_oldtown','bg_08_lotus','bg_09_mistrain','bg_10_plum',
       'bg_11_snowmountain','bg_12_waterfall','bg_13_guilin','bg_14_river','bg_15_pinecloud',
@@ -737,17 +732,30 @@ class Game {
       'wc_01_meadow','wc_02_lakemtn','wc_03_cherry','wc_04_seaside','wc_05_forestmist',
       'wc_06_cottage','wc_07_autumnmaple','wc_08_aurora','wc_09_flowervalley','wc_10_sea',
     ];
-    const bgUrls = bgNames.map(n => `${bgDir}/${n}.jpg`);
+    // 打乱顺序
+    for (let i = this._bgNames.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this._bgNames[i], this._bgNames[j]] = [this._bgNames[j], this._bgNames[i]];
+    }
+    this._bgTexCache = {};
+    this._bgTextures = [];
+  }
+
+  // 懒加载当前关卡背景图
+  async _loadLevelBg() {
+    const idx = (this.level - 1) % this._bgNames.length;
+    const name = this._bgNames[idx];
+    if (this._bgTexCache[name]) {
+      this._bgTextures = [this._bgTexCache[name]];
+      return;
+    }
     try {
-      const bgTexs = await PIXI.Assets.load(bgUrls);
-      this._bgTextures = Object.values(bgTexs);
-      // 打乱顺序，使每关随机
-      for (let i = this._bgTextures.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [this._bgTextures[i], this._bgTextures[j]] = [this._bgTextures[j], this._bgTextures[i]];
-      }
+      const url = `${this._bgDir}/${name}.jpg`;
+      const tex = await PIXI.Assets.load(url);
+      this._bgTexCache[name] = tex;
+      this._bgTextures = [tex];
     } catch (e) {
-      console.warn('背景图片加载失败，使用纯色背景', e);
+      console.warn('背景图加载失败:', name, e);
       this._bgTextures = [];
     }
   }
@@ -781,8 +789,10 @@ class Game {
     return configs[idx];
   }
 
-  startLevel() {
+  async startLevel() {
     const cfg = this.getDifficultyConfig();
+    // 懒加载当前关卡背景图
+    await this._loadLevelBg();
     this.score = this.score;
     this.combo = 0;
     this.maxCombo = 0;
