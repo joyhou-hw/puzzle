@@ -3301,14 +3301,21 @@ class Game {
   }
 
   _freezeSlot(aw) {
+    // 目标可以包含已冰封的凹槽 → 击中冰封凹槽时解封
     const targets = this.board.slots.filter(s =>
-      s.state === 'active' && s.id !== aw.slot.id && !s._frozen
+      s.state === 'active' && s.id !== aw.slot.id
     );
     if (targets.length === 0) return;
     const target = targets[Math.floor(Math.random() * targets.length)];
-    // 冰封步数随难度提升
-    target._frozen = 2 + Math.floor(this.difficulty * 0.3) + Math.floor(Math.random() * 2);
-    this._toast('❄ 冰封！暂时无法镶嵌！');
+    if (target._frozen > 0) {
+      // 已冰封 → 解封
+      delete target._frozen;
+      this._toast('💧 冰封解除！');
+    } else {
+      // 未冰封 → 冰封
+      target._frozen = 2 + Math.floor(this.difficulty * 0.3) + Math.floor(Math.random() * 2);
+      this._toast('❄ 冰封！暂时无法镶嵌！');
+    }
   }
 
   _activateEmptyArea(aw) {
