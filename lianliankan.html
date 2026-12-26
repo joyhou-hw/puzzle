@@ -1345,40 +1345,44 @@ class GameRenderer {
     const container = new PIXI.Container();
     const typeIdx = (type - 1) % AVATAR_COLORS.length;
     const color = AVATAR_COLORS[typeIdx];
+    const lightColor = this.lightenColor(color, 0.25);
+
+    const cs = this.tileSize;
+    const pad = cs * 0.08;
+    const size = cs - pad * 2;
+    const half = size / 2;
+    const radius = size * 0.22;
 
     // Shadow
     const shadow = new PIXI.Graphics();
-    shadow.ellipse(0, 0, this.tileSize * 0.35, this.tileSize * 0.12);
-    shadow.fill({ color: 0x000000, alpha: 0.2 });
+    shadow.ellipse(0, half * 0.85, size * 0.35, size * 0.1);
+    shadow.fill({ color: 0x000000, alpha: 0.18 });
     container.addChild(shadow);
 
-    // Tile background (rounded rect)
+    // Colored gem background (match3 style)
     const bg = new PIXI.Graphics();
-    const half = this.tileSize * 0.42;
-    bg.roundRect(-half, -half, half * 2, half * 2, THEME.cellRadius);
-    bg.fill({ color: 0xffffff, alpha: 0.95 });
-    bg.stroke({ width: 2, color: this.lightenColor(color, 0.3), alpha: 0.8 });
+    bg.roundRect(-half, -half, size, size, radius);
+    bg.fill({ color: color, alpha: 1 });
+    bg.stroke({ width: 2, color: lightColor, alpha: 0.6 });
+    // Glossy highlight
+    bg.roundRect(-half + size * 0.12, -half + size * 0.08, size * 0.4, size * 0.3, radius * 0.5);
+    bg.fill({ color: 0xFFFFFF, alpha: 0.25 });
     container.addChild(bg);
-
-    // Bottom water reflection highlight
-    const reflect = new PIXI.Graphics();
-    reflect.roundRect(-half * 0.85, half * 0.3, half * 1.7, half * 0.35, 4);
-    reflect.fill({ color: color, alpha: 0.12 });
-    container.addChild(reflect);
 
     // Avatar sprite
     const sprite = new PIXI.Sprite(this.textures[typeIdx]);
-    const spSize = this.tileSize * 0.65;
+    const spSize = size * 0.72;
     sprite.width = spSize;
     sprite.height = spSize;
     sprite.anchor.set(0.5);
     sprite.x = 0;
-    sprite.y = -this.tileSize * 0.02;
+    sprite.y = 0;
+    sprite.alpha = 0.92;
     container.addChild(sprite);
 
     // Selected glow (initially hidden)
     const glow = new PIXI.Graphics();
-    glow.roundRect(-half - 3, -half - 3, half * 2 + 6, half * 2 + 6, THEME.cellRadius + 3);
+    glow.roundRect(-half - 3, -half - 3, size + 6, size + 6, radius + 3);
     glow.stroke({ width: 3, color: THEME.selectedGlow, alpha: 0 });
     container.addChild(glow);
 
@@ -1457,33 +1461,35 @@ class GameRenderer {
   }
 
   updateTileSize(tile) {
-    const half = this.tileSize * 0.42;
-    // Redraw background
+    const cs = this.tileSize;
+    const pad = cs * 0.08;
+    const size = cs - pad * 2;
+    const half = size / 2;
+    const radius = size * 0.22;
+    const color = tile._color;
+    const lightColor = this.lightenColor(color, 0.25);
+
+    // Redraw colored gem background
     tile._bg.clear();
-    tile._bg.roundRect(-half, -half, half * 2, half * 2, THEME.cellRadius);
-    tile._bg.fill({ color: 0xffffff, alpha: 0.95 });
-    tile._bg.stroke({ width: 2, color: this.lightenColor(tile._color, 0.3), alpha: 0.8 });
+    tile._bg.roundRect(-half, -half, size, size, radius);
+    tile._bg.fill({ color: color, alpha: 1 });
+    tile._bg.stroke({ width: 2, color: lightColor, alpha: 0.6 });
+    tile._bg.roundRect(-half + size * 0.12, -half + size * 0.08, size * 0.4, size * 0.3, radius * 0.5);
+    tile._bg.fill({ color: 0xFFFFFF, alpha: 0.25 });
 
     // Redraw glow
     tile._glow.clear();
-    tile._glow.roundRect(-half - 3, -half - 3, half * 2 + 6, half * 2 + 6, THEME.cellRadius + 3);
+    tile._glow.roundRect(-half - 3, -half - 3, size + 6, size + 6, radius + 3);
     const glowAlpha = tile._selected ? 0.9 : (tile._hintHighlight ? 0.6 : 0);
     tile._glow.stroke({ width: 3, color: tile._selected ? THEME.selectedGlow : THEME.hintColor, alpha: glowAlpha });
 
     // Redraw shadow
     tile._shadow.clear();
-    tile._shadow.ellipse(0, 0, this.tileSize * 0.35, this.tileSize * 0.12);
-    tile._shadow.fill({ color: 0x000000, alpha: 0.2 });
-
-    // Redraw reflection
-    if (tile.children[2]) {
-      tile.children[2].clear();
-      tile.children[2].roundRect(-half * 0.85, half * 0.3, half * 1.7, half * 0.35, 4);
-      tile.children[2].fill({ color: tile._color, alpha: 0.12 });
-    }
+    tile._shadow.ellipse(0, half * 0.85, size * 0.35, size * 0.1);
+    tile._shadow.fill({ color: 0x000000, alpha: 0.18 });
 
     // Resize sprite
-    const spSize = this.tileSize * 0.65;
+    const spSize = size * 0.72;
     tile._sprite.width = spSize;
     tile._sprite.height = spSize;
   }
