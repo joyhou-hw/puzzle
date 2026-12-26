@@ -710,6 +710,9 @@ class Game {
     this._enterAnim = null;
     this._gemRain = [];
 
+    // 进度存储
+    this._saveKey = 'tangram_progress';
+
     // 持久化渲染对象（避免每帧创建/销毁）
     this._flowParts = null;
     this._convGemSprites = [];
@@ -2414,6 +2417,8 @@ class Game {
     this.score += bonus;
     // 通关后 70% 概率提升难度
     if (Math.random() < 0.7) this.difficulty++;
+    // 保存进度
+    this._saveProgress();
     // 先启动宝石雨
     this._startGemRain();
     // 3秒后弹出结算弹窗
@@ -2425,6 +2430,28 @@ class Game {
         this.startLevel();
       });
     }, 3000);
+  }
+
+  // ---- 进度存储 ----
+  _saveProgress() {
+    try {
+      const data = {
+        level: this.level + 1,  // 保存下一关
+        difficulty: this.difficulty,
+        score: this.score,
+        maxCombo: this.maxCombo,
+        ts: Date.now(),
+      };
+      localStorage.setItem(this._saveKey, JSON.stringify(data));
+    } catch (e) {}
+  }
+
+  _loadProgress() {
+    try {
+      const raw = localStorage.getItem(this._saveKey);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) { return null; }
   }
 
   // ---- 特效 ----
@@ -2941,7 +2968,18 @@ window.addEventListener('load', async () => {
   const canvas = document.getElementById('game-canvas');
   const game = new Game(canvas);
   await game.init();
+  // 加载存档进度
+  const saved = game._loadProgress();
+  if (saved && saved.level > 1) {
+    game.level = saved.level;
+    game.difficulty = saved.difficulty || 0;
+    game.score = saved.score || 0;
+  }
   game.startLevel();
+  // 显示存档提示
+  if (saved && saved.level > 1) {
+    setTimeout(() => game._toast(`📂 已载入存档 · 第${saved.level}关`), 500);
+  }
   window._game = game;
 });
 </script>
