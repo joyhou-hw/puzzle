@@ -562,6 +562,16 @@ class RiverSystem {
       baseType = 'G1';
       for (let i = 0; i < shapes.length; i++) { r -= weights[i]; if (r <= 0) { baseType = shapes[i]; break; } }
     }
+    // 计算入口处最近的碎片距离，避免重叠
+    let entryT = 0;
+    if (this.pieces.length > 0) {
+      const minT = Math.min(...this.pieces.map(p => p.t));
+      if (minT < 0.06) entryT = minT; // 入口附近已有碎片，不生成
+      else entryT = 0;
+    }
+    if (entryT === 0 && this.pieces.length > 0 && Math.min(...this.pieces.map(p => p.t)) < 0.06) {
+      return false; // 入口附近太挤，拒绝生成
+    }
     this.pieces.push({
       type: baseType, rotation: 0, flipped: false, id: Math.random(),
       t: 0,  // 从入口出发，t 从 0 到 1
@@ -605,6 +615,11 @@ class RiverSystem {
   }
 
   generatePiece() {
+    // 彩蛋：强制七彩宝石（由 Game 设置）
+    if (this._forceRainbow) {
+      this._forceRainbow = false;
+      return 'RAINBOW';
+    }
     // 七彩宝石概率随难度提升（8%~23%）
     const rainbowChance = 0.08 + this.difficulty * 0.015;
     if (Math.random() < rainbowChance) return 'RAINBOW';
@@ -1411,14 +1426,17 @@ class Game {
       const fg = this._flyingGems[i];
       fg.t += dt * 1.5; // 飞行速度
       if (fg.t >= 1) {
-        // 到达河流末尾，放回传送链
-        if (fg.rainbow && this.conveyor.pieces.length < this.conveyor.maxLen) {
-          this.conveyor.pieces.push({
-            type: fg.type, rotation: 0, flipped: false, id: Math.random(),
-            t: 0, texIdx: fg.texIdx || (1 + Math.floor(Math.random() * 8)), rainbow: true,
-          });
-        } else {
-          this.conveyor.push(fg.type);
+        // 到达河流末尾，放回传送链（入口不拥挤时）
+        const minT = this.conveyor.pieces.length > 0 ? Math.min(...this.conveyor.pieces.map(p => p.t)) : 1;
+        if (this.conveyor.pieces.length < this.conveyor.maxLen && minT >= 0.06) {
+          if (fg.rainbow) {
+            this.conveyor.pieces.push({
+              type: fg.type, rotation: 0, flipped: false, id: Math.random(),
+              t: 0, texIdx: fg.texIdx || (1 + Math.floor(Math.random() * 8)), rainbow: true,
+            });
+          } else {
+            this.conveyor.push(fg.type);
+          }
         }
         this._flyingGems.splice(i, 1);
         continue;
@@ -1723,13 +1741,15 @@ class Game {
     for (let i = 0; i < pieces.length; i++) {
       const piece = pieces[i];
       const pos = this.conveyor.bezierPoint(piece.t);
-      // 检查是否需要重建（类型/旋转/翻转/彩虹变化）
+      // 检查是否需要重建（类型/旋转/翻转/彩虹变化，或七彩贴图切换）
+      const rainbowTexIdx = piece.rainbow ? (1 + Math.floor(this._rainbowHue * 4) % 8) : 0;
       let s = this._convGemSprites[i];
       if (!s || s._gemType !== piece.type || s._gemRot !== piece.rotation ||
-          s._gemFlip !== piece.flipped || s._gemRainbow !== !!piece.rainbow) {
+          s._gemFlip !== piece.flipped || s._gemRainbow !== !!piece.rainbow ||
+          (piece.rainbow && s._rainbowTex !== rainbowTexIdx)) {
         if (s) { this.conveyorLayer.removeChild(s); s.destroy({ children: true }); }
         s = this._createGemSprite(piece.type, piece.rotation, piece.flipped, slotW * 0.85, piece.texIdx, piece.rainbow);
-        s._gemType = piece.type; s._gemRot = piece.rotation; s._gemFlip = piece.flipped; s._gemRainbow = !!piece.rainbow;
+        s._gemType = piece.type; s._gemRot = piece.rotation; s._gemFlip = piece.flipped; s._gemRainbow = !!piece.rainbow; s._rainbowTex = rainbowTexIdx;
         this.conveyorLayer.addChild(s);
         this._convGemSprites[i] = s;
       }
@@ -1742,21 +1762,25 @@ class Game {
 
     // ---- 拖拽中的宝石（复用单个精灵） ----
     if (this.draggedPiece) {
+      const drTexIdx = this.draggedPiece.rainbow ? (1 + Math.floor(this._rainbowHue * 4) % 8) : 0;
       if (!this._dragSprite) {
         this._dragSprite = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx, this.draggedPiece.rainbow);
         this._dragSprite._gemType = this.draggedPiece.type;
         this._dragSprite._gemRot = this.draggedPiece.rotation;
         this._dragSprite._gemFlip = this.draggedPiece.flipped;
         this._dragSprite._gemRainbow = !!this.draggedPiece.rainbow;
+        this._dragSprite._rainbowTex = drTexIdx;
         this.conveyorLayer.addChild(this._dragSprite);
       } else if (this._dragSprite._gemType !== this.draggedPiece.type || this._dragSprite._gemRot !== this.draggedPiece.rotation ||
-                 this._dragSprite._gemFlip !== this.draggedPiece.flipped || this._dragSprite._gemRainbow !== !!this.draggedPiece.rainbow) {
+                 this._dragSprite._gemFlip !== this.draggedPiece.flipped || this._dragSprite._gemRainbow !== !!this.draggedPiece.rainbow ||
+                 (this.draggedPiece.rainbow && this._dragSprite._rainbowTex !== drTexIdx)) {
         this._dragSprite.destroy({ children: true });
         this._dragSprite = this._createGemSprite(this.draggedPiece.type, this.draggedPiece.rotation, this.draggedPiece.flipped, slotW * 0.85, this.draggedPiece.texIdx, this.draggedPiece.rainbow);
         this._dragSprite._gemType = this.draggedPiece.type;
         this._dragSprite._gemRot = this.draggedPiece.rotation;
         this._dragSprite._gemFlip = this.draggedPiece.flipped;
         this._dragSprite._gemRainbow = !!this.draggedPiece.rainbow;
+        this._dragSprite._rainbowTex = drTexIdx;
         this.conveyorLayer.addChild(this._dragSprite);
       }
       this._dragSprite.position.set(this.draggedPiece.x, this.draggedPiece.y);
@@ -1769,21 +1793,25 @@ class Game {
 
     // ---- 漂浮的宝石（复用） ----
     if (this.floatingGem) {
+      const flTexIdx = this.floatingGem.rainbow ? (1 + Math.floor(this._rainbowHue * 4) % 8) : 0;
       if (!this._floatSprite) {
         this._floatSprite = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx, this.floatingGem.rainbow);
         this._floatSprite._gemType = this.floatingGem.type;
         this._floatSprite._gemRot = this.floatingGem.rotation;
         this._floatSprite._gemFlip = this.floatingGem.flipped;
         this._floatSprite._gemRainbow = !!this.floatingGem.rainbow;
+        this._floatSprite._rainbowTex = flTexIdx;
         this.conveyorLayer.addChild(this._floatSprite);
       } else if (this._floatSprite._gemType !== this.floatingGem.type || this._floatSprite._gemRot !== this.floatingGem.rotation ||
-                 this._floatSprite._gemFlip !== this.floatingGem.flipped || this._floatSprite._gemRainbow !== !!this.floatingGem.rainbow) {
+                 this._floatSprite._gemFlip !== this.floatingGem.flipped || this._floatSprite._gemRainbow !== !!this.floatingGem.rainbow ||
+                 (this.floatingGem.rainbow && this._floatSprite._rainbowTex !== flTexIdx)) {
         this._floatSprite.destroy({ children: true });
         this._floatSprite = this._createGemSprite(this.floatingGem.type, this.floatingGem.rotation, this.floatingGem.flipped, slotW * 0.85, this.floatingGem.texIdx, this.floatingGem.rainbow);
         this._floatSprite._gemType = this.floatingGem.type;
         this._floatSprite._gemRot = this.floatingGem.rotation;
         this._floatSprite._gemFlip = this.floatingGem.flipped;
         this._floatSprite._gemRainbow = !!this.floatingGem.rainbow;
+        this._floatSprite._rainbowTex = flTexIdx;
         this.conveyorLayer.addChild(this._floatSprite);
       }
       this._floatSprite.position.set(this.floatingGem.x, this.floatingGem.y);
@@ -1856,26 +1884,66 @@ class Game {
     const container = new PIXI.Container();
 
     if (rainbow) {
-      // 七彩宝石：不断变换颜色的矢量绘制
-      const hue = (this._rainbowHue * 360) % 360;
-      const fillColor = hslToHex(hue, 85, 55);
-      const edgeColor = hslToHex((hue + 60) % 360, 90, 75);
-      const g = new PIXI.Graphics();
-      screenVerts.forEach(g1 => {
-        const pts = g1;
-        g.moveTo(pts[0].x, pts[0].y);
-        for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
-        g.closePath();
-        g.fill({ color: fillColor, alpha: 0.75 });
-        g.stroke({ color: edgeColor, width: 1.5, alpha: 0.9 });
-      });
-      container.addChild(g);
-      // 外发光环（中心在原点，因为 screenVerts 已居中）
+      // 七彩宝石：循环切换不同贴图 + 星星环绕发光
+      const texIdxR = 1 + Math.floor(this._rainbowHue * 4) % 8;
+      const tex = this.textures[`gem_tex_${texIdxR}`];
+      if (tex) {
+        // 贴图渲染（与普通宝石相同）
+        screenVerts.forEach(g1 => {
+          const pts = g1;
+          const cx = pts.reduce((s,p)=>s+p.x,0)/4;
+          const cy = pts.reduce((s,p)=>s+p.y,0)/4;
+          const bbW = Math.max(...pts.map(p=>p.x)) - Math.min(...pts.map(p=>p.x));
+          const bbH = Math.max(...pts.map(p=>p.y)) - Math.min(...pts.map(p=>p.y));
+          const bbMax = Math.max(bbW, bbH);
+          const sprite = new PIXI.Sprite(tex);
+          sprite.anchor.set(0.5);
+          const tSc = bbMax / Math.max(tex.width, tex.height) * 1.3;
+          sprite.scale.set(tSc);
+          sprite.position.set(cx, cy);
+          const maskG = new PIXI.Graphics();
+          maskG.moveTo(pts[0].x, pts[0].y);
+          for (let j=1;j<4;j++) maskG.lineTo(pts[j].x, pts[j].y);
+          maskG.closePath();
+          maskG.fill({ color: 0xffffff });
+          sprite.mask = maskG;
+          const g = new PIXI.Graphics();
+          g.moveTo(pts[0].x, pts[0].y);
+          for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
+          g.closePath();
+          g.stroke({ color: 0xffee88, width: 1.5, alpha: 0.9 });
+          container.addChild(sprite);
+          container.addChild(maskG);
+          container.addChild(g);
+        });
+      } else {
+        // 回退：矢量绘制
+        const g = new PIXI.Graphics();
+        screenVerts.forEach(g1 => {
+          const pts = g1;
+          g.moveTo(pts[0].x, pts[0].y);
+          for (let j=1;j<4;j++) g.lineTo(pts[j].x, pts[j].y);
+          g.closePath();
+          g.fill({ color: 0xffee44, alpha: 0.75 });
+          g.stroke({ color: 0xffaa00, width: 1.5, alpha: 0.9 });
+        });
+        container.addChild(g);
+      }
+      // 星星环绕发光
       const glowPulse = 0.5 + 0.5 * Math.sin(this._glowPulse * 3);
       const ringG = new PIXI.Graphics();
       ringG.circle(0, 0, sc * 0.9 + glowPulse * 6);
-      ringG.stroke({ color: fillColor, width: 2, alpha: 0.3 + glowPulse * 0.2 });
+      ringG.stroke({ color: 0xffee88, width: 2, alpha: 0.3 + glowPulse * 0.2 });
       container.addChildAt(ringG, 0);
+      // 4 颗星星环绕
+      const starG = new PIXI.Graphics();
+      for (let i = 0; i < 4; i++) {
+        const a = (this._rainbowHue * TAU + i * TAU / 4) % TAU;
+        const sr = sc * 0.8;
+        starG.star(Math.cos(a) * sr, Math.sin(a) * sr, 5, 3 + glowPulse * 1.5, 1.5);
+        starG.fill({ color: 0xffee88, alpha: 0.7 + glowPulse * 0.3 });
+      }
+      container.addChild(starG);
     } else {
       const idx = texIdx || (1 + Math.floor(Math.random() * 8));
       const tex = this.textures[`gem_tex_${idx}`];
@@ -1944,6 +2012,21 @@ class Game {
       score: document.getElementById('stat-score'),
       combo: document.getElementById('stat-combo'),
     };
+    // 彩蛋：三击关卡文字 → 下一个宝石必定七彩
+    this._levelClicks = 0;
+    this._levelClickTimer = null;
+    this._ui.level.parentElement.style.cursor = 'pointer';
+    this._ui.level.parentElement.addEventListener('click', () => {
+      this._levelClicks++;
+      if (this._levelClickTimer) clearTimeout(this._levelClickTimer);
+      this._levelClickTimer = setTimeout(() => { this._levelClicks = 0; }, 800);
+      if (this._levelClicks >= 3) {
+        this._levelClicks = 0;
+        this._forceRainbow = true;
+        if (this.conveyor) this.conveyor._forceRainbow = true;
+        this._toast('🌈 七彩彩蛋已激活！');
+      }
+    });
   }
 
   _updateUI() {
