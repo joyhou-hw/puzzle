@@ -3312,6 +3312,9 @@ class Game {
     // 随机选择效果类型
     const effects = ['lightning', 'ice', 'activate'];
     const weights = [0.45, 0.35, 0.20];
+    // 剩余活跃凹槽≤3时关闭冰封，避免冰封后无法解封导致卡死
+    const activeCount = this.board.slots.filter(s => s.state === 'active').length;
+    if (activeCount <= 3) weights[1] = 0;
     let r = Math.random(), effect = 'lightning';
     for (let i = 0; i < effects.length; i++) { r -= weights[i]; if (r <= 0) { effect = effects[i]; break; } }
 
