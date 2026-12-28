@@ -442,6 +442,8 @@ export class GameScene extends Phaser.Scene {
   /** 主更新循环 */
   update(_time: number, delta: number): void {
     if (this.isPaused || this.isGameOver) return;
+    // 升级面板打开时跳过游戏更新（但输入仍可用以点击卡片）
+    if (this.upgradeSystem.isUpgradePaused) return;
 
     // 更新背景平铺
     this.bgTile.tilePositionX = this.cameras.main.scrollX * 0.5;

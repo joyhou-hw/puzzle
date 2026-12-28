@@ -24,7 +24,8 @@ export class UpgradeSystem {
   /** 显示三选一祝福选择 */
   showUpgradeChoices(stats: PlayerStats, onSelected: (blessing: BlessingConfig) => void): void {
     this.isPaused = true;
-    this.scene.scene.pause('GameScene');
+    // 只暂停物理世界，不暂停场景，否则卡片无法点击
+    this.scene.physics.world.pause();
 
     const { width, height } = this.scene.scale;
 
@@ -124,7 +125,7 @@ export class UpgradeSystem {
       this.upgradeOverlay = null;
     }
     this.isPaused = false;
-    this.scene.scene.resume('GameScene');
+    this.scene.physics.world.resume();
   }
 
   /** 应用祝福效果 */
