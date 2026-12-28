@@ -44,6 +44,14 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
 
+    // 重置状态标志（scene.restart 不会重新实例化类，需要手动重置）
+    this.isPaused = false;
+    this.isGameOver = false;
+    this.autoCastTimer = 0;
+
+    // 确保物理世界处于运行状态
+    this.physics.world.resume();
+
     // 世界边界
     this.worldBounds = new Phaser.Geom.Rectangle(0, 0, width, height);
     this.physics.world.setBounds(0, 0, width, height);
@@ -273,7 +281,8 @@ export class GameScene extends Phaser.Scene {
     if (this.isGameOver) return;
     this.isPaused = !this.isPaused;
     if (this.isPaused) {
-      this.scene.pause();
+      // 只暂停物理世界，不暂停场景，否则暂停菜单按钮无法点击
+      this.physics.world.pause();
       this.showPauseMenu();
     }
   }
@@ -320,7 +329,7 @@ export class GameScene extends Phaser.Scene {
     resumeBtn.on('pointerdown', () => {
       overlay.destroy();
       this.isPaused = false;
-      this.scene.resume();
+      this.physics.world.resume();
     });
 
     quitBtn.setInteractive({ useHandCursor: true });
@@ -341,7 +350,8 @@ export class GameScene extends Phaser.Scene {
   /** 游戏结束 */
   private gameOver(): void {
     this.isGameOver = true;
-    this.scene.pause();
+    // 只暂停物理世界，不暂停场景，否则按钮无法点击
+    this.physics.world.pause();
 
     const { width, height } = this.scale;
 
