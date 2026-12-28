@@ -36,6 +36,8 @@ export class GameScene extends Phaser.Scene {
   private isMobile = false;
   private bgTile!: Phaser.GameObjects.TileSprite;
   private autoCastTimer = 0;
+  private worldWidth = 2400;
+  private worldHeight = 1800;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -52,18 +54,22 @@ export class GameScene extends Phaser.Scene {
     // 确保物理世界处于运行状态
     this.physics.world.resume();
 
-    // 世界边界
-    this.worldBounds = new Phaser.Geom.Rectangle(0, 0, width, height);
-    this.physics.world.setBounds(0, 0, width, height);
+    // 世界尺寸大于屏幕，实现摄像机边界滚动
+    this.worldWidth = Math.max(width * 2, 2400);
+    this.worldHeight = Math.max(height * 2, 1800);
 
-    // 背景
-    this.bgTile = this.add.tileSprite(0, 0, width, height, 'bg_tile').setOrigin(0).setAlpha(0.3);
+    // 世界边界
+    this.worldBounds = new Phaser.Geom.Rectangle(0, 0, this.worldWidth, this.worldHeight);
+    this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
+
+    // 背景铺满整个世界
+    this.bgTile = this.add.tileSprite(0, 0, this.worldWidth, this.worldHeight, 'bg_tile').setOrigin(0).setAlpha(0.3);
 
     // 空间哈希
     this.spatialHash = new SpatialHash<Enemy>(64);
 
     // 创建玩家
-    this.player = new Player(this, width / 2, height / 2);
+    this.player = new Player(this, this.worldWidth / 2, this.worldHeight / 2);
     this.player.updateVisual();
 
     // 检测移动端
@@ -109,9 +115,10 @@ export class GameScene extends Phaser.Scene {
       });
     });
 
-    // 相机跟随
+    // 相机跟随玩家，设置边界确保不显示地图外区域
     this.cameras.main.startFollow(this.player.sprite, true, 0.1, 0.1);
     this.cameras.main.setZoom(1);
+    this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
     // 开始第一波
     this.waveSystem.startFirstWave();
