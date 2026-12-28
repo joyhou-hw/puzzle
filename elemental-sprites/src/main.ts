@@ -1,0 +1,66 @@
+import * as Phaser from 'phaser';
+import { BootScene } from './scenes/BootScene';
+import { PreloadScene } from './scenes/PreloadScene';
+import { MenuScene } from './scenes/MenuScene';
+import { GameScene } from './scenes/GameScene';
+import { SettingsScene } from './scenes/SettingsScene';
+
+// Phaser 游戏配置
+const config: Phaser.Types.Core.GameConfig = {
+  type: Phaser.AUTO,
+  parent: 'game-container',
+  width: window.innerWidth,
+  height: window.innerHeight,
+  backgroundColor: '#0a0a1a',
+  physics: {
+    default: 'arcade',
+    arcade: {
+      gravity: { x: 0, y: 0 },
+      debug: false,
+    },
+  },
+  scale: {
+    mode: Phaser.Scale.RESIZE,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
+  render: {
+    pixelArt: false,
+    antialias: true,
+    roundPixels: false,
+  },
+  input: {
+    activePointers: 3,
+  },
+  scene: [BootScene, PreloadScene, MenuScene, GameScene, SettingsScene],
+};
+
+function showError(msg: string): void {
+  const loadingEl = document.getElementById('loading');
+  if (loadingEl) {
+    loadingEl.innerHTML = msg;
+    loadingEl.style.color = '#ff4466';
+    loadingEl.style.whiteSpace = 'pre-wrap';
+  }
+}
+
+try {
+  // 创建游戏实例
+  const game = new Phaser.Game(config);
+
+  // 窗口大小变化时自动调整
+  window.addEventListener('resize', () => {
+    game.scale.resize(window.innerWidth, window.innerHeight);
+  });
+
+  // Phaser 就绪后隐藏加载提示
+  game.events.once('ready', () => {
+    const loadingEl = document.getElementById('loading');
+    if (loadingEl) {
+      loadingEl.style.display = 'none';
+    }
+  });
+} catch (err) {
+  console.error('Phaser initialization error:', err);
+  const errMsg = err instanceof Error ? `${err.name}: ${err.message}\n${err.stack || ''}` : String(err);
+  showError(`游戏初始化失败:\n${errMsg}`);
+}

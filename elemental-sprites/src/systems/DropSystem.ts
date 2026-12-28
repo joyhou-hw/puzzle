@@ -1,0 +1,157 @@
+import * as Phaser from 'phaser';
+import { DROPS } from '../config/drops';
+import { DropItem } from '../objects/DropItem';
+import type { Player } from '../objects/Player';
+import { MathUtils } from '../utils/MathUtils';
+
+/**
+ * 掉落系统 — 管理掉落物生成、吸引、拾取
+ */
+export class DropSystem {
+  private scene: Phaser.Scene;
+  private player: Player;
+  private drops: DropItem[] = [];
+  private dropPool: DropItem[] = [];
+  private maxDrops = 100;
+  private magnetTimer = 0;
+  private timeSlowTimer = 0;
+
+  constructor(scene: Phaser.Scene, player: Player) {
+    this.scene = scene;
+    this.player = player;
+  }
+
+  /** 从敌人死亡生成掉落 */
+  spawnFromEnemy(x: number, y: number): void {
+    if (this.drops.length >= this.maxDrops) return;
+
+    // 随机决定掉落类型
+    for (const dropId of Object.keys(DROPS)) {
+      const config = DROPS[dropId];
+      if (Math.random() < config.dropChance) {
+        this.spawn(dropId, x + MathUtils.randomRange(-15, 15), y + MathUtils.randomRange(-15, 15));
+      }
+    }
+  }
+
+  /** 生成指定掉落物 */
+  spawn(dropId: string, x: number, y: number): void {
+    const config = DROPS[dropId];
+    if (!config) return;
+
+    let drop: DropItem;
+    if (this.dropPool.length > 0) {
+      drop = this.dropPool.pop()!;
+      drop.spawn(x, y, config);
+    } else {
+      drop = new DropItem(this.scene);
+      drop.spawn(x, y, config);
+    }
+
+    this.drops.push(drop);
+  }
+
+  /** 设置磁铁效果 */
+  activateMagnet(duration: number): void {
+    this.magnetTimer = Math.max(this.magnetTimer, duration);
+  }
+
+  /** 设置时缓效果 */
+  activateTimeSlow(factor: number, duration: number): void {
+    this.timeSlowTimer = Math.max(this.timeSlowTimer, duration);
+    // 时间减缓效果需要通知敌人系统，这里先记录
+  }
+
+  /** 更新掉落物 */
+  update(delta: number): void {
+    if (this.magnetTimer > 0) {
+      this.magnetTimer -= delta;
+    }
+
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const drop = this.drops[i];
+
+      const dx = this.player.x - drop.x;
+      const dy = this.player.y - drop.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      // 磁铁吸引
+      if (this.magnetTimer > 0) {
+        if (dist < 300) {
+          drop.attractTo(this.player.x, this.player.y, 300);
+        }
+      }
+
+      // 拾取检测
+      if (dist < this.player.radius + drop.radius + this.player.stats.pickupRange * 0.1) {
+        this.collectDrop(drop);
+        drop.deactivate();
+        this.drops.splice(i, 1);
+        this.dropPool.push(drop);
+      }
+    }
+  }
+
+  /** 拾取掉落物效果 */
+  private collectDrop(drop: DropItem): void {
+    const config = drop.config;
+    const e = config.effect;
+
+    if (e.exp) {
+      const leveledUp = this.player.addExp(e.exp);
+      if (leveledUp) {
+        // 触发升级事件
+        this.scene.events.emit('player_leveled_up');
+      }
+    }
+    if (e.heal) {
+      this.player.heal(e.heal);
+    }
+    if (e.affinityBoost) {
+      this.player.stats.elementAffinity[e.affinityBoost.element] += e.affinityBoost.amount;
+    }
+    if (e.magnetDuration) {
+      this.activateMagnet(e.magnetDuration);
+    }
+    if (e.timeSlowFactor && e.timeSlowDuration) {
+      this.activateTimeSlow(e.timeSlowFactor, e.timeSlowDuration);
+      this.scene.events.emit('time_slow_activated', e.timeSlowFactor, e.timeSlowDuration);
+    }
+
+    // 拾取闪光
+    const flash = this.scene.add
+      .circle(drop.x, drop.y, 20, config.color, 0.6)
+      .setDepth(15);
+    this.scene.tweens.add({
+      targets: flash,
+      scale: 2,
+      alpha: 0,
+      duration: 300,
+      onComplete: () => flash.destroy(),
+    });
+  }
+
+  /** 获取时缓是否激活 */
+  isTimeSlowActive(): boolean {
+    return this.timeSlowTimer > 0;
+  }
+
+  /** 更新时缓计时 */
+  updateTimeSlow(delta: number): void {
+    if (this.timeSlowTimer > 0) {
+      this.timeSlowTimer -= delta;
+    }
+  }
+
+  /** 清理 */
+  destroy(): void {
+    for (const drop of this.drops) {
+      drop.destroy();
+    }
+    for (const drop of this.dropPool) {
+      drop.destroy();
+    }
+    this.drops = [];
+    this.dropPool = [];
+  }
+}
