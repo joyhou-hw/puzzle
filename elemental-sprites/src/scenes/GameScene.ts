@@ -67,7 +67,7 @@ export class GameScene extends Phaser.Scene {
     this.player.updateVisual();
 
     // 检测移动端
-    this.isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent);
+    this.isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet|OpenHarmony|HarmonyOS/i.test(navigator.userAgent);
 
     // 初始化输入
     this.initInput();
@@ -199,11 +199,18 @@ export class GameScene extends Phaser.Scene {
     enableBtn.setInteractive({ useHandCursor: true });
     enableBtn.on('pointerdown', async () => {
       const granted = await this.tiltSensor.requestPermission();
-      overlay.destroy();
       if (granted) {
+        overlay.destroy();
+        // 设置超时回退：如果2秒内没收到传感器数据，自动切换到触控摇杆
+        this.tiltSensor.onUnavailable(() => {
+          console.warn('[GameScene] 重力传感器不可用，回退到触控摇杆');
+          this.currentControlMode = 'touch';
+          this.showFallbackNotice();
+        });
         this.tiltSensor.calibrate();
         this.showCalibrationPrompt();
       } else {
+        overlay.destroy();
         this.currentControlMode = 'touch';
       }
     });
@@ -213,6 +220,23 @@ export class GameScene extends Phaser.Scene {
       overlay.destroy();
       this.currentControlMode = 'touch';
     });
+  }
+
+  /** 显示传感器不可用提示 */
+  private showFallbackNotice(): void {
+    const { width, height } = this.scale;
+    const notice = this.add
+      .text(width / 2, height * 0.3, '重力传感器不可用\n已切换为触控摇杆', {
+        fontSize: '16px',
+        color: '#ff9800',
+        align: 'center',
+        backgroundColor: '#000000',
+        padding: { x: 16, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setDepth(200);
+
+    this.time.delayedCall(2500, () => notice.destroy());
   }
 
   /** 显示校准提示 */

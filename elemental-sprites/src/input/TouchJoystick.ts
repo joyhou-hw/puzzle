@@ -42,7 +42,7 @@ export class TouchJoystick {
   }
 
   private detectMobile(): boolean {
-    return /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent);
+    return /Android|iPhone|iPad|iPod|Mobile|Tablet|OpenHarmony|HarmonyOS/i.test(navigator.userAgent);
   }
 
   private createJoysticks(): void {

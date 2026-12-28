@@ -4,6 +4,11 @@ import { MathUtils } from '../utils/MathUtils';
 /**
  * 重力传感器模块（移动端）
  * 使用 DeviceOrientationEvent 的 beta/gamma 计算倾斜
+ *
+ * 注意：鸿蒙系统浏览器的传感器支持情况：
+ * - 系统浏览器不提供网页传感器授权链路，deviceorientation 事件不触发
+ * - 应用内 ArkWeb 需要宿主声明权限并配置 onPermissionRequest
+ * - 因此需要传感器可用性检测 + 超时回退到触控摇杆
  */
 export class TiltSensor {
   private enabled = false;
@@ -28,6 +33,11 @@ export class TiltSensor {
   private yInvert = false;
   private maxTilt = 45; // 度
   private filterAlpha = 0.2; // 低通滤波系数
+
+  // 传感器数据接收检测
+  private hasReceivedData = false;
+  private dataCheckTimer: number | null = null;
+  private readonly dataCheckTimeout = 2000; // 2秒内没收到数据则判定不可用
 
   // 回调
   private onUnavailableCallback: (() => void) | null = null;
@@ -90,15 +100,29 @@ export class TiltSensor {
       }
     }
 
-    // Android 不需要权限
+    // Android / 鸿蒙 不需要权限
     this.permissionGranted = true;
     this.startListening();
+
+    // 鸿蒙等系统浏览器可能不触发 deviceorientation 事件
+    // 设置超时检测：如果 2 秒内没收到传感器数据，回调通知不可用
+    this.hasReceivedData = false;
+    this.dataCheckTimer = window.setTimeout(() => {
+      if (!this.hasReceivedData) {
+        console.warn('[TiltSensor] 传感器未响应，可能不支持（鸿蒙系统浏览器）');
+        this.stopListening();
+        this.permissionGranted = false;
+        this.onUnavailableCallback?.();
+      }
+    }, this.dataCheckTimeout);
+
     return true;
   }
 
   /** 开始监听 */
   private startListening(): void {
     window.addEventListener('deviceorientation', this.handleOrientation, true);
+    window.addEventListener('deviceorientationabsolute', this.handleOrientation, true);
     window.addEventListener('orientationchange', this.handleOrientationChange);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.enabled = true;
@@ -107,13 +131,30 @@ export class TiltSensor {
   /** 停止监听 */
   stopListening(): void {
     window.removeEventListener('deviceorientation', this.handleOrientation, true);
+    window.removeEventListener('deviceorientationabsolute', this.handleOrientation, true);
     window.removeEventListener('orientationchange', this.handleOrientationChange);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.enabled = false;
+
+    // 清理超时定时器
+    if (this.dataCheckTimer !== null) {
+      clearTimeout(this.dataCheckTimer);
+      this.dataCheckTimer = null;
+    }
   }
 
   private handleOrientation = (event: DeviceOrientationEvent): void => {
     if (event.beta === null || event.gamma === null) return;
+
+    // 标记已收到数据（用于超时检测）
+    if (!this.hasReceivedData) {
+      this.hasReceivedData = true;
+      if (this.dataCheckTimer !== null) {
+        clearTimeout(this.dataCheckTimer);
+        this.dataCheckTimer = null;
+      }
+    }
+
     this.rawBeta = event.beta;
     this.rawGamma = event.gamma;
   };
@@ -211,5 +252,10 @@ export class TiltSensor {
 
   get isEnabled(): boolean {
     return this.enabled;
+  }
+
+  /** 是否真正在接收传感器数据 */
+  get isReceivingData(): boolean {
+    return this.hasReceivedData;
   }
 }
