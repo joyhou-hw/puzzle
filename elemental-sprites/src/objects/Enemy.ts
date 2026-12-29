@@ -100,6 +100,10 @@ export class Enemy {
   private bossIntroActive = false;
   private bossIntroTimer = 0;
 
+  // 危险预警
+  private dangerWarning = false;
+  private dangerFlashTimer = 0;
+
   // 飞行浮动
   private floatBaseY = 0;
 
@@ -139,7 +143,8 @@ export class Enemy {
 
     if (this.useTexture) {
       // 贴图模式: 创建 Image 作为主体渲染
-      const displaySize = config.radius * 2;
+      // 增大显示尺寸 — 原来的 radius*2 太小，改为 radius*2.6
+      const displaySize = config.radius * 2.6;
       const img = scene.add.image(0, 0, textureKey);
       img.setOrigin(0.5);
       // 缩放贴图到目标显示尺寸
@@ -148,6 +153,9 @@ export class Enemy {
       img.setScale(scale);
       img.setDepth(5);
       this.enemyImage = img;
+
+      // 贴图模式下仍绘制发光底光（增强可见度）
+      this.glow.setBlendMode(Phaser.BlendModes.ADD);
 
       // 将 glow 和 enemyImage 加入容器
       this.container.add([this.glow, this.enemyImage]);
@@ -199,16 +207,28 @@ export class Enemy {
 
   /** 绘制外发光 */
   private drawGlow(): void {
-    if (this.useTexture) return; // 贴图模式: 不需要绘制
     this.glow.clear();
     const r = this.visualConfig.size;
     const alpha = this.visualConfig.glowAlpha;
 
-    // 多层渐变光圈
-    for (let i = 0; i < 4; i++) {
-      const ratio = 1 - i / 4;
-      this.glow.fillStyle(this.baseColor, alpha * ratio * 0.3);
-      this.glow.fillCircle(0, 0, r * (1.8 - i * 0.2));
+    if (this.useTexture) {
+      // 贴图模式: 绘制增强发光底光
+      const glowR = r * 1.5;
+      for (let i = 0; i < 5; i++) {
+        const ratio = 1 - i / 5;
+        this.glow.fillStyle(this.baseColor, alpha * ratio * 0.5);
+        this.glow.fillCircle(0, 0, glowR * (1 - i * 0.12));
+      }
+      // 核心光斑
+      this.glow.fillStyle(this.baseColor, 0.2);
+      this.glow.fillCircle(0, 0, r * 0.8);
+    } else {
+      // Graphics 模式: 原有多层渐变光圈
+      for (let i = 0; i < 4; i++) {
+        const ratio = 1 - i / 4;
+        this.glow.fillStyle(this.baseColor, alpha * ratio * 0.3);
+        this.glow.fillCircle(0, 0, r * (1.8 - i * 0.2));
+      }
     }
   }
 
@@ -1271,7 +1291,7 @@ export class Enemy {
     this.updateHpBar();
   }
 
-  /** 更新视觉动画 (旋转 + 呼吸脉冲 + 受伤闪烁) */
+  /** 更新视觉动画 (旋转 + 呼吸脉冲 + 受伤闪烁 + 危险预警) */
   private updateVisual(delta: number): void {
     const dt = delta / 1000;
 
@@ -1304,8 +1324,26 @@ export class Enemy {
       }
     }
 
+    // 危险预警：距离玩家很近时，红色脉冲闪烁
+    if (this.dangerWarning) {
+      this.dangerFlashTimer += delta;
+      const flashAlpha = Math.abs(Math.sin(this.dangerFlashTimer / 150)) * 0.5;
+      this.glow.setAlpha(0.5 + flashAlpha);
+    } else {
+      this.glow.setAlpha(1);
+    }
+
     // 同步容器位置到 sprite 物理位置
     this.container.setPosition(this.sprite.x, this.sprite.y);
+  }
+
+  /** 设置危险预警状态（由GameScene根据距离设置） */
+  setDangerWarning(danger: boolean): void {
+    this.dangerWarning = danger;
+    if (!danger) {
+      this.dangerFlashTimer = 0;
+      this.glow.setAlpha(1);
+    }
   }
 
   /** 更新血条 */
@@ -1424,6 +1462,10 @@ export class Enemy {
     this.invisibleTimer = 0;
     this.regenAccumulator = 0;
     this.abilityCooldowns.clear();
+
+    // 重置危险预警
+    this.dangerWarning = false;
+    this.dangerFlashTimer = 0;
 
     // 清理残影
     for (const afterimage of this.teleportAfterimages) {

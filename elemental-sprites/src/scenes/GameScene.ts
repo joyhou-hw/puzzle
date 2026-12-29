@@ -26,6 +26,7 @@ import type { DifficultyConfig } from '../config/difficulty';
 import { BULLET_TYPE_ORDER } from '../config/bullet-types';
 import type { BulletType } from '../config/bullet-types';
 import { SKILL_TREE_DATA } from '../systems/SkillTree';
+import { BLESSINGS } from '../config/blessings';
 import { MathUtils } from '../utils/MathUtils';
 import type { ElementType, DifficultyLevel } from '../types';
 import { DirectionArrow } from '../effects/DirectionArrow';
@@ -523,9 +524,16 @@ export class GameScene extends Phaser.Scene {
         }
         if (!allocated) break; // 没有可分配的节点，退出循环
       }
+
+      // 简单/普通模式：自动随机选择一个祝福，不弹窗
+      const blessings = MathUtils.shuffle([...BLESSINGS]);
+      const randomBlessing = blessings[0];
+      this.upgradeSystem.applyBlessing(this.player.stats, randomBlessing);
+      this.showAutoSelectEffect(`自动获得: ${randomBlessing.name}`);
+      return;
     }
 
-    // 所有难度都显示祝福选择面板
+    // 困难/专家模式：显示祝福选择面板
     this.upgradeSystem.showUpgradeChoices(this.player.stats, () => {
       // 祝福选择完成
     });
@@ -1006,6 +1014,9 @@ export class GameScene extends Phaser.Scene {
     // 更新敌人系统
     this.enemySystem.update(delta);
 
+    // 更新危险预警 — 距离玩家过近的敌人闪烁
+    this.updateDangerWarnings();
+
     // 更新法术系统
     this.spellSystem.update(delta, this.worldBounds, this.enemySystem.getEnemies());
 
@@ -1141,6 +1152,20 @@ export class GameScene extends Phaser.Scene {
           this.spriteStateController.triggerEvent('cast');
         }
       }
+    }
+  }
+
+  /** 更新危险预警 — 距离玩家过近的敌人闪烁 */
+  private updateDangerWarnings(): void {
+    const enemies = this.enemySystem.getEnemies();
+    const dangerDist = 80; // 距离阈值
+
+    for (const enemy of enemies) {
+      if (!enemy.isAlive()) continue;
+      const dx = enemy.x - this.player.x;
+      const dy = enemy.y - this.player.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      enemy.setDangerWarning(dist < dangerDist);
     }
   }
 
