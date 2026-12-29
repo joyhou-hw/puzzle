@@ -9,6 +9,7 @@ import type { DifficultyLevel } from '../types';
 // 主菜单场景 — 简化两步选择
 // 步骤1: 主菜单 (新游戏 / 继续存档 / 设置)
 // 步骤2: 难度+地图合一选择
+// 全屏自适应缩放，适配手机/折叠屏
 // ============================================================
 
 const THEME = {
@@ -34,6 +35,7 @@ export class MenuScene extends Phaser.Scene {
   private selectedMapId: string | null = null;
   private stepContainer!: Phaser.GameObjects.Container;
   private titleText?: Phaser.GameObjects.Text;
+  private scaleHandler!: () => void;
 
   constructor() {
     super({ key: 'MenuScene' });
@@ -50,6 +52,31 @@ export class MenuScene extends Phaser.Scene {
 
     this.stepContainer = this.add.container(0, 0);
     this.showStep('main');
+
+    // 监听屏幕大小变化，自动重建UI
+    this.scaleHandler = () => this.refreshLayout();
+    this.scale.on('resize', this.scaleHandler);
+  }
+
+  /** 屏幕大小变化时刷新布局 */
+  private refreshLayout(): void {
+    // 重新绘制背景
+    const { width, height } = this.scale;
+    // 清除旧的背景并重建
+    this.children.list
+      .filter((c) => c instanceof Phaser.GameObjects.Rectangle || c instanceof Phaser.GameObjects.TileSprite)
+      .forEach((c) => {
+        if (c.depth < 0) c.destroy();
+      });
+
+    this.add.rectangle(0, 0, width, height, THEME.bg).setOrigin(0).setDepth(-10);
+    this.add
+      .tileSprite(0, 0, width, height, 'bg_tile')
+      .setOrigin(0)
+      .setAlpha(0.12)
+      .setDepth(-9);
+
+    this.showStep(this.currentStep);
   }
 
   private showStep(step: MenuStep): void {
@@ -67,6 +94,17 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
+  /** 计算自适应缩放因子 */
+  private getScaleFactor(): number {
+    const { width, height } = this.scale;
+    const minDim = Math.min(width, height);
+    // 基准: 400px => 1.0, 800px => 1.0, 1200px => 1.2
+    if (minDim < 360) return 0.7;
+    if (minDim < 480) return 0.8;
+    if (minDim < 720) return 0.9;
+    return 1.0;
+  }
+
   // ============================================================
   // 步骤1: 主菜单
   // ============================================================
@@ -74,21 +112,24 @@ export class MenuScene extends Phaser.Scene {
   private buildMainMenu(): void {
     const { width, height } = this.scale;
     const cx = width / 2;
+    const sf = this.getScaleFactor();
 
     this.titleText = this.add
       .text(cx, height * 0.18, '元素精灵', {
-        fontSize: '52px',
+        fontSize: `${Math.round(52 * sf)}px`,
         color: THEME.accent,
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(this.titleText);
 
-    this.add
-      .text(cx, height * 0.18 + 55, '魔法射击', {
-        fontSize: '30px',
+    const subtitle = this.add
+      .text(cx, height * 0.18 + 55 * sf, '魔法射击', {
+        fontSize: `${Math.round(30 * sf)}px`,
         color: '#aa9aff',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(subtitle);
 
     if (this.titleText) {
       this.tweens.add({
@@ -102,24 +143,26 @@ export class MenuScene extends Phaser.Scene {
     }
 
     const iconY = height * 0.35;
-    const iconSpacing = 55;
+    const iconSpacing = Math.round(55 * sf);
     const iconStartX = cx - ((ELEMENT_ORDER.length - 1) * iconSpacing) / 2;
 
     ELEMENT_ORDER.forEach((elementKey, i) => {
       const el = ELEMENTS[elementKey];
       const icon = this.add.image(iconStartX + i * iconSpacing, iconY, 'projectile_fire');
-      icon.setTint(el.color).setScale(0.7);
+      icon.setTint(el.color).setScale(0.7 * sf);
+      this.stepContainer.add(icon);
 
-      this.add
-        .text(iconStartX + i * iconSpacing, iconY + 30, el.name, {
-          fontSize: '12px',
+      const label = this.add
+        .text(iconStartX + i * iconSpacing, iconY + 30 * sf, el.name, {
+          fontSize: `${Math.round(12 * sf)}px`,
           color: THEME.textMuted,
         })
         .setOrigin(0.5);
+      this.stepContainer.add(label);
 
       this.tweens.add({
         targets: icon,
-        y: iconY - 6,
+        y: iconY - 6 * sf,
         duration: 1500 + i * 200,
         yoyo: true,
         repeat: -1,
@@ -130,7 +173,7 @@ export class MenuScene extends Phaser.Scene {
     const hasSave = SaveManager.loadGameProgress() !== null;
 
     const btnY = height * 0.52;
-    const btnSpacing = 70;
+    const btnSpacing = Math.round(70 * sf);
 
     this.createMenuButton(cx, btnY, '新游戏', true, () => {
       this.selectedDifficulty = null;
@@ -148,7 +191,7 @@ export class MenuScene extends Phaser.Scene {
 
     this.add
       .text(cx, height - 30, '原创作品 · 仅供学习交流', {
-        fontSize: '12px',
+        fontSize: `${Math.round(12 * sf)}px`,
         color: THEME.textMuted,
       })
       .setOrigin(0.5);
@@ -161,28 +204,29 @@ export class MenuScene extends Phaser.Scene {
   private buildSelectPage(): void {
     const { width, height } = this.scale;
     const cx = width / 2;
+    const sf = this.getScaleFactor();
 
     // ── 顶部标题 ────────────────────────────
-    this.add
-      .text(cx, height * 0.06, '选择难度和地图', {
-        fontSize: '32px',
+    const title = this.add
+      .text(cx, height * 0.05, '选择难度和地图', {
+        fontSize: `${Math.round(28 * sf)}px`,
         color: THEME.accent,
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(title);
 
     // ── 难度选择区 (上半部分) ──────────────────
-    this.add
-      .text(cx, height * 0.13, '难度', {
-        fontSize: '18px',
-        color: THEME.textSecondary,
-      })
-      .setOrigin(0.5);
+    const diffLabel = this.add.text(cx, height * 0.12, '难度', {
+      fontSize: `${Math.round(16 * sf)}px`,
+      color: THEME.textSecondary,
+    }).setOrigin(0.5);
+    this.stepContainer.add(diffLabel);
 
-    // 4个难度卡片横排
-    const dCardW = 140;
-    const dCardH = 90;
-    const dGap = 16;
+    // 4个难度卡片横排 — 自适应宽度
+    const dCardW = Math.min(140, (width - 40) / 4 - 8) * sf;
+    const dCardH = 90 * sf;
+    const dGap = 10 * sf;
     const dTotalW = DIFFICULTY_ORDER.length * dCardW + (DIFFICULTY_ORDER.length - 1) * dGap;
     const dStartX = cx - dTotalW / 2;
     const dCardY = height * 0.22;
@@ -190,27 +234,26 @@ export class MenuScene extends Phaser.Scene {
     DIFFICULTY_ORDER.forEach((level, i) => {
       const config = DIFFICULTIES[level];
       const x = dStartX + i * (dCardW + dGap) + dCardW / 2;
-      this.createDifficultyCard(x, dCardY, dCardW, dCardH, config, level);
+      this.createDifficultyCard(x, dCardY, dCardW, dCardH, config, level, sf);
     });
 
     // ── 地图选择区 (下半部分) ──────────────────
-    this.add
-      .text(cx, height * 0.38, '地图', {
-        fontSize: '18px',
-        color: THEME.textSecondary,
-      })
-      .setOrigin(0.5);
+    const mapLabel = this.add.text(cx, height * 0.36, '地图', {
+      fontSize: `${Math.round(16 * sf)}px`,
+      color: THEME.textSecondary,
+    }).setOrigin(0.5);
+    this.stepContainer.add(mapLabel);
 
-    // 7张地图卡片，2行(4+3)
-    const mCardW = 130;
-    const mCardH = 100;
-    const mGapX = 14;
-    const mGapY = 14;
+    // 7张地图卡片 — 2行(4+3)，自适应宽度
+    const mCardW = Math.min(130, (width - 30) / 4 - 8) * sf;
+    const mCardH = 95 * sf;
+    const mGapX = 10 * sf;
+    const mGapY = 10 * sf;
 
     const row1Count = 4;
     const row1TotalW = row1Count * mCardW + (row1Count - 1) * mGapX;
     const row1StartX = cx - row1TotalW / 2;
-    const row1Y = height * 0.46;
+    const row1Y = height * 0.44;
 
     const row2Count = 3;
     const row2TotalW = row2Count * mCardW + (row2Count - 1) * mGapX;
@@ -231,17 +274,17 @@ export class MenuScene extends Phaser.Scene {
         y = row2Y;
       }
 
-      this.createMapCard(x, y, mCardW, mCardH, config, mapId);
+      this.createMapCard(x, y, mCardW, mCardH, config, mapId, sf);
     });
 
     // ── 底部按钮 ──────────────────────────────
-    const btnY = height * 0.9;
+    const btnY = height * 0.92;
 
-    this.createMenuButton(cx - 110, btnY, '返回', true, () => {
+    this.createMenuButton(cx - 100 * sf, btnY, '返回', true, () => {
       this.showStep('main');
     });
 
-    const startBtn = this.createMenuButton(cx + 110, btnY, '开始游戏', this.selectedDifficulty !== null && this.selectedMapId !== null, () => {
+    const startBtn = this.createMenuButton(cx + 100 * sf, btnY, '开始游戏', this.selectedDifficulty !== null && this.selectedMapId !== null, () => {
       this.startNewGame();
     });
     if (this.selectedDifficulty === null || this.selectedMapId === null) {
@@ -260,17 +303,19 @@ export class MenuScene extends Phaser.Scene {
     enabled: boolean,
     onClick: () => void,
   ): Phaser.GameObjects.Text {
-    const fontSize = label.length > 4 ? '24px' : '26px';
+    const sf = this.getScaleFactor();
+    const fontSize = label.length > 4 ? `${Math.round(22 * sf)}px` : `${Math.round(24 * sf)}px`;
 
     const btn = this.add
       .text(x, y, label, {
         fontSize,
         color: enabled ? THEME.textPrimary : THEME.textMuted,
         backgroundColor: enabled ? THEME.btnBg : THEME.btnDisabled,
-        padding: { x: 28, y: 12 },
+        padding: { x: Math.round(24 * sf), y: Math.round(10 * sf) },
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(btn);
 
     if (enabled) {
       btn.setInteractive({ useHandCursor: true });
@@ -309,52 +354,53 @@ export class MenuScene extends Phaser.Scene {
     h: number,
     config: (typeof DIFFICULTIES)[DifficultyLevel],
     level: DifficultyLevel,
+    sf: number,
   ): void {
     const isSelected = this.selectedDifficulty === level;
 
-    // 卡片背景
     const bg = this.add
       .rectangle(x, y, w, h, THEME.card, 1)
       .setStrokeStyle(3, isSelected ? THEME.borderActive : THEME.border);
+    this.stepContainer.add(bg);
 
-    // 顶部颜色条
     const colorBar = this.add
-      .rectangle(x, y - h / 2 + 5, w - 12, 4, Phaser.Display.Color.HexStringToColor(config.color).color)
+      .rectangle(x, y - h / 2 + 5 * sf, w - 12 * sf, 4 * sf, Phaser.Display.Color.HexStringToColor(config.color).color)
       .setOrigin(0.5);
+    this.stepContainer.add(colorBar);
 
-    // 难度名称
     const nameText = this.add
-      .text(x, y - 12, config.name, {
-        fontSize: '24px',
+      .text(x, y - 12 * sf, config.name, {
+        fontSize: `${Math.round(20 * sf)}px`,
         color: config.color,
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(nameText);
 
-    // 简短描述 (一行)
     const shortDesc: Record<DifficultyLevel, string> = {
-      easy: '自动升级 · 自动复活',
-      normal: '自动升级 · 自动复活',
-      hard: '手动升级 · 自动复活',
-      expert: '手动升级 · 掉装备',
+      easy: '自动升级\n自动复活',
+      normal: '自动升级\n自动复活',
+      hard: '手动升级\n自动复活',
+      expert: '手动升级\n掉装备',
     };
 
     const descText = this.add
-      .text(x, y + 18, shortDesc[level], {
-        fontSize: '12px',
+      .text(x, y + 12 * sf, shortDesc[level], {
+        fontSize: `${Math.round(10 * sf)}px`,
         color: THEME.textSecondary,
         align: 'center',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(descText);
 
-    // 选中标记
     const checkText = this.add
-      .text(x, y + h / 2 - 14, isSelected ? '✓' : '', {
-        fontSize: '16px',
+      .text(x, y + h / 2 - 12 * sf, isSelected ? '✓' : '', {
+        fontSize: `${Math.round(14 * sf)}px`,
         color: THEME.borderActiveText,
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(checkText);
 
     const objects = [bg, colorBar, nameText, descText, checkText];
 
@@ -393,46 +439,47 @@ export class MenuScene extends Phaser.Scene {
     h: number,
     config: (typeof MAPS)[string],
     mapId: string,
+    sf: number,
   ): void {
     const isSelected = this.selectedMapId === mapId;
 
-    // 卡片背景
     const bg = this.add
       .rectangle(x, y, w, h, THEME.card, 1)
       .setStrokeStyle(3, isSelected ? THEME.borderActive : THEME.border);
+    this.stepContainer.add(bg);
 
-    // 粒子颜色标识
     const colorDot = this.add
-      .circle(x, y - h / 2 + 16, 7, config.particleColor)
+      .circle(x, y - h / 2 + 16 * sf, 6 * sf, config.particleColor)
       .setStrokeStyle(2, 0xffffff);
+    this.stepContainer.add(colorDot);
 
-    // 地图名称
     const nameText = this.add
-      .text(x, y - 2, config.name, {
-        fontSize: '16px',
+      .text(x, y - 2 * sf, config.name, {
+        fontSize: `${Math.round(14 * sf)}px`,
         color: THEME.textPrimary,
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(nameText);
 
-    // 简短描述
     const descText = this.add
-      .text(x, y + 18, config.description, {
-        fontSize: '11px',
+      .text(x, y + 14 * sf, config.description, {
+        fontSize: `${Math.round(10 * sf)}px`,
         color: THEME.textSecondary,
         align: 'center',
-        wordWrap: { width: w - 14 },
+        wordWrap: { width: w - 14 * sf },
       })
       .setOrigin(0.5, 0.5);
+    this.stepContainer.add(descText);
 
-    // 选中标记
     const checkText = this.add
-      .text(x, y + h / 2 - 12, isSelected ? '✓' : '', {
-        fontSize: '14px',
+      .text(x, y + h / 2 - 12 * sf, isSelected ? '✓' : '', {
+        fontSize: `${Math.round(12 * sf)}px`,
         color: THEME.borderActiveText,
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
+    this.stepContainer.add(checkText);
 
     const objects = [bg, colorDot, nameText, descText, checkText];
 
@@ -486,5 +533,11 @@ export class MenuScene extends Phaser.Scene {
       mapId,
       loadSave: true,
     });
+  }
+
+  shutdown(): void {
+    if (this.scaleHandler) {
+      this.scale.off('resize', this.scaleHandler);
+    }
   }
 }

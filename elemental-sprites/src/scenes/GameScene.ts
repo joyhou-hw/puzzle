@@ -76,9 +76,6 @@ export class GameScene extends Phaser.Scene {
   // 元素解锁状态
   private unlockedElements: Set<ElementType> = new Set(['fire']);
 
-  // 子弹类型HUD显示
-  private bulletTypeText!: Phaser.GameObjects.Text;
-
   // 死亡复活: 保留进度，不需重新开始
   private deathCount = 0;
 
@@ -311,21 +308,6 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setZoom(1);
     this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-    // 子弹类型HUD显示 (固定在屏幕上)
-    this.bulletTypeText = this.add
-      .text(width / 2, height - 80, '子弹: 普通弹', {
-        fontSize: '16px',
-        color: '#ffffff',
-        fontStyle: 'bold',
-        stroke: '#000000',
-        strokeThickness: 3,
-        backgroundColor: '#00000088',
-        padding: { x: 10, y: 4 },
-      })
-      .setOrigin(0.5)
-      .setDepth(50)
-      .setScrollFactor(0);
-
     // 开始第一波
     this.waveSystem.startFirstWave();
 
@@ -337,6 +319,12 @@ export class GameScene extends Phaser.Scene {
     // 加载设置
     const settings = SaveManager.getSettings();
     this.applySettings(settings);
+
+    // 监听屏幕大小变化，自动调整HUD和触控
+    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+      if (this.hudManager) this.hudManager.resize();
+      if (this.touchJoystick) this.touchJoystick.resize();
+    });
   }
 
   /** 检查元素解锁 */
@@ -370,6 +358,10 @@ export class GameScene extends Phaser.Scene {
   private initInput(): void {
     if (this.isMobile) {
       this.touchJoystick = new TouchJoystick(this);
+      this.touchJoystick.setSwitchCallbacks(
+        () => this.cycleBulletType(),
+        () => this.cycleElementTouch(),
+      );
       this.currentControlMode = 'touch';
     } else {
       this.keyboardMouse = new KeyboardMouse(this);
@@ -1036,8 +1028,14 @@ export class GameScene extends Phaser.Scene {
     // Iter5: 被动能力 — 生命再生
     this.applyPassiveAbilities(delta);
 
-    // 更新 HUD
-    this.hudManager.update(this.waveSystem.wave, this.waveSystem.kills, this.waveSystem.getRemainingTime());
+    // 更新HUD（含子弹类型和护盾）
+    const bulletConfig = this.bulletSystem.getBulletTypeConfig();
+    this.hudManager.update(
+      this.waveSystem.wave,
+      this.waveSystem.kills,
+      this.waveSystem.getRemainingTime(),
+      bulletConfig,
+    );
 
     // 检查满蓝 — 触发满蓝视觉 (5秒冷却，避免每帧触发)
     if (this.player.stats.mana >= this.player.stats.maxMana) {
@@ -1082,14 +1080,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 更新子弹类型HUD显示 */
   private updateBulletTypeHUD(): void {
-    if (!this.bulletTypeText) return;
-    const config = this.bulletSystem.getBulletTypeConfig();
-    const colorHex = '#' + config.color.toString(16).padStart(6, '0');
-    const bulletTypeStr = `子弹: ${config.name} [TAB切换]`;
-    if (this.bulletTypeText.text !== bulletTypeStr) {
-      this.bulletTypeText.setText(bulletTypeStr);
-      this.bulletTypeText.setColor(colorHex);
-    }
+    // 子弹类型已合并到HUDManager中显示
   }
 
   /** 处理输入 */
@@ -1117,7 +1108,8 @@ export class GameScene extends Phaser.Scene {
       const move = this.touchJoystick.getMoveVector();
       moveX = move.x;
       moveY = move.y;
-      aimAngle = this.touchJoystick.getAimAngle(this.player.x, this.player.y);
+      // 触控模式：自动瞄准最近敌人
+      aimAngle = this.findNearestEnemyAngle();
       isFiring = this.touchJoystick.isShooting();
     }
 
@@ -1150,6 +1142,43 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  /** 查找最近敌人角度（触控模式自动瞄准） */
+  private findNearestEnemyAngle(): number | null {
+    const enemies = this.enemySystem.getEnemies();
+    if (enemies.length === 0) return null;
+
+    let nearest: Enemy | null = null;
+    let minDist = Infinity;
+    for (const enemy of enemies) {
+      const dx = enemy.x - this.player.x;
+      const dy = enemy.y - this.player.y;
+      const dist = dx * dx + dy * dy;
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = enemy;
+      }
+    }
+
+    if (!nearest) return null;
+    return Math.atan2(nearest.y - this.player.y, nearest.x - this.player.x);
+  }
+
+  /** 切换子弹类型（触控用） */
+  private cycleBulletType(): void {
+    this.bulletSystem.cycleBulletType();
+    this.updateBulletTypeHUD();
+  }
+
+  /** 切换元素（触控用） */
+  private cycleElementTouch(): void {
+    const unlocked = Array.from(this.unlockedElements);
+    if (unlocked.length <= 1) return;
+    const currentIdx = unlocked.indexOf(this.player.stats.currentElement);
+    const nextIdx = (currentIdx + 1) % unlocked.length;
+    this.player.stats.currentElement = unlocked[nextIdx];
+    this.player.updateVisual();
   }
 
   /** 场景关闭时清理 */

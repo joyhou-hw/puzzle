@@ -52,6 +52,20 @@ try {
     game.scale.resize(window.innerWidth, window.innerHeight);
   });
 
+  // 屏幕旋转（移动端）
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+      game.scale.resize(window.innerWidth, window.innerHeight);
+    }, 100);
+  });
+
+  // 可视视口变化（折叠屏展开/收起、地址栏隐藏等）
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => {
+      game.scale.resize(window.visualViewport!.width, window.visualViewport!.height);
+    });
+  }
+
   // Phaser 就绪后隐藏加载提示
   game.events.once('ready', () => {
     const loadingEl = document.getElementById('loading');
