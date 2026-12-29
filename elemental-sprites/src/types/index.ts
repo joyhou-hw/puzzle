@@ -68,6 +68,11 @@ export type DropType =
 export type ControlMode = 'auto' | 'tilt' | 'touch';
 
 /**
+ * 难度等级
+ */
+export type DifficultyLevel = 'easy' | 'normal' | 'hard' | 'expert';
+
+/**
  * 技能树路径
  */
 export type SkillTreePath = 'element' | 'combat' | 'survival';
@@ -582,6 +587,9 @@ export interface SaveData {
   skillTreeAllocated?: Record<string, number>;
   // 已解锁的元素定义
   discoveredElements?: ElementType[];
+  // 当前难度和地图（用于继续存档）
+  currentDifficulty?: DifficultyLevel;
+  currentMapId?: string;
 }
 
 // ------------------------------------------------------------

@@ -19,6 +19,13 @@ export class EnemySystem {
   private onEnemyDeath: ((x: number, y: number, config: EnemyConfig) => void) | null = null;
   private onPlayerHit: (() => void) | null = null;
 
+  // 难度倍率
+  private hpMultiplier = 1;
+  private damageMultiplier = 1;
+  private speedMultiplier = 1;
+  // 复活倒计时期间敌人是否退避（不攻击玩家）
+  private retreating = false;
+
   constructor(
     scene: Phaser.Scene,
     player: Player,
@@ -27,6 +34,23 @@ export class EnemySystem {
     this.scene = scene;
     this.player = player;
     this.spatialHash = spatialHash;
+  }
+
+  /**
+   * 设置难度倍率 — 在创建敌人时应用
+   * @param hp      敌人HP倍率
+   * @param damage  敌人伤害倍率
+   * @param speed   敌人速度倍率
+   */
+  setDifficultyMultiplier(hp: number, damage: number, speed: number): void {
+    this.hpMultiplier = hp;
+    this.damageMultiplier = damage;
+    this.speedMultiplier = speed;
+  }
+
+  /** 设置敌人是否退避（复活倒计时期间敌人向地图边缘移动，不攻击玩家） */
+  setRetreating(retreating: boolean): void {
+    this.retreating = retreating;
   }
 
   /** 设置死亡回调 */
@@ -46,13 +70,21 @@ export class EnemySystem {
 
     if (this.enemies.length >= this.maxEnemies) return null;
 
+    // 应用难度倍率，创建调整后的配置副本
+    const scaledConfig: EnemyConfig = {
+      ...config,
+      hp: Math.round(config.hp * this.hpMultiplier),
+      damage: Math.round(config.damage * this.damageMultiplier),
+      speed: config.speed * this.speedMultiplier,
+    };
+
     // 从对象池获取或创建
     let enemy: Enemy;
     if (this.enemyPool.length > 0) {
       enemy = this.enemyPool.pop()!;
-      enemy.reset(x, y, config);
+      enemy.reset(x, y, scaledConfig);
     } else {
-      enemy = new Enemy(this.scene, x, y, config);
+      enemy = new Enemy(this.scene, x, y, scaledConfig);
     }
 
     this.enemies.push(enemy);
@@ -72,6 +104,36 @@ export class EnemySystem {
   update(delta: number): void {
     // 重建空间哈希
     this.spatialHash.clear();
+
+    // 退避模式下让敌人向地图边缘移动（不攻击玩家）
+    if (this.retreating) {
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const enemy = this.enemies[i];
+
+        if (!enemy.isAlive()) {
+          this.onEnemyDeath?.(enemy.x, enemy.y, enemy.config);
+          enemy.deactivate();
+          this.enemies.splice(i, 1);
+          this.enemyPool.push(enemy);
+          continue;
+        }
+
+        // 朝远离玩家的方向移动
+        const dx = enemy.x - this.player.x;
+        const dy = enemy.y - this.player.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const body = enemy.sprite.body as Phaser.Physics.Arcade.Body;
+        if (dist > 0) {
+          body.setVelocity(
+            (dx / dist) * enemy.config.speed,
+            (dy / dist) * enemy.config.speed,
+          );
+        }
+
+        this.spatialHash.insert(enemy);
+      }
+      return;
+    }
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const enemy = this.enemies[i];

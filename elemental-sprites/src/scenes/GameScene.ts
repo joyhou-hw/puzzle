@@ -22,7 +22,14 @@ import { GearSystem } from '../systems/GearSystem';
 import { AbilitySystem } from '../systems/AbilitySystem';
 import { CharacterSystem } from '../systems/CharacterSystem';
 import { EquipmentPanel } from '../ui/EquipmentPanel';
-import type { ElementType } from '../types';
+import { getDifficultyConfig } from '../config/difficulty';
+import type { DifficultyConfig } from '../config/difficulty';
+import { BLESSINGS } from '../config/blessings';
+import { BULLET_TYPE_ORDER } from '../config/bullet-types';
+import type { BulletType } from '../config/bullet-types';
+import { SKILL_TREE_DATA } from '../systems/SkillTree';
+import { MathUtils } from '../utils/MathUtils';
+import type { ElementType, DifficultyLevel } from '../types';
 
 /**
  * 游戏主场景 — 核心游戏循环
@@ -75,6 +82,20 @@ export class GameScene extends Phaser.Scene {
   // 死亡复活: 保留进度，不需重新开始
   private deathCount = 0;
 
+  // 难度与场景数据
+  private difficulty: DifficultyLevel = 'normal';
+  private mapId: string = 'crystal_grassland';
+  private loadSave = false;
+  private difficultyConfig!: DifficultyConfig;
+
+  // 自动切换子弹计时器
+  private autoBulletTimer = 0;
+  private autoBulletInterval = 15000; // 15秒
+
+  // 自动复活倒计时
+  private reviveCountdownTimer = 0;
+  private reviveCountdownOverlay: Phaser.GameObjects.Container | null = null;
+
   constructor() {
     super({ key: 'GameScene' });
   }
@@ -82,10 +103,19 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
 
+    // ── 1. 接收场景数据 ──
+    const data = this.scene.settings.data as { difficulty?: string; mapId?: string; loadSave?: boolean };
+    this.difficulty = (data.difficulty || 'normal') as DifficultyLevel;
+    this.mapId = data.mapId || 'crystal_grassland';
+    this.loadSave = data.loadSave || false;
+    this.difficultyConfig = getDifficultyConfig(this.difficulty);
+
     // 重置状态
     this.isPaused = false;
     this.isGameOver = false;
     this.autoCastTimer = 0;
+    this.autoBulletTimer = 0;
+    this.reviveCountdownTimer = 0;
     this.unlockedElements = new Set(['fire']);
 
     this.physics.world.resume();
@@ -126,6 +156,11 @@ export class GameScene extends Phaser.Scene {
     this.player = new Player(this, this.worldWidth / 2, this.worldHeight / 2);
     this.player.updateVisual();
 
+    // ── 2. 应用难度参数到玩家 ──
+    this.player.stats.maxHp += this.difficultyConfig.playerHpBonus;
+    this.player.stats.hp = this.player.stats.maxHp;
+    this.player.stats.manaRegen += this.difficultyConfig.playerManaRegenBonus;
+
     // 检测移动端
     this.isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet|OpenHarmony|HarmonyOS/i.test(navigator.userAgent);
 
@@ -143,6 +178,17 @@ export class GameScene extends Phaser.Scene {
 
     this.dropSystem = new DropSystem(this, this.player, this.gearSystem);
     this.upgradeSystem = new UpgradeSystem(this);
+
+    // ── 3. 应用难度参数到敌人系统 ──
+    this.enemySystem.setDifficultyMultiplier(
+      this.difficultyConfig.enemyHpMultiplier,
+      this.difficultyConfig.enemyDamageMultiplier,
+      this.difficultyConfig.enemySpeedMultiplier,
+    );
+
+    // ── 4. 应用难度参数到掉落系统 ──
+    this.dropSystem.setDropRateMultiplier(this.difficultyConfig.dropRateMultiplier);
+    this.dropSystem.setExpMultiplier(this.difficultyConfig.expMultiplier);
 
     // 道具效果系统 (需在 DropSystem 之后创建，监听 powerup_collected 事件)
     this.powerUpSystem = new PowerUpSystem(this, this.player, this.enemySystem);
@@ -267,6 +313,11 @@ export class GameScene extends Phaser.Scene {
 
     // 开始第一波
     this.waveSystem.startFirstWave();
+
+    // ── 10. 存档载入 ──
+    if (this.loadSave) {
+      this.loadGameProgress();
+    }
 
     // 加载设置
     const settings = SaveManager.getSettings();
@@ -580,9 +631,114 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showUpgradeChoices(): void {
+    // ── 5. 自动选择升级 ──
+    if (this.difficultyConfig.autoSelectUpgrades) {
+      // 自动随机选择一个祝福
+      const blessings = MathUtils.shuffle(BLESSINGS);
+      const blessing = blessings[0];
+      this.upgradeSystem.applyBlessing(this.player.stats, blessing);
+
+      // 自动分配技能点
+      const stm = this.upgradeSystem.getSkillTreeManager();
+      while (stm.getSkillPoints() > 0) {
+        let allocated = false;
+        for (const nodeId of Object.keys(SKILL_TREE_DATA)) {
+          if (stm.canAllocate(nodeId)) {
+            stm.allocate(nodeId);
+            this.upgradeSystem.applySkillNodeEffects(this.player.stats);
+            allocated = true;
+            break;
+          }
+        }
+        if (!allocated) break; // 没有可分配的节点，退出循环
+      }
+
+      // 显示全屏提示
+      this.showAutoSelectEffect(`获得${blessing.name}！`);
+      return;
+    }
+
     this.upgradeSystem.showUpgradeChoices(this.player.stats, () => {
       // 祝福选择完成
     });
+  }
+
+  /**
+   * ── 7. 全屏特效提示 ──
+   * 全屏半透明闪光 + 大字提示(48px)从中心缩放出现 + 2秒后淡出消失 + 粒子效果
+   */
+  private showAutoSelectEffect(text: string): void {
+    const { width, height } = this.scale;
+
+    // 全屏半透明闪光
+    const flash = this.add
+      .rectangle(0, 0, width, height, 0xffffff, 0.3)
+      .setOrigin(0)
+      .setDepth(199)
+      .setScrollFactor(0);
+
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 500,
+      ease: 'Quad.easeOut',
+      onComplete: () => flash.destroy(),
+    });
+
+    // 大字提示 (48px) — 从中心缩放出现
+    const bigText = this.add
+      .text(width / 2, height / 2, text, {
+        fontSize: '48px',
+        color: '#ffd700',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setDepth(200)
+      .setScrollFactor(0)
+      .setScale(0);
+
+    this.tweens.add({
+      targets: bigText,
+      scale: 1,
+      duration: 300,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        // 2秒后淡出消失
+        this.tweens.add({
+          targets: bigText,
+          alpha: 0,
+          y: height / 2 - 30,
+          duration: 500,
+          delay: 1500,
+          ease: 'Quad.easeIn',
+          onComplete: () => bigText.destroy(),
+        });
+      },
+    });
+
+    // 粒子效果 — 从中心向外扩散
+    const particleCount = 16;
+    for (let i = 0; i < particleCount; i++) {
+      const angle = (i / particleCount) * Math.PI * 2;
+      const speed = 120 + Math.random() * 80;
+      const particle = this.add
+        .circle(width / 2, height / 2, 4, 0xffd700, 0.9)
+        .setDepth(201)
+        .setScrollFactor(0);
+
+      this.tweens.add({
+        targets: particle,
+        x: width / 2 + Math.cos(angle) * speed,
+        y: height / 2 + Math.sin(angle) * speed,
+        alpha: 0,
+        scale: 0.2,
+        duration: 800,
+        ease: 'Quad.easeOut',
+        onComplete: () => particle.destroy(),
+      });
+    }
   }
 
   private gameOver(): void {
@@ -599,6 +755,17 @@ export class GameScene extends Phaser.Scene {
     // 重置相机
     this.cameras.main.shake(0, 0);
     this.cameras.main.setZoom(1);
+
+    // ── 9. 专家难度死亡掉落 ──
+    if (this.difficultyConfig.dropItemsOnDeath) {
+      this.dropItemsOnDeath();
+    }
+
+    // ── 8. 自动复活 ──
+    if (this.difficultyConfig.autoRevive && this.difficultyConfig.reviveCountdown > 0) {
+      this.showAutoReviveCountdown();
+      return;
+    }
 
     const { width, height } = this.scale;
 
@@ -719,6 +886,174 @@ export class GameScene extends Phaser.Scene {
     menuBtn.on('pointerdown', menuAction);
   }
 
+  /**
+   * ── 8. 自动复活倒计时 ──
+   * 显示倒计时"X秒后自动复活..."，倒计时结束后自动复活
+   * 倒计时期间敌人向地图边缘移动（不攻击玩家）
+   */
+  private showAutoReviveCountdown(): void {
+    const { width, height } = this.scale;
+    this.reviveCountdownTimer = this.difficultyConfig.reviveCountdown;
+
+    // 让敌人退避（向远离玩家方向移动，不攻击）
+    this.enemySystem.setRetreating(true);
+
+    const overlay = this.add.container(0, 0).setDepth(100);
+    overlay.setScrollFactor(0);
+    this.reviveCountdownOverlay = overlay;
+
+    const bg = this.add
+      .rectangle(0, 0, width, height, 0x000000, 0.7)
+      .setOrigin(0)
+      .setDepth(100)
+      .setScrollFactor(0);
+    overlay.add(bg);
+
+    const title = this.add
+      .text(width / 2, height * 0.35, '你倒下了！', {
+        fontSize: '36px',
+        color: '#ff4466',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(101)
+      .setScrollFactor(0);
+    overlay.add(title);
+
+    const countdownText = this.add
+      .text(width / 2, height * 0.5, '', {
+        fontSize: '32px',
+        color: '#ffd700',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(101)
+      .setScrollFactor(0);
+    overlay.add(countdownText);
+
+    // 倒计时更新
+    const updateCountdown = () => {
+      if (this.reviveCountdownTimer <= 0) {
+        // 倒计时结束，自动复活
+        if (this.reviveCountdownOverlay) {
+          this.reviveCountdownOverlay.destroy();
+          this.reviveCountdownOverlay = null;
+        }
+        this.enemySystem.setRetreating(false);
+
+        // 复活
+        this.player.revive();
+        this.spriteStateController.setActive(true);
+        this.spriteStateController.triggerEvent('revive');
+        this.enemySystem.clearNearbyEnemies(this.player.x, this.player.y, 200);
+        this.isGameOver = false;
+        this.physics.world.resume();
+        return;
+      }
+
+      const seconds = Math.ceil(this.reviveCountdownTimer / 1000);
+      countdownText.setText(`${seconds}秒后自动复活...`);
+
+      this.time.delayedCall(100, updateCountdown);
+    };
+
+    // 不暂停物理世界，让敌人可以退避移动
+    this.isGameOver = true;
+    updateCountdown();
+  }
+
+  /**
+   * ── 9. 专家难度死亡掉落 ──
+   * 死亡时随机掉落1-2个背包中的装备到地上
+   */
+  private dropItemsOnDeath(): void {
+    const inventory = this.gearSystem.getInventory();
+    if (inventory.length === 0) return;
+
+    const dropCount = Math.min(inventory.length, 1 + Math.floor(Math.random() * 2));
+    const shuffled = MathUtils.shuffle(inventory);
+
+    // 掉落物ID到稀有度的映射
+    const rarityDropMap: Record<string, string> = {
+      normal: 'gear_normal',
+      magic: 'gear_magic',
+      rare: 'gear_rare',
+      epic: 'gear_epic',
+      legendary: 'gear_legendary',
+    };
+
+    for (let i = 0; i < dropCount; i++) {
+      const gear = shuffled[i];
+      // 从背包中移除
+      this.gearSystem.removeFromInventory(gear);
+
+      // 在玩家附近随机位置掉落到地上
+      const offsetX = (Math.random() - 0.5) * 100;
+      const offsetY = (Math.random() - 0.5) * 100;
+      const dropId = rarityDropMap[gear.rarity] || 'gear_normal';
+      this.dropSystem.spawn(dropId, this.player.x + offsetX, this.player.y + offsetY);
+
+      // 通过事件通知装备系统
+      this.events.emit('gear_dropped', gear);
+    }
+  }
+
+  /**
+   * ── 10. 存档载入 ──
+   * 读取 SaveManager.loadGameProgress()
+   * 恢复: unlockedElements, inventory, abilities, skillTreeAllocated
+   * 恢复: player.stats.level, skill points
+   */
+  private loadGameProgress(): void {
+    const progress = SaveManager.loadGameProgress();
+    if (!progress) return;
+
+    // 恢复已解锁元素
+    if (progress.unlockedElements && progress.unlockedElements.length > 0) {
+      this.unlockedElements = new Set(progress.unlockedElements);
+      this.player.stats.unlockedElements = Array.from(this.unlockedElements);
+
+      // 更新卫星系统
+      const activeElements = [this.player.stats.currentElement, ...Array.from(this.unlockedElements)].slice(0, 3);
+      this.satelliteSystem.setActiveElements(activeElements);
+    }
+
+    // 恢复背包
+    if (progress.inventory) {
+      for (const gear of progress.inventory) {
+        this.gearSystem.addToInventory(gear);
+      }
+    }
+
+    // 恢复能力
+    if (progress.acquiredAbilities) {
+      this.player.stats.abilities = [];
+      // 能力ID列表保存到 stats 中供后续使用
+      this.player.stats.activeAbilities = progress.activeAbilities;
+    }
+
+    // 恢复技能树分配
+    if (progress.skillTreeAllocated) {
+      this.upgradeSystem.loadFromSave(progress.skillTreeAllocated, 0);
+      // 重新应用技能树效果
+      this.upgradeSystem.applySkillNodeEffects(this.player.stats);
+    }
+
+    // 恢复多角色存档中的等级信息
+    if (progress.characters) {
+      const charSave = progress.characters;
+      const activeSlot = charSave.activeSlot;
+      if (charSave.characters[activeSlot]) {
+        this.player.stats.level = charSave.sharedLevel;
+        this.player.stats.exp = charSave.sharedExp;
+        this.player.stats.expToNext = Math.floor(50 * Math.pow(1.3, charSave.sharedLevel - 1));
+        this.upgradeSystem.addSkillPoints(charSave.sharedSkillPoints);
+      }
+    }
+  }
+
   private applySettings(settings: ReturnType<typeof SaveManager.getSettings>): void {
     if (this.tiltSensor) {
       this.tiltSensor.setParams({
@@ -731,8 +1066,46 @@ export class GameScene extends Phaser.Scene {
 
   /** 主更新循环 */
   update(_time: number, delta: number): void {
-    if (this.isPaused || this.isGameOver) return;
+    if (this.isPaused) return;
+
+    // 自动复活倒计时期间仍需更新（敌人退避等）
+    if (this.isGameOver) {
+      if (this.reviveCountdownTimer > 0) {
+        this.reviveCountdownTimer -= delta;
+        // 更新背景
+        this.bgTile.tilePositionX = this.cameras.main.scrollX * 0.5;
+        this.bgTile.tilePositionY = this.cameras.main.scrollY * 0.5;
+        // 更新敌人系统（退避模式）
+        this.enemySystem.update(delta);
+        // 更新粒子系统
+        this.particleSystem.update(
+          delta,
+          this.satelliteSystem.getVisibleSatellites(),
+          this.player.x,
+          this.player.y,
+          ELEMENTS[this.player.stats.currentElement].color,
+        );
+        return;
+      }
+      return;
+    }
     if (this.upgradeSystem.isUpgradePaused) return;
+
+    // ── 6. 自动切换子弹类型 ──
+    if (this.difficultyConfig.autoSelectBullets) {
+      this.autoBulletTimer += delta;
+      if (this.autoBulletTimer >= this.autoBulletInterval) {
+        this.autoBulletTimer = 0;
+        // 随机选择一个不同于当前的子弹类型
+        const otherTypes = BULLET_TYPE_ORDER.filter((t) => t !== this.bulletSystem.getBulletType());
+        if (otherTypes.length > 0) {
+          const newType = otherTypes[Math.floor(Math.random() * otherTypes.length)] as BulletType;
+          this.bulletSystem.setBulletType(newType);
+          const config = this.bulletSystem.getBulletTypeConfig();
+          this.showAutoSelectEffect(`子弹切换：${config.name}！`);
+        }
+      }
+    }
 
     // 更新背景
     this.bgTile.tilePositionX = this.cameras.main.scrollX * 0.5;

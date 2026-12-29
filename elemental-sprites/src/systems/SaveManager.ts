@@ -4,6 +4,7 @@ import type {
   GearItem,
   GearSlot,
   MultiCharacterSave,
+  DifficultyLevel,
 } from '../types';
 
 // ============================================================
@@ -23,6 +24,8 @@ export interface GameProgressData {
   activeAbilities: string[];
   skillTreeAllocated: Record<string, number>;
   characters?: MultiCharacterSave;
+  currentDifficulty?: DifficultyLevel;
+  currentMapId?: string;
 }
 
 /** 全部合法的元素类型，用于数据完整性校验 */
@@ -238,8 +241,15 @@ export class SaveManager {
 
   /**
    * 保存游戏进度 (元素解锁 / 背包 / 能力 / 技能树 / 角色)
+   * @param gameState 游戏进度数据
+   * @param difficulty 当前难度（可选，保存到存档供"继续存档"使用）
+   * @param mapId 当前地图ID（可选，保存到存档供"继续存档"使用）
    */
-  static saveGameProgress(gameState: GameProgressData): void {
+  static saveGameProgress(
+    gameState: GameProgressData,
+    difficulty?: DifficultyLevel,
+    mapId?: string,
+  ): void {
     this.data.unlockedElements = [...gameState.unlockedElements];
     this.data.inventory = gameState.inventory.map((item) => ({
       ...item,
@@ -250,6 +260,12 @@ export class SaveManager {
     this.data.skillTreeAllocated = { ...gameState.skillTreeAllocated };
     if (gameState.characters) {
       this.data.characters = gameState.characters;
+    }
+    if (difficulty !== undefined) {
+      this.data.currentDifficulty = difficulty;
+    }
+    if (mapId !== undefined) {
+      this.data.currentMapId = mapId;
     }
     this.save();
   }
@@ -287,6 +303,8 @@ export class SaveManager {
       characters: isValidMultiCharacterSave(this.data.characters)
         ? this.data.characters
         : undefined,
+      currentDifficulty: this.data.currentDifficulty,
+      currentMapId: this.data.currentMapId,
     };
   }
 
@@ -395,5 +413,23 @@ export class SaveManager {
     return isValidSkillTreeAllocated(this.data.skillTreeAllocated)
       ? { ...this.data.skillTreeAllocated }
       : {};
+  }
+
+  // ============================================================
+  // 当前难度和地图 (用于"继续存档"功能)
+  // ============================================================
+
+  /**
+   * 获取存档中保存的当前难度；不存在返回 null
+   */
+  static getCurrentDifficulty(): DifficultyLevel | null {
+    return this.data.currentDifficulty ?? null;
+  }
+
+  /**
+   * 获取存档中保存的当前地图ID；不存在返回 null
+   */
+  static getCurrentMapId(): string | null {
+    return this.data.currentMapId ?? null;
   }
 }

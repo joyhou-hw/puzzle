@@ -19,12 +19,26 @@ export class DropSystem {
   private magnetTimer = 0;
   private timeSlowTimer = 0;
 
+  // 难度倍率
+  private dropRateMultiplier = 1;
+  private expMultiplier = 1;
+
   constructor(scene: Phaser.Scene, player: Player, gearSystem?: GearSystem) {
     this.scene = scene;
     this.player = player;
     if (gearSystem) {
       this.gearSystem = gearSystem;
     }
+  }
+
+  /** 设置掉率倍率 */
+  setDropRateMultiplier(multiplier: number): void {
+    this.dropRateMultiplier = multiplier;
+  }
+
+  /** 设置经验倍率 */
+  setExpMultiplier(multiplier: number): void {
+    this.expMultiplier = multiplier;
   }
 
   /** 设置装备系统引用 */
@@ -36,10 +50,10 @@ export class DropSystem {
   spawnFromEnemy(x: number, y: number): void {
     if (this.drops.length >= this.maxDrops) return;
 
-    // 随机决定掉落类型
+    // 随机决定掉落类型，应用掉率倍率
     for (const dropId of Object.keys(DROPS)) {
       const config = DROPS[dropId];
-      if (Math.random() < config.dropChance) {
+      if (Math.random() < config.dropChance * this.dropRateMultiplier) {
         this.spawn(dropId, x + MathUtils.randomRange(-15, 15), y + MathUtils.randomRange(-15, 15));
       }
     }
@@ -134,7 +148,7 @@ export class DropSystem {
     }
 
     if (e.exp) {
-      const leveledUp = this.player.addExp(e.exp);
+      const leveledUp = this.player.addExp(Math.round(e.exp * this.expMultiplier));
       if (leveledUp) {
         // 触发升级事件
         this.scene.events.emit('player_leveled_up');
