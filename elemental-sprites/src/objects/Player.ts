@@ -84,14 +84,14 @@ export class Player {
     body.setCircle(14, 18, 18);
     body.setCollideWorldBounds(true);
 
-    // 初始属性
+    // 初始属性 (小朋友友好难度: 高血量)
     this.stats = {
-      hp: 100,
-      maxHp: 100,
+      hp: 200,
+      maxHp: 200,
       mana: 100,
       maxMana: 100,
-      manaRegen: 10,
-      moveSpeed: 200,
+      manaRegen: 15,
+      moveSpeed: 220,
       currentElement: 'fire',
       elementAffinity: {
         fire: 1.0,
@@ -109,7 +109,7 @@ export class Player {
         soul: 1.0,
         blood: 1.0,
       },
-      pickupRange: 80,
+      pickupRange: 100,
       exp: 0,
       level: 1,
       expToNext: 50,
@@ -303,6 +303,13 @@ export class Player {
   /** 恢复生命 */
   heal(amount: number): void {
     this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + amount);
+  }
+
+  /** 复活 — 恢复满血满蓝，短暂无敌 */
+  revive(): void {
+    this.stats.hp = this.stats.maxHp;
+    this.stats.mana = this.stats.maxMana;
+    this.invulnerableTimer = 3000; // 3秒无敌
   }
 
   /** 消耗魔力 */

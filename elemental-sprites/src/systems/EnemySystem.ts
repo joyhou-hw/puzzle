@@ -147,6 +147,22 @@ export class EnemySystem {
     return nearest;
   }
 
+  /** 清除玩家附近的敌人 — 复活时给喘息空间 */
+  clearNearbyEnemies(x: number, y: number, radius: number): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const enemy = this.enemies[i];
+      if (!enemy.isAlive()) continue;
+      const dx = enemy.x - x;
+      const dy = enemy.y - y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= radius) {
+        enemy.deactivate();
+        this.enemies.splice(i, 1);
+        this.enemyPool.push(enemy);
+      }
+    }
+  }
+
   /** 获取敌人数量 */
   getEnemyCount(): number {
     return this.enemies.length;

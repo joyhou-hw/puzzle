@@ -64,6 +64,9 @@ export class GameScene extends Phaser.Scene {
   // 元素解锁状态
   private unlockedElements: Set<ElementType> = new Set(['fire']);
 
+  // 死亡复活: 保留进度，不需重新开始
+  private deathCount = 0;
+
   constructor() {
     super({ key: 'GameScene' });
   }
@@ -510,24 +513,32 @@ export class GameScene extends Phaser.Scene {
   private gameOver(): void {
     this.isGameOver = true;
     this.physics.world.pause();
+    this.deathCount++;
 
-    // 停止 SpriteStateController，防止持续效果干扰 UI
+    // 停止 SpriteStateController
     this.spriteStateController.setActive(false);
 
-    // 重置相机震动和缩放，确保 UI 不受影响
+    // 触发死亡视觉
+    this.spriteStateController.triggerEvent('death');
+
+    // 重置相机
     this.cameras.main.shake(0, 0);
     this.cameras.main.setZoom(1);
 
     const { width, height } = this.scale;
 
     const overlay = this.add.container(0, 0).setDepth(100);
-    const bg = this.add.rectangle(0, 0, width, height, 0x000000, 0.8).setOrigin(0).setDepth(100).setScrollFactor(0);
-    overlay.add(bg);
     overlay.setScrollFactor(0);
+    const bg = this.add
+      .rectangle(0, 0, width, height, 0x000000, 0.85)
+      .setOrigin(0)
+      .setDepth(100)
+      .setScrollFactor(0);
+    overlay.add(bg);
 
     const title = this.add
-      .text(width / 2, height * 0.25, '游戏结束', {
-        fontSize: '48px',
+      .text(width / 2, height * 0.2, '你倒下了！', {
+        fontSize: '42px',
         color: '#ff4466',
         fontStyle: 'bold',
       })
@@ -539,10 +550,10 @@ export class GameScene extends Phaser.Scene {
     const stats = this.add
       .text(
         width / 2,
-        height * 0.4,
-        `生存波次：${this.waveSystem.wave}\n击杀数：${this.waveSystem.kills}\n等级：${this.player.stats.level}`,
+        height * 0.33,
+        `当前波次：${this.waveSystem.wave}\n等级：${this.player.stats.level}\n击杀数：${this.waveSystem.kills}\n死亡次数：${this.deathCount}`,
         {
-          fontSize: '20px',
+          fontSize: '18px',
           color: '#ffffff',
           align: 'center',
         },
@@ -552,31 +563,30 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0);
     overlay.add(stats);
 
-    SaveManager.updateHighScore(this.waveSystem.wave, this.waveSystem.kills);
-
-    const highScore = SaveManager.getHighScore();
-    const hsText = this.add
-      .text(width / 2, height * 0.55, `最高波次：${highScore.maxWave}  最高击杀：${highScore.maxKills}`, {
+    const hint = this.add
+      .text(width / 2, height * 0.5, '你的装备和力量都会保留！', {
         fontSize: '16px',
         color: '#8a7cf0',
       })
       .setOrigin(0.5)
       .setDepth(101)
       .setScrollFactor(0);
-    overlay.add(hsText);
+    overlay.add(hint);
 
-    const restartBtn = this.add
-      .text(width / 2, height * 0.68, '重新开始', {
-        fontSize: '24px',
+    // 复活按钮 — 保留所有进度，原地复活
+    const reviveBtn = this.add
+      .text(width / 2, height * 0.62, '复活继续！', {
+        fontSize: '28px',
         color: '#ffffff',
         backgroundColor: '#6a5acd',
-        padding: { x: 30, y: 10 },
+        padding: { x: 40, y: 12 },
       })
       .setOrigin(0.5)
       .setDepth(101)
       .setScrollFactor(0);
-    overlay.add(restartBtn);
+    overlay.add(reviveBtn);
 
+    // 返回主菜单按钮
     const menuBtn = this.add
       .text(width / 2, height * 0.78, '返回主菜单', {
         fontSize: '18px',
@@ -587,10 +597,23 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0);
     overlay.add(menuBtn);
 
-    restartBtn.setInteractive({ useHandCursor: true });
-    restartBtn.on('pointerdown', () => {
+    reviveBtn.setInteractive({ useHandCursor: true });
+    reviveBtn.on('pointerdown', () => {
       overlay.destroy();
-      this.scene.restart();
+
+      // 复活: 恢复满血满蓝，保留所有进度
+      this.player.revive();
+
+      // 触发复活视觉
+      this.spriteStateController.setActive(true);
+      this.spriteStateController.triggerEvent('revive');
+
+      // 清除附近敌人，给小朋友喘息空间
+      this.enemySystem.clearNearbyEnemies(this.player.x, this.player.y, 200);
+
+      // 恢复游戏
+      this.isGameOver = false;
+      this.physics.world.resume();
     });
 
     menuBtn.setInteractive({ useHandCursor: true });
