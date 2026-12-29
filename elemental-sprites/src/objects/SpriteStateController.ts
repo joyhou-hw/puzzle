@@ -637,16 +637,13 @@ export class SpriteStateController {
       ease: 'Quad.easeOut',
     });
 
-    // 蓝色粒子环绕
-    for (let i = 0; i < 8; i++) {
-      const angle = (i / 8) * Math.PI * 2;
+    // 蓝色粒子环绕 (减少数量避免堆积)
+    for (let i = 0; i < 4; i++) {
+      const angle = (i / 4) * Math.PI * 2;
       const radius = 30;
       const px = this.player.x + Math.cos(angle) * radius;
       const py = this.player.y + Math.sin(angle) * radius;
-      this.scene.time.delayedCall(i * 50, () => {
-        if (this.disposed) return;
-        this.particleSystem.emitBurst(px, py, 0x4db8ff, 3, 30);
-      });
+      this.particleSystem.emitBurst(px, py, 0x4db8ff, 2, 30);
     }
   }
 }

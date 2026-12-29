@@ -96,6 +96,10 @@ export class GameScene extends Phaser.Scene {
   private reviveCountdownTimer = 0;
   private reviveCountdownOverlay: Phaser.GameObjects.Container | null = null;
 
+  // 满蓝/低血量触发冷却
+  private fullManaCooldown = 0;
+  private lowHpTriggered = false;
+
   constructor() {
     super({ key: 'GameScene' });
   }
@@ -1163,15 +1167,28 @@ export class GameScene extends Phaser.Scene {
     // 更新 HUD
     this.hudManager.update(this.waveSystem.wave, this.waveSystem.kills, this.waveSystem.getRemainingTime());
 
-    // 检查满蓝 — 触发满蓝视觉
+    // 检查满蓝 — 触发满蓝视觉 (5秒冷却，避免每帧触发)
     if (this.player.stats.mana >= this.player.stats.maxMana) {
-      this.spriteStateController.triggerEvent('fullmana');
+      if (this.fullManaCooldown <= 0) {
+        this.spriteStateController.triggerEvent('fullmana');
+        this.fullManaCooldown = 5000;
+      }
+    } else {
+      this.fullManaCooldown = 0; // 蓝量下降后立即重置冷却
     }
 
-    // 检查低血量 — 触发低血量持续视觉
+    // 检查低血量 — 触发低血量持续视觉（只触发一次）
     const hpRatio = this.player.stats.hp / this.player.stats.maxHp;
-    if (hpRatio < 0.3 && hpRatio > 0) {
+    if (hpRatio < 0.3 && hpRatio > 0 && !this.lowHpTriggered) {
       this.spriteStateController.triggerEvent('lowhp');
+      this.lowHpTriggered = true;
+    } else if (hpRatio >= 0.3 && this.lowHpTriggered) {
+      this.lowHpTriggered = false;
+    }
+
+    // 满蓝冷却倒计时
+    if (this.fullManaCooldown > 0) {
+      this.fullManaCooldown -= delta;
     }
 
     // 检查游戏结束
