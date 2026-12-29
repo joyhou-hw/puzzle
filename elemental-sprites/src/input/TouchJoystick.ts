@@ -3,41 +3,51 @@ import type { MoveVector } from '../types';
 import { MathUtils } from '../utils/MathUtils';
 
 /**
- * 触控双摇杆模块（移动端）
- * 左半屏控制移动，右半屏控制瞄准+射击
- * 摇杆跟随手指按下位置动态生成
- * 带有明确的区域指示线和标签
+ * 触控操作模块（移动端）— 主流游戏操作布局
+ * 左下: 虚拟摇杆（移动）
+ * 右下: 发射按钮（自动瞄准最近敌人）+ 切换武器按钮 + 切换元素按钮
+ *
+ * 设计参考主流双指手机游戏:
+ * - 左手拇指控制移动方向
+ * - 右手拇指控制射击
+ * - 射击自动瞄准最近敌人，无需精确瞄准
+ * - 右下角按钮区可切换武器/元素
  */
 export class TouchJoystick {
   private scene: Phaser.Scene;
   private moveVector: MoveVector = { x: 0, y: 0 };
-  private aimX = 0;
-  private aimY = 0;
-  private isFiring = false;
 
-  // 左摇杆（移动）
-  private leftTouchId: number | null = null;
-  private leftBase!: Phaser.GameObjects.Graphics;
-  private leftKnob!: Phaser.GameObjects.Graphics;
-  private leftActive = false;
-  private leftBaseX = 0;
-  private leftBaseY = 0;
+  // 左下虚拟摇杆（移动）
+  private moveTouchId: number | null = null;
+  private moveBase!: Phaser.GameObjects.Graphics;
+  private moveKnob!: Phaser.GameObjects.Graphics;
+  private moveActive = false;
+  private moveBaseX = 0;
+  private moveBaseY = 0;
 
-  // 右摇杆（瞄准/射击）
-  private rightTouchId: number | null = null;
-  private rightBase!: Phaser.GameObjects.Graphics;
-  private rightKnob!: Phaser.GameObjects.Graphics;
-  private rightActive = false;
-  private rightBaseX = 0;
-  private rightBaseY = 0;
+  // 右下发射按钮
+  private fireButton!: Phaser.GameObjects.Graphics;
+  private fireTouchId: number | null = null;
+  private fireActive = false;
 
-  // 区域指示器
-  private zoneDivider!: Phaser.GameObjects.Graphics;
-  private zoneLabelLeft!: Phaser.GameObjects.Text;
-  private zoneLabelRight!: Phaser.GameObjects.Text;
-  private zoneHintAlpha = 0.15;
+  // 切换武器按钮
+  private weaponButton!: Phaser.GameObjects.Graphics;
+  private weaponTouchId: number | null = null;
+  private weaponLabel!: Phaser.GameObjects.Text;
 
-  private readonly maxRadius = 55;
+  // 切换元素按钮
+  private elementButton!: Phaser.GameObjects.Graphics;
+  private elementTouchId: number | null = null;
+  private elementLabel!: Phaser.GameObjects.Text;
+
+  // 回调
+  private onWeaponSwitch: (() => void) | null = null;
+  private onElementSwitch: (() => void) | null = null;
+
+  // 区域提示
+  private moveHint!: Phaser.GameObjects.Text;
+
+  private readonly maxRadius = 50;
   private isMobile: boolean;
   private pointerIdUnreliable = false;
 
@@ -46,8 +56,7 @@ export class TouchJoystick {
     this.isMobile = this.detectMobile();
 
     if (this.isMobile) {
-      this.createZoneIndicators();
-      this.createJoysticks();
+      this.createControls();
       this.setupTouch();
     }
   }
@@ -57,247 +66,341 @@ export class TouchJoystick {
   }
 
   /**
-   * 创建区域指示器 — 明确左右半屏的操作分区
+   * 设置切换回调
    */
-  private createZoneIndicators(): void {
+  setSwitchCallbacks(onWeapon: () => void, onElement: () => void): void {
+    this.onWeaponSwitch = onWeapon;
+    this.onElementSwitch = onElement;
+  }
+
+  /**
+   * 创建所有触控控件
+   */
+  private createControls(): void {
     const { width, height } = this.scene.scale;
 
-    // 中线分隔
-    this.zoneDivider = this.scene.add.graphics();
-    this.zoneDivider.setDepth(48);
-    this.zoneDivider.setScrollFactor(0);
-    this.zoneDivider.lineStyle(1, 0x8a7cf0, this.zoneHintAlpha);
-    this.zoneDivider.beginPath();
-    this.zoneDivider.moveTo(width / 2, height * 0.4);
-    this.zoneDivider.lineTo(width / 2, height);
-    this.zoneDivider.strokePath();
+    // 左下虚拟摇杆
+    this.moveBase = this.scene.add.graphics();
+    this.moveBase.setDepth(50);
+    this.moveBase.setVisible(false);
 
-    // 左侧移动区域提示
-    this.zoneLabelLeft = this.scene.add
-      .text(width * 0.25, height * 0.85, '◀ 移动', {
-        fontSize: '14px',
+    this.moveKnob = this.scene.add.graphics();
+    this.moveKnob.setDepth(51);
+    this.moveKnob.setVisible(false);
+
+    // 左下移动提示
+    this.moveHint = this.scene.add
+      .text(80, height - 80, '移动', {
+        fontSize: '12px',
         color: '#8a7cf0',
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
-      .setDepth(48)
+      .setDepth(49)
       .setScrollFactor(0)
-      .setAlpha(this.zoneHintAlpha);
+      .setAlpha(0.25);
 
-    // 右侧射击区域提示
-    this.zoneLabelRight = this.scene.add
-      .text(width * 0.75, height * 0.85, '射击 ▶', {
-        fontSize: '14px',
-        color: '#ff8844',
+    // 右下发射按钮（大圆形）
+    const fireX = width - 70;
+    const fireY = height - 70;
+    this.fireButton = this.scene.add.graphics();
+    this.fireButton.setDepth(50);
+    this.fireButton.setScrollFactor(0);
+    this.drawFireButton(fireX, fireY, false);
+    this.fireButton.setInteractive(
+      new Phaser.Geom.Circle(fireX, fireY, 35),
+      Phaser.Geom.Circle.Contains,
+    );
+
+    // 武器切换按钮（发射按钮左侧）
+    const weaponX = width - 145;
+    const weaponY = height - 85;
+    this.weaponButton = this.scene.add.graphics();
+    this.weaponButton.setDepth(50);
+    this.weaponButton.setScrollFactor(0);
+    this.drawSmallButton(this.weaponButton, weaponX, weaponY, 0x6a5acd, 'W');
+    this.weaponButton.setInteractive(
+      new Phaser.Geom.Circle(weaponX, weaponY, 22),
+      Phaser.Geom.Circle.Contains,
+    );
+
+    this.weaponLabel = this.scene.add
+      .text(weaponX, weaponY, '武器', {
+        fontSize: '10px',
+        color: '#ffffff',
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
-      .setDepth(48)
-      .setScrollFactor(0)
-      .setAlpha(this.zoneHintAlpha);
+      .setDepth(51)
+      .setScrollFactor(0);
+
+    // 元素切换按钮（发射按钮左上方）
+    const elementX = width - 145;
+    const elementY = height - 140;
+    this.elementButton = this.scene.add.graphics();
+    this.elementButton.setDepth(50);
+    this.elementButton.setScrollFactor(0);
+    this.drawSmallButton(this.elementButton, elementX, elementY, 0xff8844, 'E');
+    this.elementButton.setInteractive(
+      new Phaser.Geom.Circle(elementX, elementY, 22),
+      Phaser.Geom.Circle.Contains,
+    );
+
+    this.elementLabel = this.scene.add
+      .text(elementX, elementY, '元素', {
+        fontSize: '10px',
+        color: '#ffffff',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(51)
+      .setScrollFactor(0);
   }
 
-  private createJoysticks(): void {
-    // 左摇杆（移动）— 使用 Graphics 绘制
-    this.leftBase = this.scene.add.graphics();
-    this.leftBase.setDepth(50);
-    this.leftBase.setVisible(false);
+  /** 绘制发射按钮 */
+  private drawFireButton(x: number, y: number, pressed: boolean): void {
+    this.fireButton.clear();
+    this.fireButton.setScrollFactor(0);
 
-    this.leftKnob = this.scene.add.graphics();
-    this.leftKnob.setDepth(51);
-    this.leftKnob.setVisible(false);
+    const radius = pressed ? 28 : 32;
+    const alpha = pressed ? 0.6 : 0.4;
 
-    // 右摇杆（瞄准/射击）
-    this.rightBase = this.scene.add.graphics();
-    this.rightBase.setDepth(50);
-    this.rightBase.setVisible(false);
-
-    this.rightKnob = this.scene.add.graphics();
-    this.rightKnob.setDepth(51);
-    this.rightKnob.setVisible(false);
-  }
-
-  /**
-   * 绘制摇杆底盘
-   */
-  private drawBase(g: Phaser.GameObjects.Graphics, x: number, y: number, color: number): void {
-    g.clear();
-    g.setPosition(x, y);
-    // 外圈
-    g.lineStyle(3, color, 0.5);
-    g.strokeCircle(0, 0, this.maxRadius + 8);
-    // 内圈渐变
-    g.lineStyle(2, color, 0.2);
-    g.strokeCircle(0, 0, this.maxRadius);
-    g.fillStyle(color, 0.05);
-    g.fillCircle(0, 0, this.maxRadius);
-    // 十字方向指示
-    g.lineStyle(1, color, 0.15);
-    g.beginPath();
-    g.moveTo(-this.maxRadius, 0);
-    g.lineTo(this.maxRadius, 0);
-    g.moveTo(0, -this.maxRadius);
-    g.lineTo(0, this.maxRadius);
-    g.strokePath();
-  }
-
-  /**
-   * 绘制摇杆旋钮
-   */
-  private drawKnob(g: Phaser.GameObjects.Graphics, color: number): void {
-    g.clear();
-    // 外发光
-    g.fillStyle(color, 0.15);
-    g.fillCircle(0, 0, 20);
+    // 外圈光晕
+    this.fireButton.fillStyle(0xff6b3d, 0.1);
+    this.fireButton.fillCircle(x, y, radius + 8);
     // 主体
-    g.fillStyle(color, 0.4);
-    g.fillCircle(0, 0, 14);
-    // 内核
-    g.fillStyle(0xffffff, 0.6);
-    g.fillCircle(0, 0, 8);
-    // 中心点
-    g.fillStyle(0xffffff, 0.9);
-    g.fillCircle(0, 0, 3);
+    this.fireButton.fillStyle(0xff6b3d, alpha);
+    this.fireButton.fillCircle(x, y, radius);
+    // 内圈
+    this.fireButton.fillStyle(0xff8844, alpha * 0.8);
+    this.fireButton.fillCircle(x, y, radius - 6);
+    // 中心
+    this.fireButton.fillStyle(0xffffff, 0.4);
+    this.fireButton.fillCircle(x, y, radius - 12);
+    // 描边
+    this.fireButton.lineStyle(2, 0xff6b3d, 0.8);
+    this.fireButton.strokeCircle(x, y, radius);
+    this.fireButton.lineStyle(1, 0xffffff, 0.3);
+    this.fireButton.strokeCircle(x, y, radius - 6);
+
+    // 攻击图标（十字准星）
+    this.fireButton.lineStyle(2, 0xffffff, 0.6);
+    this.fireButton.beginPath();
+    this.fireButton.moveTo(x - 8, y);
+    this.fireButton.lineTo(x - 4, y);
+    this.fireButton.moveTo(x + 4, y);
+    this.fireButton.lineTo(x + 8, y);
+    this.fireButton.moveTo(x, y - 8);
+    this.fireButton.lineTo(x, y - 4);
+    this.fireButton.moveTo(x, y + 4);
+    this.fireButton.lineTo(x, y + 8);
+    this.fireButton.strokePath();
   }
 
-  private setupTouch(): void {
-    this.scene.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const { width } = this.scene.scale;
-      const isLeftSide = pointer.x < width / 2;
+  /** 绘制小按钮 */
+  private drawSmallButton(
+    g: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    color: number,
+    _label: string,
+  ): void {
+    g.clear();
 
-      // 检测 pointer.id 是否可靠（有些浏览器所有触摸返回相同 id）
-      if (this.leftTouchId !== null && this.rightTouchId !== null) {
-        if (this.leftTouchId === this.rightTouchId) {
-          this.pointerIdUnreliable = true;
-        }
+    // 外圈
+    g.fillStyle(color, 0.1);
+    g.fillCircle(x, y, 24);
+    // 主体
+    g.fillStyle(color, 0.35);
+    g.fillCircle(x, y, 20);
+    // 内圈
+    g.fillStyle(0xffffff, 0.15);
+    g.fillCircle(x, y, 14);
+    // 描边
+    g.lineStyle(2, color, 0.7);
+    g.strokeCircle(x, y, 20);
+    g.lineStyle(1, 0xffffff, 0.2);
+    g.strokeCircle(x, y, 14);
+  }
+
+  /**
+   * 设置触摸事件
+   */
+  private setupTouch(): void {
+    const { width, height } = this.scene.scale;
+
+    this.scene.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      // 检测 pointer.id 可靠性
+      const knownIds = [this.moveTouchId, this.fireTouchId, this.weaponTouchId, this.elementTouchId].filter(
+        (id) => id !== null,
+      );
+      if (knownIds.length >= 2 && knownIds.every((id) => id === knownIds[0])) {
+        this.pointerIdUnreliable = true;
       }
 
-      if (isLeftSide && this.leftTouchId === null) {
-        // 左摇杆
-        this.leftTouchId = pointer.id;
-        this.leftActive = true;
-        this.leftBaseX = pointer.x;
-        this.leftBaseY = pointer.y;
-        this.drawBase(this.leftBase, pointer.x, pointer.y, 0x8a7cf0);
-        this.drawKnob(this.leftKnob, 0x8a7cf0);
-        this.leftKnob.setPosition(pointer.x, pointer.y);
-        this.leftBase.setVisible(true);
-        this.leftKnob.setVisible(true);
+      // 判断触摸区域
+      const isLeftSide = pointer.x < width / 2;
+      const isBottomArea = pointer.y > height * 0.4;
 
-        // 淡出该区域提示
-        this.zoneLabelLeft.setAlpha(0);
-        this.zoneDivider.setAlpha(0);
-      } else if (!isLeftSide && this.rightTouchId === null) {
-        // 右摇杆
-        this.rightTouchId = pointer.id;
-        this.rightActive = true;
-        this.rightBaseX = pointer.x;
-        this.rightBaseY = pointer.y;
-        this.drawBase(this.rightBase, pointer.x, pointer.y, 0xff8844);
-        this.drawKnob(this.rightKnob, 0xff8844);
-        this.rightKnob.setPosition(pointer.x, pointer.y);
-        this.rightBase.setVisible(true);
-        this.rightKnob.setVisible(true);
+      // 左下区域 → 移动摇杆
+      if (isLeftSide && isBottomArea && this.moveTouchId === null) {
+        this.moveTouchId = pointer.id;
+        this.moveActive = true;
+        this.moveBaseX = pointer.x;
+        this.moveBaseY = pointer.y;
+        this.drawMoveBase(pointer.x, pointer.y);
+        this.drawMoveKnob();
+        this.moveKnob.setPosition(pointer.x, pointer.y);
+        this.moveBase.setVisible(true);
+        this.moveKnob.setVisible(true);
+        this.moveHint.setAlpha(0);
+        return;
+      }
 
-        this.zoneLabelRight.setAlpha(0);
-        this.zoneDivider.setAlpha(0);
+      // 右下区域 → 检查命中哪个按钮
+      if (!isLeftSide && isBottomArea) {
+        // 检查是否命中发射按钮
+        const fireDist = Math.hypot(pointer.x - (width - 70), pointer.y - (height - 70));
+        if (fireDist <= 35 && this.fireTouchId === null) {
+          this.fireTouchId = pointer.id;
+          this.fireActive = true;
+          this.drawFireButton(width - 70, height - 70, true);
+          return;
+        }
+
+        // 检查是否命中武器按钮
+        const weaponDist = Math.hypot(pointer.x - (width - 145), pointer.y - (height - 85));
+        if (weaponDist <= 22 && this.weaponTouchId === null) {
+          this.weaponTouchId = pointer.id;
+          // 触发武器切换
+          if (this.onWeaponSwitch) this.onWeaponSwitch();
+          return;
+        }
+
+        // 检查是否命中元素按钮
+        const elementDist = Math.hypot(pointer.x - (width - 145), pointer.y - (height - 140));
+        if (elementDist <= 22 && this.elementTouchId === null) {
+          this.elementTouchId = pointer.id;
+          // 触发元素切换
+          if (this.onElementSwitch) this.onElementSwitch();
+          return;
+        }
       }
     });
 
     this.scene.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      const { width } = this.scene.scale;
-      const isLeftSide = pointer.x < width / 2;
+      // 更新移动摇杆
+      if (this.moveActive) {
+        const shouldUpdate = this.pointerIdUnreliable
+          ? pointer.x < width / 2
+          : pointer.id === this.moveTouchId;
 
-      // 更新左摇杆
-      if (this.leftActive) {
-        const shouldUpdateLeft = this.pointerIdUnreliable
-          ? isLeftSide
-          : pointer.id === this.leftTouchId;
-
-        if (shouldUpdateLeft) {
-          const dx = pointer.x - this.leftBaseX;
-          const dy = pointer.y - this.leftBaseY;
+        if (shouldUpdate) {
+          const dx = pointer.x - this.moveBaseX;
+          const dy = pointer.y - this.moveBaseY;
           const dist = Math.sqrt(dx * dx + dy * dy);
 
           if (dist > this.maxRadius) {
             const angle = Math.atan2(dy, dx);
-            this.leftKnob.setPosition(
-              this.leftBaseX + Math.cos(angle) * this.maxRadius,
-              this.leftBaseY + Math.sin(angle) * this.maxRadius,
+            this.moveKnob.setPosition(
+              this.moveBaseX + Math.cos(angle) * this.maxRadius,
+              this.moveBaseY + Math.sin(angle) * this.maxRadius,
             );
           } else {
-            this.leftKnob.setPosition(pointer.x, pointer.y);
+            this.moveKnob.setPosition(pointer.x, pointer.y);
           }
 
-          // 归一化移动向量
           const nx = MathUtils.clamp(dx / this.maxRadius, -1, 1);
           const ny = MathUtils.clamp(dy / this.maxRadius, -1, 1);
           this.moveVector = MathUtils.normalize(nx, ny);
         }
       }
-
-      // 更新右摇杆
-      if (this.rightActive) {
-        const shouldUpdateRight = this.pointerIdUnreliable
-          ? !isLeftSide
-          : pointer.id === this.rightTouchId;
-
-        if (shouldUpdateRight) {
-          const dx = pointer.x - this.rightBaseX;
-          const dy = pointer.y - this.rightBaseY;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-
-          if (dist > this.maxRadius) {
-            const angle = Math.atan2(dy, dx);
-            this.rightKnob.setPosition(
-              this.rightBaseX + Math.cos(angle) * this.maxRadius,
-              this.rightBaseY + Math.sin(angle) * this.maxRadius,
-            );
-          } else {
-            this.rightKnob.setPosition(pointer.x, pointer.y);
-          }
-
-          this.aimX = dx;
-          this.aimY = dy;
-          this.isFiring = dist > 10;
-        }
-      }
     });
 
     this.scene.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      const { width } = this.scene.scale;
-      const isLeftSide = pointer.x < width / 2;
+      const { width, height } = this.scene.scale;
 
-      if (this.leftActive) {
-        const shouldReleaseLeft = this.pointerIdUnreliable
-          ? isLeftSide
-          : pointer.id === this.leftTouchId;
+      // 释放移动摇杆
+      if (this.moveActive) {
+        const shouldRelease = this.pointerIdUnreliable
+          ? pointer.x < width / 2
+          : pointer.id === this.moveTouchId;
 
-        if (shouldReleaseLeft) {
-          this.leftTouchId = null;
-          this.leftActive = false;
+        if (shouldRelease) {
+          this.moveTouchId = null;
+          this.moveActive = false;
           this.moveVector = { x: 0, y: 0 };
-          this.leftBase.setVisible(false);
-          this.leftKnob.setVisible(false);
+          this.moveBase.setVisible(false);
+          this.moveKnob.setVisible(false);
         }
       }
 
-      if (this.rightActive) {
-        const shouldReleaseRight = this.pointerIdUnreliable
-          ? !isLeftSide
-          : pointer.id === this.rightTouchId;
+      // 释放发射按钮
+      if (this.fireActive) {
+        const shouldRelease = this.pointerIdUnreliable
+          ? pointer.x >= width / 2
+          : pointer.id === this.fireTouchId;
 
-        if (shouldReleaseRight) {
-          this.rightTouchId = null;
-          this.rightActive = false;
-          this.isFiring = false;
-          this.aimX = 0;
-          this.aimY = 0;
-          this.rightBase.setVisible(false);
-          this.rightKnob.setVisible(false);
+        if (shouldRelease) {
+          this.fireTouchId = null;
+          this.fireActive = false;
+          this.drawFireButton(width - 70, height - 70, false);
+        }
+      }
+
+      // 释放武器按钮
+      if (this.weaponTouchId !== null) {
+        if (this.pointerIdUnreliable ? pointer.x >= width / 2 : pointer.id === this.weaponTouchId) {
+          this.weaponTouchId = null;
+        }
+      }
+
+      // 释放元素按钮
+      if (this.elementTouchId !== null) {
+        if (this.pointerIdUnreliable ? pointer.x >= width / 2 : pointer.id === this.elementTouchId) {
+          this.elementTouchId = null;
         }
       }
     });
+  }
+
+  /** 绘制摇杆底盘 */
+  private drawMoveBase(x: number, y: number): void {
+    this.moveBase.clear();
+    this.moveBase.setPosition(0, 0);
+    // 外圈
+    this.moveBase.lineStyle(3, 0x8a7cf0, 0.4);
+    this.moveBase.strokeCircle(x, y, this.maxRadius + 6);
+    // 内圈
+    this.moveBase.lineStyle(2, 0x8a7cf0, 0.15);
+    this.moveBase.strokeCircle(x, y, this.maxRadius);
+    this.moveBase.fillStyle(0x8a7cf0, 0.05);
+    this.moveBase.fillCircle(x, y, this.maxRadius);
+    // 十字
+    this.moveBase.lineStyle(1, 0x8a7cf0, 0.1);
+    this.moveBase.beginPath();
+    this.moveBase.moveTo(x - this.maxRadius, y);
+    this.moveBase.lineTo(x + this.maxRadius, y);
+    this.moveBase.moveTo(x, y - this.maxRadius);
+    this.moveBase.lineTo(x, y + this.maxRadius);
+    this.moveBase.strokePath();
+  }
+
+  /** 绘制摇杆旋钮 */
+  private drawMoveKnob(): void {
+    this.moveKnob.clear();
+    // 外发光
+    this.moveKnob.fillStyle(0x8a7cf0, 0.12);
+    this.moveKnob.fillCircle(0, 0, 18);
+    // 主体
+    this.moveKnob.fillStyle(0x8a7cf0, 0.35);
+    this.moveKnob.fillCircle(0, 0, 12);
+    // 内核
+    this.moveKnob.fillStyle(0xffffff, 0.5);
+    this.moveKnob.fillCircle(0, 0, 7);
+    // 中心
+    this.moveKnob.fillStyle(0xffffff, 0.8);
+    this.moveKnob.fillCircle(0, 0, 3);
   }
 
   /** 更新 */
@@ -309,16 +412,55 @@ export class TouchJoystick {
     return this.moveVector;
   }
 
+  /**
+   * 获取瞄准角度 — 自动瞄准最近敌人
+   * 由GameScene传入最近敌人方向
+   */
   getAimAngle(_originX: number, _originY: number): number {
-    if (this.aimX === 0 && this.aimY === 0) return 0;
-    return Math.atan2(this.aimY, this.aimX);
+    // 返回0表示让GameScene使用自动瞄准
+    return 0;
   }
 
   isShooting(): boolean {
-    return this.isFiring;
+    return this.fireActive;
   }
 
   get isAvailable(): boolean {
     return this.isMobile;
+  }
+
+  /** 屏幕变化时重新布局 */
+  resize(): void {
+    // 销毁旧控件并重建
+    this.moveBase.destroy();
+    this.moveKnob.destroy();
+    this.fireButton.destroy();
+    this.weaponButton.destroy();
+    this.elementButton.destroy();
+    this.weaponLabel.destroy();
+    this.elementLabel.destroy();
+    this.moveHint.destroy();
+
+    this.moveTouchId = null;
+    this.fireTouchId = null;
+    this.weaponTouchId = null;
+    this.elementTouchId = null;
+    this.moveActive = false;
+    this.fireActive = false;
+    this.moveVector = { x: 0, y: 0 };
+
+    this.createControls();
+  }
+
+  /** 销毁 */
+  destroy(): void {
+    this.moveBase?.destroy();
+    this.moveKnob?.destroy();
+    this.fireButton?.destroy();
+    this.weaponButton?.destroy();
+    this.elementButton?.destroy();
+    this.weaponLabel?.destroy();
+    this.elementLabel?.destroy();
+    this.moveHint?.destroy();
   }
 }
