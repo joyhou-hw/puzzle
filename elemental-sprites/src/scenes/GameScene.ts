@@ -129,15 +129,8 @@ export class GameScene extends Phaser.Scene {
     this.worldBounds = new Phaser.Geom.Rectangle(0, 0, this.worldWidth, this.worldHeight);
     this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-    // 背景 — 优先使用贴图背景，回退到 tileSprite
-    const mapBgKeys = [
-      'map_crystal_grassland_bg', 'map_frost_tundra_bg', 'map_lava_abyss_bg',
-      'map_lunar_crater_bg', 'map_pixel_wilderness_bg', 'map_rocky_canyon_bg',
-      'map_scorching_desert_bg',
-    ];
-    // 根据波次选择地图 (每10波切换)
-    const mapIndex = Math.floor((this.waveSystem?.wave ?? 1) / 10) % mapBgKeys.length;
-    const bgKey = mapBgKeys[mapIndex];
+    // 背景 — 使用用户选择的地图
+    const bgKey = `map_${this.mapId}_bg`;
 
     if (this.textures.exists(bgKey)) {
       // 使用贴图背景
@@ -226,7 +219,6 @@ export class GameScene extends Phaser.Scene {
       onWaveStart: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave}`);
         this.checkElementUnlock(wave);
-        this.updateMapBackground(wave);
       },
       onWaveEnd: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave} 完成！`);
@@ -352,30 +344,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** 根据波次切换地图背景 */
-  private updateMapBackground(wave: number): void {
-    const mapBgKeys = [
-      'map_crystal_grassland_bg', 'map_frost_tundra_bg', 'map_lava_abyss_bg',
-      'map_lunar_crater_bg', 'map_pixel_wilderness_bg', 'map_rocky_canyon_bg',
-      'map_scorching_desert_bg',
-    ];
-    const mapIndex = Math.floor((wave - 1) / 10) % mapBgKeys.length;
-    const bgKey = mapBgKeys[mapIndex];
-
-    if (this.textures.exists(bgKey)) {
-      if (this.bgImage) {
-        this.bgImage.setTexture(bgKey);
-        const scaleX = this.worldWidth / this.bgImage.width;
-        const scaleY = this.worldHeight / this.bgImage.height;
-        this.bgImage.setScale(scaleX, scaleY);
-      } else {
-        this.bgImage = this.add.image(this.worldWidth / 2, this.worldHeight / 2, bgKey);
-        const scaleX = this.worldWidth / this.bgImage.width;
-        const scaleY = this.worldHeight / this.bgImage.height;
-        this.bgImage.setScale(scaleX, scaleY).setDepth(-1).setAlpha(0.6);
-      }
-    }
-  }
+  /** 根据波次切换地图背景 — 已废弃，改为保持用户选择的地图 */
 
   /** 初始化输入 */
   private initInput(): void {
