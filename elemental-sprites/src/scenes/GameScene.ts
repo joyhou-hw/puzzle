@@ -32,6 +32,7 @@ import type { ElementType, DifficultyLevel } from '../types';
 import { DirectionArrow } from '../effects/DirectionArrow';
 import { WeatherSystem } from '../effects/WeatherSystem';
 import { EnemyGlowSystem } from '../effects/EnemyGlowSystem';
+import { MAP_ORDER, MAPS } from '../config/maps';
 
 /**
  * 游戏主场景 — 核心游戏循环
@@ -103,6 +104,14 @@ export class GameScene extends Phaser.Scene {
   private fullManaCooldown = 0;
   private lowHpTriggered = false;
 
+  // 随机地图切换
+  private mapSwitchInterval = 5; // 每5波切换一次
+  private lastMapSwitchWave = 0;
+
+  // 性能优化: 降频执行非关键更新
+  private hudUpdateTimer = 0;
+  private dangerCheckTimer = 0;
+
   constructor() {
     super({ key: 'GameScene' });
   }
@@ -111,11 +120,17 @@ export class GameScene extends Phaser.Scene {
     const { width, height } = this.scale;
 
     // ── 1. 接收场景数据 ──
-    const data = this.scene.settings.data as { difficulty?: string; mapId?: string; loadSave?: boolean };
+    const data = this.scene.settings.data as { difficulty?: string; mapId?: string | null; loadSave?: boolean };
     this.difficulty = (data.difficulty || 'normal') as DifficultyLevel;
-    this.mapId = data.mapId || 'crystal_grassland';
+    // mapId 为 null 时随机选择
+    if (data.mapId && MAPS[data.mapId]) {
+      this.mapId = data.mapId;
+    } else {
+      this.mapId = MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)];
+    }
     this.loadSave = data.loadSave || false;
     this.difficultyConfig = getDifficultyConfig(this.difficulty);
+    this.lastMapSwitchWave = 0;
 
     // 重置状态
     this.isPaused = false;
@@ -228,6 +243,10 @@ export class GameScene extends Phaser.Scene {
       onWaveStart: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave}`);
         this.checkElementUnlock(wave);
+        // 每 mapSwitchInterval 波随机切换地图
+        if (wave > 1 && (wave - this.lastMapSwitchWave) >= this.mapSwitchInterval) {
+          this.switchToRandomMap();
+        }
       },
       onWaveEnd: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave} 完成！`);
@@ -354,6 +373,112 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 根据波次切换地图背景 — 已废弃，改为保持用户选择的地图 */
+
+  /** 随机切换到另一张地图，并全屏提示 */
+  private switchToRandomMap(): void {
+    // 选择不同于当前地图的随机地图
+    const otherMaps = MAP_ORDER.filter((id) => id !== this.mapId);
+    if (otherMaps.length === 0) return;
+    this.mapId = otherMaps[Math.floor(Math.random() * otherMaps.length)];
+    this.lastMapSwitchWave = this.waveSystem.wave;
+
+    // 切换背景贴图
+    const bgKey = `map_${this.mapId}_bg`;
+    if (this.textures.exists(bgKey) && this.bgImage) {
+      this.bgImage.setTexture(bgKey);
+      const scaleX = this.worldWidth / this.bgImage.width;
+      const scaleY = this.worldHeight / this.bgImage.height;
+      this.bgImage.setScale(scaleX, scaleY).setAlpha(0.6);
+    }
+
+    // 切换背景瓦片
+    const tileKey = `map_${this.mapId}_tile`;
+    if (this.textures.exists(tileKey) && this.bgTile) {
+      this.bgTile.setTexture(tileKey);
+    }
+
+    // 全屏提示
+    const mapConfig = MAPS[this.mapId];
+    if (mapConfig) {
+      this.showMapSwitchAnnouncement(mapConfig.name, mapConfig.particleColor);
+    }
+  }
+
+  /** 地图切换全屏提示动画 */
+  private showMapSwitchAnnouncement(mapName: string, particleColor: number): void {
+    const { width, height } = this.scale;
+
+    // 全屏闪光
+    const flash = this.add
+      .rectangle(0, 0, width, height, particleColor, 0.3)
+      .setOrigin(0)
+      .setDepth(199)
+      .setScrollFactor(0);
+
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 800,
+      ease: 'Quad.easeOut',
+      onComplete: () => flash.destroy(),
+    });
+
+    // 大字提示
+    const bigText = this.add
+      .text(width / 2, height / 2, `地图切换：${mapName}`, {
+        fontSize: '42px',
+        color: '#ffffff',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setDepth(200)
+      .setScrollFactor(0)
+      .setScale(0)
+      .setAlpha(0);
+
+    this.tweens.add({
+      targets: bigText,
+      scale: 1,
+      alpha: 1,
+      duration: 400,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: bigText,
+          alpha: 0,
+          y: height / 2 - 40,
+          duration: 600,
+          delay: 1500,
+          ease: 'Quad.easeIn',
+          onComplete: () => bigText.destroy(),
+        });
+      },
+    });
+
+    // 粒子扩散
+    const particleCount = 20;
+    for (let i = 0; i < particleCount; i++) {
+      const angle = (i / particleCount) * Math.PI * 2;
+      const speed = 100 + Math.random() * 80;
+      const particle = this.add
+        .circle(width / 2, height / 2, 5, particleColor, 0.9)
+        .setDepth(201)
+        .setScrollFactor(0);
+
+      this.tweens.add({
+        targets: particle,
+        x: width / 2 + Math.cos(angle) * speed,
+        y: height / 2 + Math.sin(angle) * speed,
+        alpha: 0,
+        scale: 0.2,
+        duration: 900,
+        ease: 'Quad.easeOut',
+        onComplete: () => particle.destroy(),
+      });
+    }
+  }
 
   /** 初始化输入 */
   private initInput(): void {
@@ -1014,17 +1139,18 @@ export class GameScene extends Phaser.Scene {
     // 更新敌人系统
     this.enemySystem.update(delta);
 
-    // 更新危险预警 — 距离玩家过近的敌人闪烁
-    this.updateDangerWarnings();
+    // 更新危险预警 — 每100ms检测一次（而非每帧）
+    this.dangerCheckTimer += delta;
+    if (this.dangerCheckTimer >= 100) {
+      this.dangerCheckTimer = 0;
+      this.updateDangerWarnings();
+    }
 
     // 更新法术系统
     this.spellSystem.update(delta, this.worldBounds, this.enemySystem.getEnemies());
 
     // 更新子弹系统（处理TAB键切换）
     this.bulletSystem.update(delta);
-
-    // 更新子弹类型HUD显示
-    this.updateBulletTypeHUD();
 
     // 更新掉落系统
     this.dropSystem.update(delta);
@@ -1039,14 +1165,18 @@ export class GameScene extends Phaser.Scene {
     // Iter5: 被动能力 — 生命再生
     this.applyPassiveAbilities(delta);
 
-    // 更新HUD（含子弹类型和护盾）
-    const bulletConfig = this.bulletSystem.getBulletTypeConfig();
-    this.hudManager.update(
-      this.waveSystem.wave,
-      this.waveSystem.kills,
-      this.waveSystem.getRemainingTime(),
-      bulletConfig,
-    );
+    // 更新HUD — 每200ms更新一次（而非每帧），减少Graphics重绘开销
+    this.hudUpdateTimer += delta;
+    if (this.hudUpdateTimer >= 200) {
+      this.hudUpdateTimer = 0;
+      const bulletConfig = this.bulletSystem.getBulletTypeConfig();
+      this.hudManager.update(
+        this.waveSystem.wave,
+        this.waveSystem.kills,
+        this.waveSystem.getRemainingTime(),
+        bulletConfig,
+      );
+    }
 
     // 检查满蓝 — 触发满蓝视觉 (5秒冷却，避免每帧触发)
     if (this.player.stats.mana >= this.player.stats.maxMana) {

@@ -226,12 +226,34 @@ export class TextureGenerator {
     this.createEnemyTexture(scene, 'enemy_slime_split', 0xa07050, 12);
     this.createEnemyTexture(scene, 'enemy_corrupt_wizard', 0x9b2d30, 18);
 
-    // 掉落物
+    // 掉落物 — 基础类型
     this.createDropTexture(scene, 'drop_mana_crystal', 0x8a7cf0);
     this.createDropTexture(scene, 'drop_element_rune', 0xffd700);
     this.createDropTexture(scene, 'drop_life_essence', 0xff5577);
     this.createDropTexture(scene, 'drop_magnet', 0x4488ff);
     this.createDropTexture(scene, 'drop_time_slow', 0xaa88ff);
+    this.createDropTexture(scene, 'drop_element_dust', 0x88aaff);
+
+    // 掉落物 — 装备类型 (不同颜色区分稀有度)
+    this.createDropTexture(scene, 'drop_gear_normal', 0xcccccc);
+    this.createDropTexture(scene, 'drop_gear_magic', 0x4488ff);
+    this.createDropTexture(scene, 'drop_gear_rare', 0xaa44ff);
+    this.createDropTexture(scene, 'drop_gear_epic', 0xff8800);
+    this.createDropTexture(scene, 'drop_gear_legendary', 0xff2244);
+
+    // 掉落物 — 能力核心
+    this.createDropTexture(scene, 'drop_ability_core', 0x00ff88);
+
+    // 掉落物 — 道具类型
+    this.createDropTexture(scene, 'drop_powerup_full_heal', 0xffd700);
+    this.createDropTexture(scene, 'drop_powerup_invincible', 0x4488ff);
+    this.createDropTexture(scene, 'drop_powerup_screen_clear', 0xffffff);
+    this.createDropTexture(scene, 'drop_powerup_invisibility', 0x9966ff);
+    this.createDropTexture(scene, 'drop_powerup_freeze_all', 0x66ccff);
+    this.createDropTexture(scene, 'drop_powerup_tornado', 0x00ffaa);
+    this.createDropTexture(scene, 'drop_powerup_charge', 0xff6633);
+    this.createDropTexture(scene, 'drop_powerup_meteor', 0xff4422);
+    this.createDropTexture(scene, 'drop_powerup_black_hole', 0x660099);
 
     // 敌人弹幕
     this.createProjectileTexture(scene, 'enemy_bolt', 0xff4444, 6);
