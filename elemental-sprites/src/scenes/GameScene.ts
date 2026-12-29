@@ -449,7 +449,8 @@ export class GameScene extends Phaser.Scene {
     const { width, height } = this.scale;
 
     const overlay = this.add.container(0, 0).setDepth(100);
-    const bg = this.add.rectangle(0, 0, width, height, 0x000000, 0.7).setOrigin(0).setDepth(100);
+    overlay.setScrollFactor(0);
+    const bg = this.add.rectangle(0, 0, width, height, 0x000000, 0.7).setOrigin(0).setDepth(100).setScrollFactor(0);
     overlay.add(bg);
 
     const title = this.add
@@ -459,7 +460,8 @@ export class GameScene extends Phaser.Scene {
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(title);
 
     const resumeBtn = this.add
@@ -470,7 +472,8 @@ export class GameScene extends Phaser.Scene {
         padding: { x: 30, y: 10 },
       })
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(resumeBtn);
 
     const quitBtn = this.add
@@ -479,7 +482,8 @@ export class GameScene extends Phaser.Scene {
         color: '#888888',
       })
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(quitBtn);
 
     resumeBtn.setInteractive({ useHandCursor: true });
@@ -507,11 +511,19 @@ export class GameScene extends Phaser.Scene {
     this.isGameOver = true;
     this.physics.world.pause();
 
+    // 停止 SpriteStateController，防止持续效果干扰 UI
+    this.spriteStateController.setActive(false);
+
+    // 重置相机震动和缩放，确保 UI 不受影响
+    this.cameras.main.shake(0, 0);
+    this.cameras.main.setZoom(1);
+
     const { width, height } = this.scale;
 
     const overlay = this.add.container(0, 0).setDepth(100);
-    const bg = this.add.rectangle(0, 0, width, height, 0x000000, 0.8).setOrigin(0).setDepth(100);
+    const bg = this.add.rectangle(0, 0, width, height, 0x000000, 0.8).setOrigin(0).setDepth(100).setScrollFactor(0);
     overlay.add(bg);
+    overlay.setScrollFactor(0);
 
     const title = this.add
       .text(width / 2, height * 0.25, '游戏结束', {
@@ -520,7 +532,8 @@ export class GameScene extends Phaser.Scene {
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(title);
 
     const stats = this.add
@@ -535,7 +548,8 @@ export class GameScene extends Phaser.Scene {
         },
       )
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(stats);
 
     SaveManager.updateHighScore(this.waveSystem.wave, this.waveSystem.kills);
@@ -547,7 +561,8 @@ export class GameScene extends Phaser.Scene {
         color: '#8a7cf0',
       })
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(hsText);
 
     const restartBtn = this.add
@@ -558,7 +573,8 @@ export class GameScene extends Phaser.Scene {
         padding: { x: 30, y: 10 },
       })
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(restartBtn);
 
     const menuBtn = this.add
@@ -567,16 +583,20 @@ export class GameScene extends Phaser.Scene {
         color: '#888888',
       })
       .setOrigin(0.5)
-      .setDepth(101);
+      .setDepth(101)
+      .setScrollFactor(0);
     overlay.add(menuBtn);
 
     restartBtn.setInteractive({ useHandCursor: true });
     restartBtn.on('pointerdown', () => {
+      overlay.destroy();
       this.scene.restart();
     });
 
     menuBtn.setInteractive({ useHandCursor: true });
     menuBtn.on('pointerdown', () => {
+      overlay.destroy();
+      this.scene.stop();
       this.scene.start('MenuScene');
     });
   }

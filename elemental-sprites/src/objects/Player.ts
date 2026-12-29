@@ -34,6 +34,10 @@ export class Player {
   private auraBreathe = 0;
   private currentElementColor: number = 0x8a7cf0;
 
+  // 无敌帧 — 防止连续碰撞时每帧受伤导致 tween 风暴
+  private invulnerableTimer = 0;
+  private invulnerableDuration = 500; // ms
+
   constructor(scene: Phaser.Scene, x: number, y: number) {
     this.scene = scene;
 
@@ -275,7 +279,11 @@ export class Player {
 
   /** 受到伤害 */
   takeDamage(amount: number): boolean {
+    // 无敌帧检查 — 防止连续碰撞每帧受伤
+    if (this.invulnerableTimer > 0) return false;
+
     this.stats.hp = Math.max(0, this.stats.hp - amount);
+    this.invulnerableTimer = this.invulnerableDuration;
 
     // 受伤闪烁
     this.scene.tweens.add({
@@ -347,6 +355,11 @@ export class Player {
   /** 更新 */
   update(delta: number): void {
     const dt = delta / 1000;
+
+    // 无敌帧倒计时
+    if (this.invulnerableTimer > 0) {
+      this.invulnerableTimer -= delta;
+    }
 
     // 魔力回复
     this.stats.mana = Math.min(

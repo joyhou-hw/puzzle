@@ -93,10 +93,12 @@ export class EnemySystem {
       const dist2 = dx * dx + dy * dy;
       const combinedR = enemy.radius + this.player.radius;
       if (dist2 <= combinedR * combinedR) {
-        // 敌人接触玩家造成伤害
-        this.player.takeDamage(enemy.config.damage);
-        // 通知场景触发受击视觉联动
-        this.onPlayerHit?.();
+        // 敌人接触玩家造成伤害 (Player.takeDamage 内部有无敌帧检查)
+        const tookDamage = this.player.takeDamage(enemy.config.damage);
+        if (tookDamage) {
+          // 通知场景触发受击视觉联动
+          this.onPlayerHit?.();
+        }
         // 击退敌人
         const angle = Math.atan2(dy, dx);
         const body = enemy.sprite.body as Phaser.Physics.Arcade.Body;

@@ -94,6 +94,10 @@ export class SpriteStateController {
   // ---- move 效果追踪 ----
   private moveTween: Phaser.Tweens.Tween | null = null;
 
+  // ---- hit 防抖 ----
+  private hitDebounceTimer = 0;
+  private readonly hitDebounceDuration = 300; // ms
+
   // ===================================================================
   // 构造
   // ===================================================================
@@ -167,6 +171,11 @@ export class SpriteStateController {
    */
   update(delta: number): void {
     if (!this.active || this.disposed) return;
+
+    // hit 防抖倒计时
+    if (this.hitDebounceTimer > 0) {
+      this.hitDebounceTimer -= delta;
+    }
 
     // 低血量持续脉冲
     if (this.lowHpActive) {
@@ -326,6 +335,10 @@ export class SpriteStateController {
   // ===================================================================
 
   private triggerHit(): void {
+    // 防抖 — 300ms 内只触发一次
+    if (this.hitDebounceTimer > 0) return;
+    this.hitDebounceTimer = this.hitDebounceDuration;
+
     const { container } = this.visualRefs;
 
     // 魔法阵受击联动
@@ -482,8 +495,8 @@ export class SpriteStateController {
       ease: 'Quad.easeIn',
     });
 
-    // 相机强震动
-    this.scene.cameras.main.shake(400, 0.012);
+    // 相机震动 — 轻微，不影响后续 UI
+    this.scene.cameras.main.shake(200, 0.008);
   }
 
   // ===================================================================
