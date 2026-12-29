@@ -63,13 +63,18 @@ export class Player {
     this.useTextureShell = scene.textures.exists('particle_ring');
     this.useTextureAura = scene.textures.exists('particle_soft');
 
+    // 视觉缩放因子 — 整体缩小角色
+    const visualScale = 0.7;
+
     // 外环光晕 (最底层)
     if (this.useTextureAura) {
       this.aura = scene.add.image(0, 0, 'particle_soft');
       this.aura.setAlpha(DEFAULT_AURA.alpha * 2);
       this.aura.setBlendMode(Phaser.BlendModes.ADD);
+      this.aura.setScale(visualScale);
     } else {
       this.aura = scene.add.graphics();
+      this.aura.setScale(visualScale);
       this.drawAura(DEFAULT_AURA.color, DEFAULT_AURA.alpha);
     }
     this.aura.setDepth(8);
@@ -79,8 +84,10 @@ export class Player {
       this.energyShell = scene.add.image(0, 0, 'particle_ring');
       this.energyShell.setAlpha(DEFAULT_ENERGY_SHELL.alpha * 2);
       this.energyShell.setBlendMode(Phaser.BlendModes.ADD);
+      this.energyShell.setScale(visualScale);
     } else {
       this.energyShell = scene.add.graphics();
+      this.energyShell.setScale(visualScale);
       this.drawEnergyShell(DEFAULT_ENERGY_SHELL.color, DEFAULT_ENERGY_SHELL.alpha);
     }
     this.energyShell.setDepth(9);
@@ -88,6 +95,7 @@ export class Player {
     // 核心球 (最顶层)
     if (this.useTextureCore) {
       this.coreSphere = scene.add.image(0, 0, 'core_fire');
+      this.coreSphere.setScale(visualScale);
     } else {
       this.coreSphere = scene.add.graphics();
       this.drawCoreSphere(
