@@ -59,7 +59,8 @@ export type DropType =
   | 'time_slow'
   | 'gear'
   | 'ability_core'
-  | 'element_dust';
+  | 'element_dust'
+  | 'powerup';
 
 /**
  * 控制模式
@@ -363,6 +364,7 @@ export interface DropConfig {
     abilityId?: string; // ability_core 掉落时关联的能力ID
     dustAmount?: number; // element_dust 数量
     dustElement?: ElementType; // element_dust 元素类型
+    powerupType?: string; // powerup 道具类型
   };
   color: number;
   radius: number;

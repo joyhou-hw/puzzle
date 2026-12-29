@@ -5,10 +5,12 @@ import { KeyboardMouse } from '../input/KeyboardMouse';
 import { TouchJoystick } from '../input/TouchJoystick';
 import { TiltSensor } from '../input/TiltSensor';
 import { SpellSystem } from '../systems/SpellSystem';
+import { BulletSystem } from '../systems/BulletSystem';
 import { EnemySystem } from '../systems/EnemySystem';
 import { WaveSystem } from '../systems/WaveSystem';
 import { DropSystem } from '../systems/DropSystem';
 import { UpgradeSystem } from '../systems/UpgradeSystem';
+import { PowerUpSystem } from '../systems/PowerUpSystem';
 import { HUDManager } from '../systems/HUDManager';
 import { SaveManager } from '../systems/SaveManager';
 import { SpatialHash } from '../utils/SpatialHash';
@@ -32,10 +34,12 @@ export class GameScene extends Phaser.Scene {
   private touchJoystick!: TouchJoystick;
   private tiltSensor!: TiltSensor;
   private spellSystem!: SpellSystem;
+  private bulletSystem!: BulletSystem;
   private enemySystem!: EnemySystem;
   private waveSystem!: WaveSystem;
   private dropSystem!: DropSystem;
   private upgradeSystem!: UpgradeSystem;
+  private powerUpSystem!: PowerUpSystem;
   private hudManager!: HUDManager;
   private spatialHash!: SpatialHash<Enemy>;
   private worldBounds!: Phaser.Geom.Rectangle;
@@ -64,6 +68,9 @@ export class GameScene extends Phaser.Scene {
 
   // 元素解锁状态
   private unlockedElements: Set<ElementType> = new Set(['fire']);
+
+  // 子弹类型HUD显示
+  private bulletTypeText!: Phaser.GameObjects.Text;
 
   // 死亡复活: 保留进度，不需重新开始
   private deathCount = 0;
@@ -127,6 +134,8 @@ export class GameScene extends Phaser.Scene {
 
     // 初始化系统
     this.spellSystem = new SpellSystem(this, this.player, this.spatialHash);
+    this.bulletSystem = new BulletSystem(this);
+    this.spellSystem.setBulletSystem(this.bulletSystem);
     this.enemySystem = new EnemySystem(this, this.player, this.spatialHash);
 
     // Iter4: 装备系统 (需先于 DropSystem 创建)
@@ -134,6 +143,10 @@ export class GameScene extends Phaser.Scene {
 
     this.dropSystem = new DropSystem(this, this.player, this.gearSystem);
     this.upgradeSystem = new UpgradeSystem(this);
+
+    // 道具效果系统 (需在 DropSystem 之后创建，监听 powerup_collected 事件)
+    this.powerUpSystem = new PowerUpSystem(this, this.player, this.enemySystem);
+
     this.hudManager = new HUDManager(this, this.player);
 
     // Iter2: 卫星系统 + 粒子系统
@@ -236,6 +249,21 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player.sprite, true, 0.1, 0.1);
     this.cameras.main.setZoom(1);
     this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
+
+    // 子弹类型HUD显示 (固定在屏幕上)
+    this.bulletTypeText = this.add
+      .text(width / 2, height - 80, '子弹: 普通弹', {
+        fontSize: '16px',
+        color: '#ffffff',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 3,
+        backgroundColor: '#00000088',
+        padding: { x: 10, y: 4 },
+      })
+      .setOrigin(0.5)
+      .setDepth(50)
+      .setScrollFactor(0);
 
     // 开始第一波
     this.waveSystem.startFirstWave();
@@ -621,31 +649,46 @@ export class GameScene extends Phaser.Scene {
     overlay.add(hint);
 
     // 复活按钮 — 保留所有进度，原地复活
+    const reviveBtnBg = this.add
+      .rectangle(width / 2, height * 0.62, 320, 70, 0x6a5acd, 0.9)
+      .setStrokeStyle(3, 0x9a8aff)
+      .setDepth(101)
+      .setScrollFactor(0);
+    overlay.add(reviveBtnBg);
+
     const reviveBtn = this.add
       .text(width / 2, height * 0.62, '复活继续！', {
-        fontSize: '28px',
+        fontSize: '32px',
         color: '#ffffff',
-        backgroundColor: '#6a5acd',
-        padding: { x: 40, y: 12 },
+        fontStyle: 'bold',
       })
       .setOrigin(0.5)
-      .setDepth(101)
+      .setDepth(102)
       .setScrollFactor(0);
     overlay.add(reviveBtn);
 
     // 返回主菜单按钮
+    const menuBtnBg = this.add
+      .rectangle(width / 2, height * 0.78, 200, 50, 0x333333, 0.8)
+      .setStrokeStyle(2, 0x666666)
+      .setDepth(101)
+      .setScrollFactor(0);
+    overlay.add(menuBtnBg);
+
     const menuBtn = this.add
       .text(width / 2, height * 0.78, '返回主菜单', {
-        fontSize: '18px',
-        color: '#888888',
+        fontSize: '20px',
+        color: '#aaaaaa',
       })
       .setOrigin(0.5)
-      .setDepth(101)
+      .setDepth(102)
       .setScrollFactor(0);
     overlay.add(menuBtn);
 
+    // 两个按钮都可点击
+    reviveBtnBg.setInteractive({ useHandCursor: true });
     reviveBtn.setInteractive({ useHandCursor: true });
-    reviveBtn.on('pointerdown', () => {
+    const reviveAction = () => {
       overlay.destroy();
 
       // 复活: 恢复满血满蓝，保留所有进度
@@ -661,14 +704,19 @@ export class GameScene extends Phaser.Scene {
       // 恢复游戏
       this.isGameOver = false;
       this.physics.world.resume();
-    });
+    };
+    reviveBtnBg.on('pointerdown', reviveAction);
+    reviveBtn.on('pointerdown', reviveAction);
 
+    menuBtnBg.setInteractive({ useHandCursor: true });
     menuBtn.setInteractive({ useHandCursor: true });
-    menuBtn.on('pointerdown', () => {
+    const menuAction = () => {
       overlay.destroy();
       this.scene.stop();
       this.scene.start('MenuScene');
-    });
+    };
+    menuBtnBg.on('pointerdown', menuAction);
+    menuBtn.on('pointerdown', menuAction);
   }
 
   private applySettings(settings: ReturnType<typeof SaveManager.getSettings>): void {
@@ -720,9 +768,18 @@ export class GameScene extends Phaser.Scene {
     // 更新法术系统
     this.spellSystem.update(delta, this.worldBounds, this.enemySystem.getEnemies());
 
+    // 更新子弹系统（处理TAB键切换）
+    this.bulletSystem.update(delta);
+
+    // 更新子弹类型HUD显示
+    this.updateBulletTypeHUD();
+
     // 更新掉落系统
     this.dropSystem.update(delta);
     this.dropSystem.updateTimeSlow(delta);
+
+    // 更新道具效果系统
+    this.powerUpSystem.update(delta);
 
     // Iter5: 更新能力系统冷却
     this.abilitySystem.updateCooldowns(delta);
@@ -758,6 +815,18 @@ export class GameScene extends Phaser.Scene {
     // 生命再生
     if (passiveStats['hpRegen']) {
       this.player.heal(passiveStats['hpRegen'] * (delta / 1000));
+    }
+  }
+
+  /** 更新子弹类型HUD显示 */
+  private updateBulletTypeHUD(): void {
+    if (!this.bulletTypeText) return;
+    const config = this.bulletSystem.getBulletTypeConfig();
+    const colorHex = '#' + config.color.toString(16).padStart(6, '0');
+    const bulletTypeStr = `子弹: ${config.name} [TAB切换]`;
+    if (this.bulletTypeText.text !== bulletTypeStr) {
+      this.bulletTypeText.setText(bulletTypeStr);
+      this.bulletTypeText.setColor(colorHex);
     }
   }
 
@@ -827,8 +896,10 @@ export class GameScene extends Phaser.Scene {
   shutdown(): void {
     if (this.spriteStateController) this.spriteStateController.dispose();
     if (this.spellSystem) this.spellSystem.destroy();
+    if (this.bulletSystem) this.bulletSystem.destroy();
     if (this.enemySystem) this.enemySystem.destroy();
     if (this.dropSystem) this.dropSystem.destroy();
+    if (this.powerUpSystem) this.powerUpSystem.destroy();
     if (this.hudManager) this.hudManager.destroy();
     if (this.satelliteSystem) this.satelliteSystem.destroy();
     if (this.particleSystem) this.particleSystem.destroy();

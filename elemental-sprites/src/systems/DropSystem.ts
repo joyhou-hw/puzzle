@@ -128,6 +128,11 @@ export class DropSystem {
       this.scene.events.emit('ability_core_collected', e.abilityId, drop.x, drop.y);
     }
 
+    // ── 特殊道具 (PowerUp) 掉落 ──
+    if (config.type === 'powerup' && e.powerupType) {
+      this.scene.events.emit('powerup_collected', e.powerupType, drop.x, drop.y);
+    }
+
     if (e.exp) {
       const leveledUp = this.player.addExp(e.exp);
       if (leveledUp) {

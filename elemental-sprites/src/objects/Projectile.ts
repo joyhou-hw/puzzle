@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import type { SpellConfig, ElementType } from '../types';
 import { ELEMENTS } from '../config/elements';
 import type { Enemy } from './Enemy';
+import { BULLET_TYPES } from '../config/bullet-types';
 
 /**
  * 法术弹道对象
@@ -14,8 +15,10 @@ export class Projectile {
   damage: number;
   pierceRemaining: number;
   alive: boolean;
+  bulletType?: string; // 子弹类型标记（normal/pierce/shotgun/splash/cannon）
   private trail: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private hitSet: Set<Enemy> = new Set(); // 已命中的敌人（穿透用）
+  private bulletGfx: Phaser.GameObjects.Graphics | null = null; // 子弹类型视觉特效
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -54,6 +57,7 @@ export class Projectile {
     config: SpellConfig,
     damage: number,
     pierce: number,
+    bulletType?: string,
   ): void {
     this.config = config;
     this.element = config.element;
@@ -61,6 +65,7 @@ export class Projectile {
     this.pierceRemaining = pierce;
     this.alive = true;
     this.hitSet.clear();
+    this.bulletType = bulletType;
 
     this.sprite
       .setTexture(config.texture)
@@ -76,6 +81,9 @@ export class Projectile {
     const vx = Math.cos(angle) * config.speed;
     const vy = Math.sin(angle) * config.speed;
     body.setVelocity(vx, vy);
+
+    // 子弹类型视觉特效
+    this.createBulletVisual(x, y, bulletType);
 
     // 拖尾粒子
     if (config.speed > 0) {
@@ -95,6 +103,62 @@ export class Projectile {
   /** 检查是否已命中某敌人 */
   hasHit(enemy: Enemy): boolean {
     return this.hitSet.has(enemy);
+  }
+
+  /** 创建子弹类型视觉特效 */
+  private createBulletVisual(x: number, y: number, bulletType?: string): void {
+    // 清理旧特效
+    if (this.bulletGfx) {
+      this.bulletGfx.destroy();
+      this.bulletGfx = null;
+    }
+
+    if (!bulletType || bulletType === 'normal') return;
+
+    const config = BULLET_TYPES[bulletType as keyof typeof BULLET_TYPES];
+    if (!config) return;
+
+    const gfx = this.scene.add.graphics();
+    gfx.setDepth(7.5);
+
+    switch (bulletType) {
+      case 'pierce': {
+        // 穿甲弹: 青色菱形光环
+        gfx.lineStyle(2, config.color, 0.8);
+        gfx.strokeCircle(0, 0, this.radius + 4);
+        gfx.fillStyle(config.color, 0.25);
+        gfx.fillCircle(0, 0, this.radius + 2);
+        break;
+      }
+      case 'shotgun': {
+        // 散弹: 橙色三角光环
+        gfx.lineStyle(2, config.color, 0.8);
+        gfx.strokeCircle(0, 0, this.radius + 3);
+        gfx.fillStyle(config.color, 0.3);
+        gfx.fillCircle(0, 0, this.radius + 1);
+        break;
+      }
+      case 'splash': {
+        // 溅射弹: 紫色双环
+        gfx.lineStyle(2, config.color, 0.7);
+        gfx.strokeCircle(0, 0, this.radius + 5);
+        gfx.lineStyle(1, config.color, 0.4);
+        gfx.strokeCircle(0, 0, this.radius + 8);
+        break;
+      }
+      case 'cannon': {
+        // 火炮: 红色大光环（表示爆炸弹）
+        gfx.lineStyle(3, config.color, 0.9);
+        gfx.strokeCircle(0, 0, this.radius + 6);
+        gfx.fillStyle(config.color, 0.2);
+        gfx.fillCircle(0, 0, this.radius + 4);
+        break;
+      }
+    }
+
+    gfx.x = x;
+    gfx.y = y;
+    this.bulletGfx = gfx;
   }
 
   /** 记录命中 */
@@ -124,11 +188,22 @@ export class Projectile {
       this.trail.destroy();
       this.trail = null;
     }
+
+    if (this.bulletGfx) {
+      this.bulletGfx.destroy();
+      this.bulletGfx = null;
+    }
   }
 
   /** 更新 */
   update(delta: number, worldBounds: Phaser.Geom.Rectangle): void {
     if (!this.alive) return;
+
+    // 同步子弹视觉特效位置
+    if (this.bulletGfx) {
+      this.bulletGfx.x = this.sprite.x;
+      this.bulletGfx.y = this.sprite.y;
+    }
 
     // 超出世界边界
     if (
@@ -145,6 +220,9 @@ export class Projectile {
   destroy(): void {
     if (this.trail) {
       this.trail.destroy();
+    }
+    if (this.bulletGfx) {
+      this.bulletGfx.destroy();
     }
     this.sprite.destroy();
   }

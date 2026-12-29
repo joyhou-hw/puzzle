@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>元素精灵：魔法射击 — 游戏机制设计文档</title>
+<style>
+:root {
+  --bg: #0d0e1a;
+  --card-bg: #1a1b2e;
+  --card-border: #2d2f4a;
+  --primary: #8a7cf0;
+  --accent: #ff6b3d;
+  --gold: #ffd700;
+  --text: #e0e0f0;
+  --text-dim: #8888aa;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  line-height: 1.6;
+  padding: 20px;
+}
+.container { max-width: 1200px; margin: 0 auto; }
+h1 { font-size: 28px; color: var(--primary); margin-bottom: 8px; }
+h2 { font-size: 22px; color: var(--primary); margin: 30px 0 12px; border-bottom: 2px solid var(--card-border); padding-bottom: 6px; }
+h3 { font-size: 17px; color: var(--accent); margin: 18px 0 8px; }
+.subtitle { color: var(--text-dim); font-size: 14px; margin-bottom: 20px; }
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.card-title { font-size: 16px; font-weight: bold; margin-bottom: 8px; }
+.tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: bold;
+  margin-right: 6px;
+}
+.tag-fire { background: rgba(255,107,61,0.2); color: #ff6b3d; }
+.tag-water { background: rgba(64,153,255,0.2); color: #4099ff; }
+.tag-wind { background: rgba(102,204,102,0.2); color: #66cc66; }
+.tag-lightning { background: rgba(255,221,0,0.2); color: #ffdd00; }
+.tag-ice { background: rgba(136,204,238,0.2); color: #88ccee; }
+.tag-light { background: rgba(255,240,200,0.2); color: #fff0c8; }
+.tag-dark { background: rgba(102,0,153,0.2); color: #9933cc; }
+.tag-earth { background: rgba(153,102,51,0.2); color: #996633; }
+.tag-metal { background: rgba(192,192,192,0.2); color: #c0c0c0; }
+.tag-life { background: rgba(102,204,102,0.2); color: #66cc66; }
+.tag-chaos { background: rgba(255,68,136,0.2); color: #ff4488; }
+.tag-wither { background: rgba(102,68,68,0.2); color: #664444; }
+.tag-soul { background: rgba(153,102,255,0.2); color: #9966ff; }
+.tag-blood { background: rgba(204,0,0,0.2); color: #cc0000; }
+.tag-powerup { background: rgba(255,215,0,0.2); color: #ffd700; }
+.tag-bullet { background: rgba(138,124,240,0.2); color: #8a7cf0; }
+table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--card-border); }
+th { color: var(--primary); font-size: 13px; }
+td { font-size: 13px; color: var(--text); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: bold;
+}
+.badge-common { background: #333; color: #ccc; }
+.badge-uncommon { background: #1a5276; color: #5dade2; }
+.badge-rare { background: #6c3483; color: #bb8fce; }
+.badge-epic { background: #7e5109; color: #f5b041; }
+.badge-legendary { background: #6e2c00; color: #ff4488; }
+.note { background: rgba(138,124,240,0.1); border-left: 3px solid var(--primary); padding: 10px 14px; margin: 10px 0; font-size: 13px; }
+.toc { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+.toc a { color: var(--primary); text-decoration: none; display: block; padding: 3px 0; font-size: 14px; }
+.toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>元素精灵：魔法射击 — 游戏机制设计文档</h1>
+<p class="subtitle">版本 2.0 | 更新日期: 2026-12-29 | 面向儿童玩家优化</p>
+
+<div class="toc">
+  <a href="#elements">1. 元素系统（14种元素 + 底部图标含义）</a>
+  <a href="#powerups">2. 道具系统（9种随机道具）</a>
+  <a href="#bullets">3. 子弹类型系统（5种子弹）</a>
+  <a href="#death">4. 死亡与复活机制</a>
+  <a href="#gear">5. 装备系统</a>
+  <a href="#skill">6. 技能树系统</a>
+  <a href="#ability">7. 能力系统</a>
+  <a href="#enemy">8. 敌人与BOSS</a>
+  <a href="#difficulty">9. 难度说明（儿童友好）</a>
+</div>
+
+<!-- 1. 元素系统 -->
+<h2 id="elements">1. 元素系统 — 底部图标含义</h2>
+<p>游戏页面底部的彩色圆圈图标代表<strong>14种元素</strong>。当前激活的元素会高亮放大，按 <strong>1-9 数字键</strong>可以切换元素。每种元素有独特的法术效果。</p>
+
+<div class="card">
+<h3>元素图标一览</h3>
+<table>
+<thead><tr><th>编号</th><th>图标颜色</th><th>元素名称</th><th>法术效果</th><th>解锁波次</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>橙红</td><td>火</td><td>火球：高伤害 + 燃烧持续伤害</td><td>第1波</td></tr>
+<tr><td>2</td><td>蓝色</td><td>水</td><td>水弹：击退 + 减速</td><td>第2波</td></tr>
+<tr><td>3</td><td>绿色</td><td>风</td><td>风刃：快速连射 + 穿透</td><td>第3波</td></tr>
+<tr><td>4</td><td>黄色</td><td>雷</td><td>闪电链：弹射连锁攻击</td><td>第4波</td></tr>
+<tr><td>5</td><td>冰蓝</td><td>冰</td><td>冰锥：冻结敌人 + 减速</td><td>第5波</td></tr>
+<tr><td>6</td><td>金色</td><td>光</td><td>圣光：范围治疗 + 伤害</td><td>第10波</td></tr>
+<tr><td>7</td><td>紫色</td><td>暗</td><td>暗影弹：穿透 + 吸血</td><td>第10波</td></tr>
+<tr><td>8</td><td>棕色</td><td>土</td><td>岩石炮：高伤害 + 击退</td><td>第15波</td></tr>
+<tr><td>9</td><td>银色</td><td>金</td><td>金属弹：穿透 + 高伤害</td><td>第15波</td></tr>
+<tr><td>-</td><td>翠绿</td><td>生命</td><td>生命弹：伤害 + 恢复生命</td><td>第20波</td></tr>
+<tr><td>-</td><td>粉红</td><td>混沌</td><td>混沌弹：随机元素效果</td><td>第25波</td></tr>
+<tr><td>-</td><td>暗灰</td><td>凋零</td><td>凋零弹：持续腐蚀伤害</td><td>第30波</td></tr>
+<tr><td>-</td><td>紫蓝</td><td>灵魂</td><td>灵魂弹：追踪 + 伤害</td><td>第35波</td></tr>
+<tr><td>-</td><td>深红</td><td>血</td><td>血弹：吸血 + 范围伤害</td><td>第40波</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="note">
+<strong>元素反应</strong>：先用一种元素攻击敌人使其附着元素，再用另一种元素攻击会触发元素反应（如水+雷=感电范围伤害、火+冰=融化2倍伤害），共44种元素反应组合。
+</div>
+
+<!-- 2. 道具系统 -->
+<h2 id="powerups">2. 道具系统 — 9种随机掉落道具</h2>
+<p>击败敌人时有几率掉落道具，拾取后触发强力效果。道具图标会发光闪烁，靠近自动拾取。</p>
+
+<div class="grid">
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">满血药剂</span></div>
+<p><strong>颜色</strong>：金色 | <strong>掉率</strong>：8%</p>
+<p><strong>效果</strong>：立刻恢复满血。金色光芒扩散 + 12颗金色粒子上飘。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">无敌护盾</span></div>
+<p><strong>颜色</strong>：蓝色 | <strong>掉率</strong>：5%</p>
+<p><strong>效果</strong>：5秒无敌，不受任何伤害。蓝色六边形护盾光环 + 脉冲动画。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">全屏清除</span></div>
+<p><strong>颜色</strong>：彩虹色 | <strong>掉率</strong>：3%</p>
+<p><strong>效果</strong>：7层彩虹色冲击波从中心扩散，对所有敌人造成200伤害。全屏白闪 + 震屏。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">隐身术</span></div>
+<p><strong>颜色</strong>：紫色 | <strong>掉率</strong>：5%</p>
+<p><strong>效果</strong>：10秒隐身，敌人无法瞄准你。玩家半透明 + 紫色烟雾粒子。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">冰冻全屏</span></div>
+<p><strong>颜色</strong>：冰蓝 | <strong>掉率</strong>：5%</p>
+<p><strong>效果</strong>：所有敌人冻结5秒无法移动。冰晶覆盖效果 + 全屏冰蓝扩散波。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">龙卷风</span></div>
+<p><strong>颜色</strong>：青绿 | <strong>掉率</strong>：4%</p>
+<p><strong>效果</strong>：在玩家位置创建龙卷风，吸引300px内敌人到中心，1.5秒后向随机方向吹飞（30伤害+击退）。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">冲锋模式</span></div>
+<p><strong>颜色</strong>：橙红 | <strong>掉率</strong>：5%</p>
+<p><strong>效果</strong>：10秒冲锋状态，撞击敌人造成50伤害+击退。橙红色光环跟随玩家。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">天降陨石</span></div>
+<p><strong>颜色</strong>：红橙 | <strong>掉率</strong>：4%</p>
+<p><strong>效果</strong>：3颗陨石从天而降，每颗落地造成80px范围150~200伤害。带火焰拖尾 + 爆炸特效。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-powerup">随机黑洞</span></div>
+<p><strong>颜色</strong>：深紫 | <strong>掉率</strong>：3%</p>
+<p><strong>效果</strong>：5秒持续黑洞，吸引250px内敌人，进入后随机传送到300-500px远处。旋转吸积盘特效。</p>
+</div>
+</div>
+
+<!-- 3. 子弹类型系统 -->
+<h2 id="bullets">3. 子弹类型系统 — 5种子弹</h2>
+<p>按 <strong>TAB键</strong>切换子弹类型，每种子弹有独特的攻击方式和伤害特性。屏幕底部显示当前子弹类型。</p>
+
+<div class="grid">
+<div class="card">
+<div class="card-title"><span class="tag tag-bullet">普通弹</span></div>
+<p><strong>默认类型</strong>。单发直线弹道，标准伤害和冷却。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-bullet">穿甲弹</span></div>
+<p><strong>穿透5个目标</strong>，可以打一条线上的多个敌人。伤害×0.8，冷却×1.2。青色光环视觉。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-bullet">散弹</span></div>
+<p><strong>扇形5连射</strong>，角度间隔0.15弧度。每颗伤害×0.4，适合近距离群杀。橙色光环视觉。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-bullet">溅射弹</span></div>
+<p><strong>击中裂变</strong>，命中敌人后分裂出2颗小弹追踪附近敌人。伤害×0.6，裂变小弹伤害×0.5。紫色双环视觉。</p>
+</div>
+<div class="card">
+<div class="card-title"><span class="tag tag-bullet">火炮</span></div>
+<p><strong>范围爆炸</strong>，击中第一个目标后爆炸，80px范围AOE伤害（距离衰减，最低50%）。伤害×1.5。红色大光环视觉。</p>
+</div>
+</div>
+
+<!-- 4. 死亡与复活 -->
+<h2 id="death">4. 死亡与复活机制</h2>
+<div class="card">
+<p><strong>死亡不等于游戏结束！</strong>玩家死亡后会弹出面板：</p>
+<table>
+<thead><tr><th>按钮</th><th>效果</th></tr></thead>
+<tbody>
+<tr><td><strong>复活继续！</strong></td><td>恢复满血满蓝 + 3秒无敌 + 清除附近200px敌人。所有进度保留：等级、装备、能力、技能树、已解锁元素、波次进度。</td></tr>
+<tr><td><strong>返回主菜单</strong></td><td>退出到主菜单。</td></tr>
+</tbody>
+</table>
+<div class="note">死亡次数会被记录，但不会影响游戏进度。鼓励小朋友勇敢尝试！</div>
+</div>
+
+<!-- 5. 装备系统 -->
+<h2 id="gear">5. 装备系统</h2>
+<div class="card">
+<p>6个装备栏位：武器、法袍、饰品1、饰品2、法印、靴子。5种稀有度：</p>
+<table>
+<thead><tr><th>稀有度</th><th>颜色</th><th>词条数</th><th>掉率</th></tr></thead>
+<tbody>
+<tr><td><span class="badge badge-common">普通</span></td><td>灰色</td><td>1-2</td><td>3%</td></tr>
+<tr><td><span class="badge badge-uncommon">魔法</span></td><td>蓝色</td><td>2-3</td><td>1.5%</td></tr>
+<tr><td><span class="badge badge-rare">稀有</span></td><td>紫色</td><td>3-4</td><td>0.5%</td></tr>
+<tr><td><span class="badge badge-epic">史诗</span></td><td>橙色</td><td>4-5</td><td>0.1%</td></tr>
+<tr><td><span class="badge badge-legendary">传说</span></td><td>红色</td><td>5-6</td><td>0.02%</td></tr>
+</tbody>
+</table>
+</div>
+
+<!-- 6. 技能树 -->
+<h2 id="skill">6. 技能树系统</h2>
+<div class="card">
+<p>3条路径 × 5个节点 = 15个技能。每次升级获得1个技能点。</p>
+<table>
+<thead><tr><th>路径</th><th>方向</th><th>示例技能</th></tr></thead>
+<tbody>
+<tr><td>元素之路</td><td>提升元素能力</td><td>元素亲和+10%、元素反应伤害+20%、解锁新元素</td></tr>
+<tr><td>战斗之路</td><td>提升攻击能力</td><td>攻击力+15%、冷却减少15%、穿透+1、连锁+1</td></tr>
+<tr><td>生存之路</td><td>提升防御能力</td><td>最大生命+30、生命恢复+5/s、护盾、移速+10%</td></tr>
+</tbody>
+</table>
+</div>
+
+<!-- 7. 能力系统 -->
+<h2 id="ability">7. 能力系统</h2>
+<div class="card">
+<p>16种能力，分主动和被动。通过击败高级敌人掉落"能力核心"获得。</p>
+<p><strong>被动能力</strong>：自动生效，如生命恢复、魔力恢复、伤害加成、移速加成等。</p>
+<p><strong>主动能力</strong>：有冷却时间，如瞬移、护盾、时间减缓等。</p>
+</div>
+
+<!-- 8. 敌人 -->
+<h2 id="enemy">8. 敌人与BOSS</h2>
+<div class="card">
+<p>14种普通敌人 + 5种BOSS。敌人有特殊能力：隐身、瞬移、护盾、狂暴、召唤、再生、吸血。</p>
+<p><strong>BOSS波次</strong>：每10波出现一个BOSS（火焰领主→冰霜女王→暗影之王→混沌之主→元素始祖）。</p>
+<p>BOSS有专属魔法阵、出场演出、多阶段技能。</p>
+</div>
+
+<!-- 9. 难度 -->
+<h2 id="difficulty">9. 难度说明（儿童友好）</h2>
+<div class="card">
+<table>
+<thead><tr><th>参数</th><th>数值</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>玩家血量</td><td>200</td><td>很高，可以扛很多下</td></tr>
+<tr><td>魔力恢复</td><td>15/s</td><td>快速回蓝，不会没蓝用</td></tr>
+<tr><td>无敌帧</td><td>500ms</td><td>受伤后0.5秒无敌，防止连击死亡</td></tr>
+<tr><td>敌人伤害</td><td>3-4</td><td>每次只掉很少血</td></tr>
+<tr><td>火球伤害</td><td>40</td><td>一两下就能打死普通敌人</td></tr>
+<tr><td>复活机制</td><td>无限复活</td><td>死亡不结束游戏，保留所有进度</td></tr>
+<tr><td>道具掉率</td><td>合计约42%</td><td>每只敌人平均掉近半个道具</td></tr>
+<tr><td>自动施法</td><td>开启</td><td>不用手动也能打</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="note" style="margin-top: 30px;">
+<strong>操作总结</strong>：WASD/方向键移动 → 鼠标方向自动施法 → 数字1-9切换元素 → TAB切换子弹类型 → 空格暂停 → ESC返回菜单
+</div>
+
+</div>
+</body>
+</html>

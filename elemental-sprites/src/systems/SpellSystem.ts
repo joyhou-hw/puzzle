@@ -6,6 +6,13 @@ import type { Player } from '../objects/Player';
 import { Projectile } from '../objects/Projectile';
 import type { Enemy } from '../objects/Enemy';
 import { SpatialHash } from '../utils/SpatialHash';
+import { BulletSystem } from './BulletSystem';
+import {
+  SHOTGUN_CONFIG,
+  SPLASH_CONFIG,
+  CANNON_CONFIG,
+  BULLET_TYPES,
+} from '../config/bullet-types';
 
 /**
  * 法术系统 — 管理法术施放、弹道更新、命中检测、元素反应
@@ -17,6 +24,7 @@ export class SpellSystem {
   private projectilePool: Projectile[] = [];
   private maxProjectiles = 400;
   private spatialHash: SpatialHash<Enemy>;
+  private bulletSystem: BulletSystem | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -28,6 +36,11 @@ export class SpellSystem {
     this.spatialHash = spatialHash;
   }
 
+  /** 设置子弹系统 */
+  setBulletSystem(bs: BulletSystem): void {
+    this.bulletSystem = bs;
+  }
+
   /** 获取当前元素的法术配置 */
   getCurrentSpell(): SpellConfig {
     const spellId = ELEMENT_SPELL_MAP[this.player.stats.currentElement];
@@ -36,15 +49,20 @@ export class SpellSystem {
 
   /** 施法 */
   cast(angle: number): boolean {
-    const spell = this.getCurrentSpell();
+    // 如果有BulletSystem，获取修改后的法术配置
+    const baseSpell = this.getCurrentSpell();
+    const spell = this.bulletSystem
+      ? this.bulletSystem.getModifiedSpell(baseSpell)
+      : baseSpell;
+
     const now = this.scene.time.now;
 
-    // 冷却检查
+    // 冷却检查（使用修改后的冷却时间）
     const lastCast = this.player.lastCastTime[spell.id] || 0;
     const effectiveCooldown = spell.cooldown * (1 - this.player.stats.cooldownReduction);
     if (now - lastCast < effectiveCooldown) return false;
 
-    // 魔力检查
+    // 魔力检查（使用修改后的法力消耗）
     if (!this.player.spendMana(spell.manaCost)) return false;
 
     this.player.lastCastTime[spell.id] = now;
@@ -63,19 +81,58 @@ export class SpellSystem {
       // 即时命中法术（闪电链）
       this.castInstant(angle, spell, damage);
     } else {
-      // 弹道法术
-      this.castProjectile(angle, spell, damage, pierce);
+      // 弹道法术 — 根据子弹类型发射
+      this.castProjectileByType(angle, spell, damage, pierce);
     }
 
     return true;
   }
 
-  /** 弹道法术 */
+  /** 根据子弹类型发射弹道 */
+  private castProjectileByType(
+    angle: number,
+    spell: SpellConfig,
+    damage: number,
+    pierce: number,
+  ): void {
+    const bulletType = this.bulletSystem
+      ? this.bulletSystem.getBulletType()
+      : 'normal';
+
+    if (bulletType === 'shotgun') {
+      // 散弹: 扇形发射5颗子弹，角度间隔0.15弧度
+      this.castShotgun(angle, spell, damage, pierce);
+    } else {
+      // 其他类型: 单颗子弹
+      this.castProjectile(angle, spell, damage, pierce, bulletType);
+    }
+  }
+
+  /** 散弹: 扇形发射多颗子弹 */
+  private castShotgun(
+    angle: number,
+    spell: SpellConfig,
+    damage: number,
+    pierce: number,
+  ): void {
+    const count = SHOTGUN_CONFIG.count;
+    const spread = SHOTGUN_CONFIG.spread;
+    const startAngle = angle - spread / 2;
+    const bulletType = 'shotgun';
+
+    for (let i = 0; i < count; i++) {
+      const bulletAngle = startAngle + (i * SHOTGUN_CONFIG.angleStep);
+      this.castProjectile(bulletAngle, spell, damage, pierce, bulletType);
+    }
+  }
+
+  /** 弹道法术 — 发射单颗子弹 */
   private castProjectile(
     angle: number,
     spell: SpellConfig,
     damage: number,
     pierce: number,
+    bulletType?: string,
   ): void {
     const proj = this.getProjectile();
     if (!proj) return;
@@ -90,6 +147,7 @@ export class SpellSystem {
       spell,
       damage,
       pierce,
+      bulletType,
     );
     this.projectiles.push(proj);
   }
@@ -317,6 +375,136 @@ export class SpellSystem {
     });
   }
 
+  /** 火炮爆炸AOE — 对范围内所有敌人造成伤害 */
+  private cannonExplosion(
+    x: number,
+    y: number,
+    spell: SpellConfig,
+    damage: number,
+  ): void {
+    const radius = CANNON_CONFIG.explosionRadius;
+
+    // 搜索爆炸范围内的所有敌人
+    const enemies = this.spatialHash.queryCircle(x, y, radius);
+    for (const enemy of enemies) {
+      if (!enemy.isAlive()) continue;
+      const dx = enemy.x - x;
+      const dy = enemy.y - y;
+      const dist2 = dx * dx + dy * dy;
+      if (dist2 <= radius * radius) {
+        // AOE伤害（距离衰减: 越远伤害越低）
+        const dist = Math.sqrt(dist2);
+        const falloff = 1 - (dist / radius) * 0.5; // 最低50%伤害
+        const aoeDamage = damage * CANNON_CONFIG.aoeDamageFactor * falloff;
+        this.dealDamage(enemy, spell, aoeDamage);
+      }
+    }
+
+    // 爆炸视觉特效
+    this.showCannonExplosion(x, y, radius);
+  }
+
+  /** 火炮爆炸视觉特效 */
+  private showCannonExplosion(x: number, y: number, radius: number): void {
+    const gfx = this.scene.add.graphics();
+    gfx.setDepth(7);
+
+    // 外环
+    gfx.lineStyle(3, BULLET_TYPES.cannon.color, 0.9);
+    gfx.strokeCircle(x, y, radius);
+    // 内填充
+    gfx.fillStyle(BULLET_TYPES.cannon.color, 0.3);
+    gfx.fillCircle(x, y, radius * 0.7);
+    // 中心闪光
+    gfx.fillStyle(0xffffff, 0.6);
+    gfx.fillCircle(x, y, radius * 0.3);
+
+    this.scene.tweens.add({
+      targets: gfx,
+      alpha: 0,
+      duration: 400,
+      onComplete: () => gfx.destroy(),
+    });
+
+    this.scene.cameras.main.shake(80, 0.005);
+  }
+
+  /** 溅射裂变 — 击中后创建2颗小弹追踪附近敌人 */
+  private splashSplit(
+    x: number,
+    y: number,
+    spell: SpellConfig,
+    damage: number,
+  ): void {
+    const seekRange = SPLASH_CONFIG.seekRange;
+    const splitCount = SPLASH_CONFIG.splitCount;
+    const splitDamage = damage * SPLASH_CONFIG.splitDamageFactor;
+
+    // 搜索附近的敌人
+    const nearbyEnemies = this.spatialHash
+      .queryCircle(x, y, seekRange)
+      .filter((e) => e.isAlive())
+      .sort((a, b) => {
+        const da = (a.x - x) ** 2 + (a.y - y) ** 2;
+        const db = (b.x - x) ** 2 + (b.y - y) ** 2;
+        return da - db;
+      });
+
+    // 创建裂变小弹
+    for (let i = 0; i < splitCount; i++) {
+      let targetX: number;
+      let targetY: number;
+
+      if (i < nearbyEnemies.length) {
+        // 追踪第i近的敌人
+        targetX = nearbyEnemies[i].x;
+        targetY = nearbyEnemies[i].y;
+      } else {
+        // 没有足够目标，随机方向
+        const randomAngle = Math.random() * Math.PI * 2;
+        targetX = x + Math.cos(randomAngle) * 100;
+        targetY = y + Math.sin(randomAngle) * 100;
+      }
+
+      const angle = Math.atan2(targetY - y, targetX - x);
+      const proj = this.getProjectile();
+      if (!proj) break;
+
+      // 创建裂变小弹的配置（小弹不再次裂变）
+      const splitSpell: SpellConfig = {
+        ...spell,
+        damage: Math.round(splitDamage),
+        projectileRadius: Math.max(4, spell.projectileRadius * 0.6),
+        special: undefined, // 小弹不再触发特殊效果
+      };
+
+      proj.fire(x, y, angle, splitSpell, splitDamage, 0, 'splash');
+      this.projectiles.push(proj);
+    }
+
+    // 裂变视觉特效
+    this.showSplashEffect(x, y);
+  }
+
+  /** 溅射裂变视觉特效 */
+  private showSplashEffect(x: number, y: number): void {
+    const gfx = this.scene.add.graphics();
+    gfx.setDepth(7);
+
+    gfx.lineStyle(2, BULLET_TYPES.splash.color, 0.7);
+    gfx.strokeCircle(x, y, 15);
+    gfx.fillStyle(BULLET_TYPES.splash.color, 0.2);
+    gfx.fillCircle(x, y, 10);
+
+    this.scene.tweens.add({
+      targets: gfx,
+      alpha: 0,
+      scale: 2,
+      duration: 300,
+      onComplete: () => gfx.destroy(),
+    });
+  }
+
   /** 从对象池获取弹道 */
   private getProjectile(): Projectile | null {
     if (this.projectilePool.length > 0) {
@@ -359,6 +547,21 @@ export class SpellSystem {
         const combinedR = enemy.radius + proj.radius;
         if (dist2 <= combinedR * combinedR) {
           this.dealDamage(enemy, proj.config, proj.damage);
+
+          // 火炮类型: 击中第一个目标后爆炸AOE
+          if (proj.bulletType === 'cannon') {
+            this.cannonExplosion(enemy.x, enemy.y, proj.config, proj.damage);
+            proj.deactivate();
+            this.projectiles.splice(i, 1);
+            this.projectilePool.push(proj);
+            break;
+          }
+
+          // 溅射类型: 击中后裂变2颗小弹追踪附近敌人
+          if (proj.bulletType === 'splash') {
+            this.splashSplit(proj.x, proj.y, proj.config, proj.damage);
+          }
+
           proj.registerHit(enemy);
           if (!proj.isAlive()) {
             this.projectiles.splice(i, 1);

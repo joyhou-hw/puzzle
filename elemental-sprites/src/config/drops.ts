@@ -167,4 +167,116 @@ export const DROPS: Record<string, DropConfig> = {
     color: 0x88aaff,
     radius: 6,
   },
+
+  // ──────────────────────────────────────────────
+  // 特殊道具 (PowerUp) — 9种
+  // ──────────────────────────────────────────────
+
+  powerup_full_heal: {
+    id: 'powerup_full_heal',
+    type: 'powerup',
+    name: '满血药剂',
+    dropChance: 0.08,
+    effect: {
+      powerupType: 'full_heal',
+    },
+    color: 0xffd700,
+    radius: 14,
+  },
+
+  powerup_invincible: {
+    id: 'powerup_invincible',
+    type: 'powerup',
+    name: '无敌护盾',
+    dropChance: 0.05,
+    effect: {
+      powerupType: 'invincible',
+    },
+    color: 0x4488ff,
+    radius: 14,
+  },
+
+  powerup_screen_clear: {
+    id: 'powerup_screen_clear',
+    type: 'powerup',
+    name: '全屏清除',
+    dropChance: 0.03,
+    effect: {
+      powerupType: 'screen_clear',
+    },
+    color: 0xffffff,
+    radius: 14,
+  },
+
+  powerup_invisibility: {
+    id: 'powerup_invisibility',
+    type: 'powerup',
+    name: '隐身术',
+    dropChance: 0.05,
+    effect: {
+      powerupType: 'invisibility',
+    },
+    color: 0x9966ff,
+    radius: 14,
+  },
+
+  powerup_freeze_all: {
+    id: 'powerup_freeze_all',
+    type: 'powerup',
+    name: '冰冻全场',
+    dropChance: 0.05,
+    effect: {
+      powerupType: 'freeze_all',
+    },
+    color: 0x66ccff,
+    radius: 14,
+  },
+
+  powerup_tornado: {
+    id: 'powerup_tornado',
+    type: 'powerup',
+    name: '龙卷风',
+    dropChance: 0.04,
+    effect: {
+      powerupType: 'tornado',
+    },
+    color: 0x00ffaa,
+    radius: 14,
+  },
+
+  powerup_charge: {
+    id: 'powerup_charge',
+    type: 'powerup',
+    name: '冲锋模式',
+    dropChance: 0.05,
+    effect: {
+      powerupType: 'charge',
+    },
+    color: 0xff6633,
+    radius: 14,
+  },
+
+  powerup_meteor: {
+    id: 'powerup_meteor',
+    type: 'powerup',
+    name: '陨石天降',
+    dropChance: 0.04,
+    effect: {
+      powerupType: 'meteor',
+    },
+    color: 0xff4422,
+    radius: 14,
+  },
+
+  powerup_black_hole: {
+    id: 'powerup_black_hole',
+    type: 'powerup',
+    name: '黑洞',
+    dropChance: 0.03,
+    effect: {
+      powerupType: 'black_hole',
+    },
+    color: 0x660099,
+    radius: 14,
+  },
 };

@@ -375,6 +375,16 @@ export class Player {
     this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + amount);
   }
 
+  /** 设置无敌时间 (ms) — 供 PowerUpSystem 等外部系统使用 */
+  setInvulnerable(duration: number): void {
+    this.invulnerableTimer = Math.max(this.invulnerableTimer, duration);
+  }
+
+  /** 检查是否处于无敌状态 */
+  isInvulnerable(): boolean {
+    return this.invulnerableTimer > 0;
+  }
+
   /** 复活 — 恢复满血满蓝，短暂无敌 */
   revive(): void {
     this.stats.hp = this.stats.maxHp;
