@@ -49,6 +49,9 @@ export class SpellSystem {
 
     this.player.lastCastTime[spell.id] = now;
 
+    // 触发施法视觉联动
+    this.player.triggerCastVisual();
+
     // 计算伤害（元素亲和加成）
     const affinity = this.player.stats.elementAffinity[spell.element] || 1.0;
     const damage = spell.damage * affinity;

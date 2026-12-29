@@ -574,6 +574,10 @@ export interface SaveData {
   inventory?: GearItem[];
   // 已获得可继承能力
   acquiredAbilities?: string[];
+  // 已激活(装备)的能力
+  activeAbilities?: string[];
+  // 技能树分配记录
+  skillTreeAllocated?: Record<string, number>;
   // 已解锁的元素定义
   discoveredElements?: ElementType[];
 }

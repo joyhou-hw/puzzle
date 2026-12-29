@@ -17,6 +17,7 @@ export class EnemySystem {
   private maxEnemies = 150;
   private spatialHash: SpatialHash<Enemy>;
   private onEnemyDeath: ((x: number, y: number, config: EnemyConfig) => void) | null = null;
+  private onPlayerHit: (() => void) | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -31,6 +32,11 @@ export class EnemySystem {
   /** 设置死亡回调 */
   setDeathCallback(callback: (x: number, y: number, config: EnemyConfig) => void): void {
     this.onEnemyDeath = callback;
+  }
+
+  /** 设置玩家受击回调 */
+  setPlayerHitCallback(callback: () => void): void {
+    this.onPlayerHit = callback;
   }
 
   /** 生成敌人 */
@@ -89,6 +95,8 @@ export class EnemySystem {
       if (dist2 <= combinedR * combinedR) {
         // 敌人接触玩家造成伤害
         this.player.takeDamage(enemy.config.damage);
+        // 通知场景触发受击视觉联动
+        this.onPlayerHit?.();
         // 击退敌人
         const angle = Math.atan2(dy, dx);
         const body = enemy.sprite.body as Phaser.Physics.Arcade.Body;

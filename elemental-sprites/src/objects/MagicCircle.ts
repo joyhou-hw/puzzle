@@ -1,0 +1,252 @@
+import * as Phaser from 'phaser';
+import { DEFAULT_MAGIC_CIRCLE } from '../config/visual-config';
+import type { ElementType } from '../types';
+import { ELEMENTS } from '../config/elements';
+
+/**
+ * 魔法阵 — 三层旋转圆环 + 地面光池
+ * 与施法、升级、受击等事件联动产生视觉效果
+ */
+export class MagicCircle {
+  private scene: Phaser.Scene;
+  private container: Phaser.GameObjects.Container;
+  private rings: Phaser.GameObjects.Graphics[] = [];
+  private groundPool: Phaser.GameObjects.Graphics;
+  private lightPillar: Phaser.GameObjects.Graphics;
+  private config = DEFAULT_MAGIC_CIRCLE;
+  private currentElementColor: number = 0x8a7cf0;
+  private rotationAngles: number[] = [];
+  private isCasting = false;
+  private castTimer = 0;
+  private baseScale = 1;
+
+  constructor(scene: Phaser.Scene, x: number, y: number) {
+    this.scene = scene;
+    this.container = scene.add.container(x, y);
+    this.container.setDepth(3);
+
+    // 初始化旋转角度
+    for (let i = 0; i < this.config.ringCount; i++) {
+      this.rotationAngles.push(0);
+    }
+
+    // 地面光池
+    this.groundPool = scene.add.graphics();
+    this.groundPool.setDepth(2);
+    this.drawGroundPool(0x8a7cf0, this.config.groundPoolAlpha);
+
+    // 三层圆环
+    for (let i = 0; i < this.config.ringCount; i++) {
+      const ring = scene.add.graphics();
+      ring.setDepth(3 + i);
+      this.rings.push(ring);
+      this.drawRing(ring, i, this.config.ringColors[i]);
+    }
+
+    // 光柱（施法时显示）
+    this.lightPillar = scene.add.graphics();
+    this.lightPillar.setDepth(4);
+    this.lightPillar.setVisible(false);
+  }
+
+  /** 绘制地面光池 */
+  private drawGroundPool(color: number, alpha: number): void {
+    this.groundPool.clear();
+    const r = this.config.groundPoolRadius;
+
+    // 外圈渐变
+    for (let i = 0; i < 4; i++) {
+      const ratio = 1 - i / 4;
+      this.groundPool.fillStyle(color, alpha * ratio * 0.5);
+      this.groundPool.fillCircle(0, 0, r * (1 - i * 0.15));
+    }
+  }
+
+  /** 绘制单层圆环 */
+  private drawRing(ring: Phaser.GameObjects.Graphics, index: number, color: number): void {
+    ring.clear();
+    const r = this.config.radius + index * 6;
+    const lineW = 2 - index * 0.3;
+
+    // 主圆环
+    ring.lineStyle(lineW, color, 0.8);
+    ring.beginPath();
+    ring.arc(0, 0, r, 0, Math.PI * 2);
+    ring.strokePath();
+
+    // 圆环上的符文点（6-12个）
+    const pointCount = 6 + index * 3;
+    for (let i = 0; i < pointCount; i++) {
+      const angle = (i / pointCount) * Math.PI * 2;
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      const dotSize = 2 - index * 0.3;
+
+      ring.fillStyle(color, 0.9);
+      ring.fillCircle(px, py, Math.max(1, dotSize));
+    }
+
+    // 内侧连接线（仅外环）
+    if (index === 0) {
+      const innerR = r * 0.6;
+      ring.lineStyle(1, color, 0.3);
+      for (let i = 0; i < 6; i++) {
+        const a1 = (i / 6) * Math.PI * 2;
+        const a2 = ((i + 2) / 6) * Math.PI * 2;
+        ring.beginPath();
+        ring.moveTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+        ring.lineTo(Math.cos(a2) * innerR, Math.sin(a2) * innerR);
+        ring.strokePath();
+      }
+    }
+  }
+
+  /** 设置元素颜色 */
+  setElement(element: ElementType): void {
+    const el = ELEMENTS[element];
+    this.currentElementColor = el.color;
+
+    // 重绘地面光池
+    this.drawGroundPool(el.color, this.config.groundPoolAlpha);
+
+    // 重绘圆环
+    const colors = [
+      el.color,
+      el.secondaryColor,
+      0xffffff,
+    ];
+    for (let i = 0; i < this.rings.length; i++) {
+      this.drawRing(this.rings[i], i, colors[i] ?? el.color);
+    }
+  }
+
+  /** 施法联动 — 光柱喷射 + 魔法阵放大 */
+  triggerCast(element: ElementType): void {
+    this.isCasting = true;
+    this.castTimer = 400;
+
+    const el = ELEMENTS[element];
+
+    // 魔法阵放大
+    this.scene.tweens.add({
+      targets: this.container,
+      scaleX: 1.4,
+      scaleY: 1.4,
+      duration: 200,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
+
+    // 光柱
+    this.lightPillar.clear();
+    this.lightPillar.setVisible(true);
+    this.lightPillar.setAlpha(1);
+
+    // 光柱渐变
+    const pillarHeight = 80;
+    for (let i = 0; i < 5; i++) {
+      const ratio = 1 - i / 5;
+      this.lightPillar.fillStyle(el.color, 0.15 * ratio);
+      this.lightPillar.fillRect(-12 + i * 2, -pillarHeight, 24 - i * 4, pillarHeight);
+    }
+
+    this.scene.tweens.add({
+      targets: this.lightPillar,
+      alpha: 0,
+      duration: 400,
+      onComplete: () => this.lightPillar.setVisible(false),
+    });
+  }
+
+  /** 升级联动 — 金色三层扩散光环 */
+  triggerLevelUp(): void {
+    for (let i = 0; i < 3; i++) {
+      const ring = this.scene.add.graphics();
+      ring.setDepth(5);
+
+      this.scene.tweens.add({
+        targets: ring,
+        delay: i * 150,
+        duration: 800,
+        onUpdate: () => {
+          ring.clear();
+          const progress = (this.scene.time.now % 800) / 800;
+          const r = 30 + progress * 60;
+          const alpha = 1 - progress;
+          ring.lineStyle(3, 0xffd700, alpha);
+          ring.beginPath();
+          ring.arc(0, 0, r, 0, Math.PI * 2);
+          ring.strokePath();
+        },
+        onComplete: () => ring.destroy(),
+      });
+    }
+  }
+
+  /** 受击联动 — 碎裂波纹 + 红色闪烁 */
+  triggerHit(): void {
+    // 红色闪烁
+    this.scene.tweens.add({
+      targets: this.groundPool,
+      alpha: { from: 1, to: 0.3 },
+      duration: 100,
+      yoyo: true,
+    });
+
+    // 碎裂波纹
+    const shard = this.scene.add.graphics();
+    shard.setDepth(5);
+    shard.lineStyle(2, 0xff4444, 0.8);
+    shard.beginPath();
+    shard.arc(0, 0, 20, 0, Math.PI * 2);
+    shard.strokePath();
+
+    this.scene.tweens.add({
+      targets: shard,
+      scale: 2,
+      alpha: 0,
+      duration: 300,
+      onComplete: () => shard.destroy(),
+    });
+  }
+
+  /** 设置位置 */
+  setPosition(x: number, y: number): void {
+    this.container.setPosition(x, y);
+    this.groundPool.setPosition(x, y);
+    this.lightPillar.setPosition(x, y);
+  }
+
+  /** 设置缩放 */
+  setScale(scale: number): void {
+    this.baseScale = scale;
+    this.container.setScale(scale);
+  }
+
+  /** 更新 — 旋转圆环 */
+  update(delta: number): void {
+    const dt = delta / 1000;
+
+    // 旋转圆环
+    for (let i = 0; i < this.rings.length; i++) {
+      this.rotationAngles[i] += this.config.rotationSpeeds[i] * dt;
+      this.rings[i].setRotation(this.rotationAngles[i]);
+    }
+
+    // 施法计时
+    if (this.isCasting) {
+      this.castTimer -= delta;
+      if (this.castTimer <= 0) {
+        this.isCasting = false;
+      }
+    }
+  }
+
+  /** 销毁 */
+  destroy(): void {
+    this.rings.forEach((r) => r.destroy());
+    this.groundPool.destroy();
+    this.lightPillar.destroy();
+    this.container.destroy();
+  }
+}

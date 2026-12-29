@@ -3,6 +3,8 @@ import { DROPS } from '../config/drops';
 import { DropItem } from '../objects/DropItem';
 import type { Player } from '../objects/Player';
 import { MathUtils } from '../utils/MathUtils';
+import { GearSystem } from './GearSystem';
+import type { GearSlot } from '../types';
 
 /**
  * 掉落系统 — 管理掉落物生成、吸引、拾取
@@ -10,15 +12,24 @@ import { MathUtils } from '../utils/MathUtils';
 export class DropSystem {
   private scene: Phaser.Scene;
   private player: Player;
+  private gearSystem: GearSystem | null = null;
   private drops: DropItem[] = [];
   private dropPool: DropItem[] = [];
   private maxDrops = 100;
   private magnetTimer = 0;
   private timeSlowTimer = 0;
 
-  constructor(scene: Phaser.Scene, player: Player) {
+  constructor(scene: Phaser.Scene, player: Player, gearSystem?: GearSystem) {
     this.scene = scene;
     this.player = player;
+    if (gearSystem) {
+      this.gearSystem = gearSystem;
+    }
+  }
+
+  /** 设置装备系统引用 */
+  setGearSystem(gearSystem: GearSystem): void {
+    this.gearSystem = gearSystem;
   }
 
   /** 从敌人死亡生成掉落 */
@@ -96,6 +107,26 @@ export class DropSystem {
   private collectDrop(drop: DropItem): void {
     const config = drop.config;
     const e = config.effect;
+
+    // ── 装备掉落 ──
+    if (config.type === 'gear' && e.gearRarity) {
+      const rarity = e.gearRarity;
+      let slot: GearSlot | undefined;
+      if (e.gearSlots && e.gearSlots.length > 0) {
+        const idx = Math.floor(Math.random() * e.gearSlots.length);
+        slot = e.gearSlots[idx];
+      }
+      const gear = GearSystem.generateGear(rarity, slot);
+      if (this.gearSystem) {
+        this.gearSystem.addToInventory(gear);
+      }
+      this.scene.events.emit('gear_dropped', gear);
+    }
+
+    // ── 能力核心掉落 ──
+    if (config.type === 'ability_core') {
+      this.scene.events.emit('ability_core_collected', e.abilityId, drop.x, drop.y);
+    }
 
     if (e.exp) {
       const leveledUp = this.player.addExp(e.exp);

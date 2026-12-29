@@ -12,10 +12,19 @@ import { UpgradeSystem } from '../systems/UpgradeSystem';
 import { HUDManager } from '../systems/HUDManager';
 import { SaveManager } from '../systems/SaveManager';
 import { SpatialHash } from '../utils/SpatialHash';
-import { ELEMENT_ORDER } from '../config/elements';
+import { ELEMENT_ORDER, ELEMENTS } from '../config/elements';
+import { SatelliteSystem } from '../objects/ElementSatellite';
+import { ParticleSystem } from '../effects/ParticleSystem';
+import { SpriteStateController } from '../objects/SpriteStateController';
+import { GearSystem } from '../systems/GearSystem';
+import { AbilitySystem } from '../systems/AbilitySystem';
+import { CharacterSystem } from '../systems/CharacterSystem';
+import { EquipmentPanel } from '../ui/EquipmentPanel';
+import type { ElementType } from '../types';
 
 /**
  * 游戏主场景 — 核心游戏循环
+ * Iter1~5 合并: 精灵视觉 + 卫星系统 + 粒子系统 + 装备/能力/技能/角色集成
  */
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -39,6 +48,22 @@ export class GameScene extends Phaser.Scene {
   private worldWidth = 2400;
   private worldHeight = 1800;
 
+  // Iter2: 卫星系统 + 粒子系统
+  private satelliteSystem!: SatelliteSystem;
+  private particleSystem!: ParticleSystem;
+
+  // 精灵状态动效联动总控
+  private spriteStateController!: SpriteStateController;
+
+  // Iter4~5: 装备 + 能力 + 角色
+  private gearSystem!: GearSystem;
+  private abilitySystem!: AbilitySystem;
+  private characterSystem!: CharacterSystem;
+  private equipmentPanel!: EquipmentPanel;
+
+  // 元素解锁状态
+  private unlockedElements: Set<ElementType> = new Set(['fire']);
+
   constructor() {
     super({ key: 'GameScene' });
   }
@@ -46,23 +71,21 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
 
-    // 重置状态标志（scene.restart 不会重新实例化类，需要手动重置）
+    // 重置状态
     this.isPaused = false;
     this.isGameOver = false;
     this.autoCastTimer = 0;
+    this.unlockedElements = new Set(['fire']);
 
-    // 确保物理世界处于运行状态
     this.physics.world.resume();
 
-    // 世界尺寸大于屏幕，实现摄像机边界滚动
+    // 世界尺寸
     this.worldWidth = Math.max(width * 2, 2400);
     this.worldHeight = Math.max(height * 2, 1800);
-
-    // 世界边界
     this.worldBounds = new Phaser.Geom.Rectangle(0, 0, this.worldWidth, this.worldHeight);
     this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-    // 背景铺满整个世界
+    // 背景
     this.bgTile = this.add.tileSprite(0, 0, this.worldWidth, this.worldHeight, 'bg_tile').setOrigin(0).setAlpha(0.3);
 
     // 空间哈希
@@ -81,15 +104,42 @@ export class GameScene extends Phaser.Scene {
     // 初始化系统
     this.spellSystem = new SpellSystem(this, this.player, this.spatialHash);
     this.enemySystem = new EnemySystem(this, this.player, this.spatialHash);
-    this.dropSystem = new DropSystem(this, this.player);
+
+    // Iter4: 装备系统 (需先于 DropSystem 创建)
+    this.gearSystem = new GearSystem();
+
+    this.dropSystem = new DropSystem(this, this.player, this.gearSystem);
     this.upgradeSystem = new UpgradeSystem(this);
     this.hudManager = new HUDManager(this, this.player);
+
+    // Iter2: 卫星系统 + 粒子系统
+    this.satelliteSystem = new SatelliteSystem(this);
+    this.particleSystem = new ParticleSystem(this);
+
+    // 精灵状态动效联动总控
+    this.spriteStateController = new SpriteStateController(
+      this,
+      this.player,
+      this.player.getMagicCircle(),
+      this.satelliteSystem,
+      this.particleSystem,
+    );
+
+    // Iter5: 能力系统
+    this.abilitySystem = new AbilitySystem();
+
+    // Iter1: 角色系统
+    this.characterSystem = new CharacterSystem();
+
+    // 初始卫星 (火元素)
+    this.satelliteSystem.setActiveElements(['fire']);
 
     // 波次系统
     this.waveSystem = new WaveSystem(this, this.enemySystem);
     this.waveSystem.setCallbacks({
       onWaveStart: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave}`);
+        this.checkElementUnlock(wave);
       },
       onWaveEnd: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave} 完成！`);
@@ -97,13 +147,33 @@ export class GameScene extends Phaser.Scene {
     });
 
     // 敌人死亡回调
-    this.enemySystem.setDeathCallback((x, y, _config) => {
+    this.enemySystem.setDeathCallback((x, y, config) => {
       this.dropSystem.spawnFromEnemy(x, y);
       this.waveSystem.recordKill();
+
+      // 死亡粒子爆发
+      this.particleSystem.emitBurst(x, y, (config as any).color || 0xff4444, 8, 60);
+
+      // Iter5: 能力核心掉落 (BOSS 25%, 精英 10%)
+      const tier = (config as any).tier || 1;
+      if (tier >= 2) {
+        const dropChance = tier >= 3 ? 0.25 : 0.10;
+        if (Math.random() < dropChance) {
+          this.dropSystem.spawn('ability_core', x, y);
+        }
+      }
+    });
+
+    // 玩家受击回调 — 触发受击视觉联动
+    this.enemySystem.setPlayerHitCallback(() => {
+      this.spriteStateController.triggerEvent('hit');
     });
 
     // 升级回调
     this.events.on('player_leveled_up', () => {
+      this.player.triggerLevelUpVisual();
+      this.spriteStateController.triggerEvent('levelup');
+      this.upgradeSystem.addSkillPoints(1);
       this.showUpgradeChoices();
     });
 
@@ -115,7 +185,29 @@ export class GameScene extends Phaser.Scene {
       });
     });
 
-    // 相机跟随玩家，设置边界确保不显示地图外区域
+    // 装备栏 UI 面板
+    this.equipmentPanel = new EquipmentPanel(this, this.gearSystem);
+    this.equipmentPanel.create();
+
+    // B 键切换装备面板
+    if (this.input.keyboard) {
+      const bKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.B);
+      bKey.on('down', () => {
+        this.equipmentPanel.toggle();
+      });
+    }
+
+    // 装备掉落事件 — 可在此扩展通知/提示等逻辑
+    this.events.on('gear_dropped', (_gear: unknown) => {
+      // 装备已添加到背包，面板刷新在 EquipmentPanel 内部监听
+    });
+
+    // 能力核心拾取事件
+    this.events.on('ability_core_collected', (_abilityId: string | undefined, _x: number, _y: number) => {
+      // 可在此扩展能力核心拾取逻辑
+    });
+
+    // 相机
     this.cameras.main.startFollow(this.player.sprite, true, 0.1, 0.1);
     this.cameras.main.setZoom(1);
     this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
@@ -128,31 +220,51 @@ export class GameScene extends Phaser.Scene {
     this.applySettings(settings);
   }
 
+  /** 检查元素解锁 */
+  private checkElementUnlock(wave: number): void {
+    let newElements: ElementType[] = [];
+    for (const el of ELEMENT_ORDER) {
+      const config = ELEMENTS[el];
+      if (config.unlockWave <= wave && !this.unlockedElements.has(el)) {
+        this.unlockedElements.add(el);
+        newElements.push(el);
+      }
+    }
+
+    if (newElements.length > 0) {
+      // 更新卫星系统
+      const activeElements = [this.player.stats.currentElement, ...newElements].slice(0, 3);
+      this.satelliteSystem.setActiveElements(activeElements);
+
+      // 更新玩家解锁列表
+      this.player.stats.unlockedElements = Array.from(this.unlockedElements);
+
+      // 显示解锁提示
+      const names = newElements.map((e) => ELEMENTS[e].name).join('、');
+      this.showWaveAnnouncement(`解锁元素: ${names}`);
+    }
+  }
+
   /** 初始化输入 */
   private initInput(): void {
     if (this.isMobile) {
-      // 移动端：尝试重力控制，fallback 到触控
       this.tiltSensor = new TiltSensor();
       this.touchJoystick = new TouchJoystick(this);
 
       if (this.tiltSensor.isAvailable) {
         this.currentControlMode = 'tilt';
-        // 需要用户交互才能请求权限，先显示提示
         this.showTiltPermissionPrompt();
       } else {
         this.currentControlMode = 'touch';
       }
     } else {
-      // 桌面端：键盘鼠标
       this.keyboardMouse = new KeyboardMouse(this);
       this.currentControlMode = 'keyboard';
 
-      // 滚轮切换元素
       this.keyboardMouse.setupScrollWheel((delta) => {
         this.cycleElement(delta);
       });
 
-      // 暂停键
       this.keyboardMouse.setupPauseKey(() => {
         this.togglePause();
       });
@@ -208,9 +320,7 @@ export class GameScene extends Phaser.Scene {
       const granted = await this.tiltSensor.requestPermission();
       if (granted) {
         overlay.destroy();
-        // 设置超时回退：如果2秒内没收到传感器数据，自动切换到触控摇杆
         this.tiltSensor.onUnavailable(() => {
-          console.warn('[GameScene] 重力传感器不可用，回退到触控摇杆');
           this.currentControlMode = 'touch';
           this.showFallbackNotice();
         });
@@ -229,7 +339,6 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 显示传感器不可用提示 */
   private showFallbackNotice(): void {
     const { width, height } = this.scale;
     const notice = this.add
@@ -246,7 +355,6 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(2500, () => notice.destroy());
   }
 
-  /** 显示校准提示 */
   private showCalibrationPrompt(): void {
     const { width, height } = this.scale;
     const text = this.add
@@ -265,7 +373,6 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 显示波次公告 */
   private showWaveAnnouncement(text: string): void {
     const { width, height } = this.scale;
     const announcement = this.add
@@ -293,32 +400,51 @@ export class GameScene extends Phaser.Scene {
 
   /** 切换元素 */
   private cycleElement(direction: number): void {
-    const currentIdx = ELEMENT_ORDER.indexOf(this.player.stats.currentElement);
+    // 只在已解锁元素中切换
+    const unlocked = ELEMENT_ORDER.filter((e) => this.unlockedElements.has(e));
+    const currentIdx = unlocked.indexOf(this.player.stats.currentElement);
     let nextIdx = currentIdx + direction;
-    if (nextIdx < 0) nextIdx = ELEMENT_ORDER.length - 1;
-    if (nextIdx >= ELEMENT_ORDER.length) nextIdx = 0;
-    this.player.switchElement(ELEMENT_ORDER[nextIdx]);
+    if (nextIdx < 0) nextIdx = unlocked.length - 1;
+    if (nextIdx >= unlocked.length) nextIdx = 0;
+    const oldElement = this.player.stats.currentElement;
+    const newElement = unlocked[nextIdx];
+    this.player.switchElement(newElement);
+    this.updateSatelliteElements();
+    this.spriteStateController.triggerEvent('switch', { oldElement, newElement });
   }
 
   /** 切换到指定索引元素 */
   private switchToElement(index: number): void {
-    if (index >= 0 && index < ELEMENT_ORDER.length) {
-      this.player.switchElement(ELEMENT_ORDER[index]);
+    const unlocked = ELEMENT_ORDER.filter((e) => this.unlockedElements.has(e));
+    if (index >= 0 && index < unlocked.length) {
+      const oldElement = this.player.stats.currentElement;
+      const newElement = unlocked[index];
+      if (oldElement !== newElement) {
+        this.player.switchElement(newElement);
+        this.updateSatelliteElements();
+        this.spriteStateController.triggerEvent('switch', { oldElement, newElement });
+      }
     }
   }
 
-  /** 切换暂停 */
+  /** 更新卫星元素 (当前元素 + 最近解锁的2个) */
+  private updateSatelliteElements(): void {
+    const unlocked = ELEMENT_ORDER.filter((e) => this.unlockedElements.has(e));
+    const current = this.player.stats.currentElement;
+    const others = unlocked.filter((e) => e !== current).slice(-2);
+    const active = [current, ...others].slice(0, 3);
+    this.satelliteSystem.setActiveElements(active);
+  }
+
   private togglePause(): void {
     if (this.isGameOver) return;
     this.isPaused = !this.isPaused;
     if (this.isPaused) {
-      // 只暂停物理世界，不暂停场景，否则暂停菜单按钮无法点击
       this.physics.world.pause();
       this.showPauseMenu();
     }
   }
 
-  /** 显示暂停菜单 */
   private showPauseMenu(): void {
     const { width, height } = this.scale;
 
@@ -371,17 +497,14 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 显示升级选择 */
   private showUpgradeChoices(): void {
     this.upgradeSystem.showUpgradeChoices(this.player.stats, () => {
       // 祝福选择完成
     });
   }
 
-  /** 游戏结束 */
   private gameOver(): void {
     this.isGameOver = true;
-    // 只暂停物理世界，不暂停场景，否则按钮无法点击
     this.physics.world.pause();
 
     const { width, height } = this.scale;
@@ -415,7 +538,6 @@ export class GameScene extends Phaser.Scene {
       .setDepth(101);
     overlay.add(stats);
 
-    // 保存最高分
     SaveManager.updateHighScore(this.waveSystem.wave, this.waveSystem.kills);
 
     const highScore = SaveManager.getHighScore();
@@ -459,7 +581,6 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 应用设置 */
   private applySettings(settings: ReturnType<typeof SaveManager.getSettings>): void {
     if (this.tiltSensor) {
       this.tiltSensor.setParams({
@@ -473,10 +594,9 @@ export class GameScene extends Phaser.Scene {
   /** 主更新循环 */
   update(_time: number, delta: number): void {
     if (this.isPaused || this.isGameOver) return;
-    // 升级面板打开时跳过游戏更新（但输入仍可用以点击卡片）
     if (this.upgradeSystem.isUpgradePaused) return;
 
-    // 更新背景平铺
+    // 更新背景
     this.bgTile.tilePositionX = this.cameras.main.scrollX * 0.5;
     this.bgTile.tilePositionY = this.cameras.main.scrollY * 0.5;
 
@@ -486,25 +606,68 @@ export class GameScene extends Phaser.Scene {
     // 更新玩家
     this.player.update(delta);
 
+    // 更新精灵状态动效联动总控 (低血量脉冲等持续效果)
+    this.spriteStateController.update(delta);
+
+    // 更新卫星系统
+    this.satelliteSystem.update(delta, this.player.x, this.player.y);
+
+    // 更新粒子系统 (卫星拖尾 + 环境粒子)
+    this.particleSystem.update(
+      delta,
+      this.satelliteSystem.getVisibleSatellites(),
+      this.player.x,
+      this.player.y,
+      ELEMENTS[this.player.stats.currentElement].color,
+    );
+
     // 更新波次
     this.waveSystem.update(delta);
 
-    // 更新敌人系统（含空间哈希重建）
+    // 更新敌人系统
     this.enemySystem.update(delta);
 
-    // 更新法术系统（弹道 + 碰撞）
+    // 更新法术系统
     this.spellSystem.update(delta, this.worldBounds, this.enemySystem.getEnemies());
 
     // 更新掉落系统
     this.dropSystem.update(delta);
     this.dropSystem.updateTimeSlow(delta);
 
+    // Iter5: 更新能力系统冷却
+    this.abilitySystem.updateCooldowns(delta);
+
+    // Iter5: 被动能力 — 生命再生
+    this.applyPassiveAbilities(delta);
+
     // 更新 HUD
     this.hudManager.update(this.waveSystem.wave, this.waveSystem.kills, this.waveSystem.getRemainingTime());
 
+    // 检查满蓝 — 触发满蓝视觉
+    if (this.player.stats.mana >= this.player.stats.maxMana) {
+      this.spriteStateController.triggerEvent('fullmana');
+    }
+
+    // 检查低血量 — 触发低血量持续视觉
+    const hpRatio = this.player.stats.hp / this.player.stats.maxHp;
+    if (hpRatio < 0.3 && hpRatio > 0) {
+      this.spriteStateController.triggerEvent('lowhp');
+    }
+
     // 检查游戏结束
     if (this.player.stats.hp <= 0 && !this.isGameOver) {
+      this.spriteStateController.triggerEvent('death');
       this.gameOver();
+    }
+  }
+
+  /** 应用被动能力效果 */
+  private applyPassiveAbilities(delta: number): void {
+    const passiveStats = this.abilitySystem.getPassiveStats();
+
+    // 生命再生
+    if (passiveStats['hpRegen']) {
+      this.player.heal(passiveStats['hpRegen'] * (delta / 1000));
     }
   }
 
@@ -539,19 +702,22 @@ export class GameScene extends Phaser.Scene {
       const move = this.tiltSensor.getMoveVector();
       moveX = move.x;
       moveY = move.y;
-      // 重力模式自动瞄准最近敌人
       aimAngle = null;
-      // 自动施法
       isFiring = true;
     }
 
     // 应用移动
     this.player.setVelocity(moveX * this.player.stats.moveSpeed, moveY * this.player.stats.moveSpeed);
 
+    // 触发移动视觉联动
+    this.spriteStateController.triggerEvent('move', {
+      vx: moveX * this.player.stats.moveSpeed,
+      vy: moveY * this.player.stats.moveSpeed,
+    });
+
     // 处理施法
     if (isFiring) {
       if (aimAngle === null) {
-        // 自动瞄准最近敌人
         const nearest = this.enemySystem.getNearestEnemy(this.player.x, this.player.y, 600);
         if (nearest) {
           aimAngle = Math.atan2(nearest.y - this.player.y, nearest.x - this.player.x);
@@ -559,19 +725,24 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (aimAngle !== null) {
-        this.spellSystem.cast(aimAngle);
+        const casted = this.spellSystem.cast(aimAngle);
+        if (casted) {
+          this.spriteStateController.triggerEvent('cast');
+        }
       }
     }
-
-    // 移动端元素切换按钮（后续添加）
   }
 
   /** 场景关闭时清理 */
   shutdown(): void {
+    if (this.spriteStateController) this.spriteStateController.dispose();
     if (this.spellSystem) this.spellSystem.destroy();
     if (this.enemySystem) this.enemySystem.destroy();
     if (this.dropSystem) this.dropSystem.destroy();
     if (this.hudManager) this.hudManager.destroy();
+    if (this.satelliteSystem) this.satelliteSystem.destroy();
+    if (this.particleSystem) this.particleSystem.destroy();
+    if (this.equipmentPanel) this.equipmentPanel.destroy();
     if (this.tiltSensor) this.tiltSensor.stopListening();
     if (this.player) this.player.destroy();
   }
