@@ -3,7 +3,6 @@ import { Player } from '../objects/Player';
 import { Enemy } from '../objects/Enemy';
 import { KeyboardMouse } from '../input/KeyboardMouse';
 import { TouchJoystick } from '../input/TouchJoystick';
-import { TiltSensor } from '../input/TiltSensor';
 import { SpellSystem } from '../systems/SpellSystem';
 import { BulletSystem } from '../systems/BulletSystem';
 import { EnemySystem } from '../systems/EnemySystem';
@@ -29,6 +28,9 @@ import type { BulletType } from '../config/bullet-types';
 import { SKILL_TREE_DATA } from '../systems/SkillTree';
 import { MathUtils } from '../utils/MathUtils';
 import type { ElementType, DifficultyLevel } from '../types';
+import { DirectionArrow } from '../effects/DirectionArrow';
+import { WeatherSystem } from '../effects/WeatherSystem';
+import { EnemyGlowSystem } from '../effects/EnemyGlowSystem';
 
 /**
  * 游戏主场景 — 核心游戏循环
@@ -38,7 +40,6 @@ export class GameScene extends Phaser.Scene {
   private player!: Player;
   private keyboardMouse!: KeyboardMouse;
   private touchJoystick!: TouchJoystick;
-  private tiltSensor!: TiltSensor;
   private spellSystem!: SpellSystem;
   private bulletSystem!: BulletSystem;
   private enemySystem!: EnemySystem;
@@ -51,7 +52,7 @@ export class GameScene extends Phaser.Scene {
   private worldBounds!: Phaser.Geom.Rectangle;
   private isPaused = false;
   private isGameOver = false;
-  private currentControlMode: 'keyboard' | 'touch' | 'tilt' = 'keyboard';
+  private currentControlMode: 'keyboard' | 'touch' = 'keyboard';
   private isMobile = false;
   private bgTile!: Phaser.GameObjects.TileSprite;
   private bgImage!: Phaser.GameObjects.Image;
@@ -94,6 +95,11 @@ export class GameScene extends Phaser.Scene {
   // 自动复活倒计时
   private reviveCountdownTimer = 0;
   private reviveCountdownOverlay: Phaser.GameObjects.Container | null = null;
+
+  // 新增视觉系统
+  private directionArrow!: DirectionArrow;
+  private weatherSystem!: WeatherSystem;
+  private enemyGlowSystem!: EnemyGlowSystem;
 
   // 满蓝/低血量触发冷却
   private fullManaCooldown = 0;
@@ -210,6 +216,11 @@ export class GameScene extends Phaser.Scene {
     // Iter1: 角色系统
     this.characterSystem = new CharacterSystem();
 
+    // 新增视觉系统：方向箭头 + 天气 + 敌人发光
+    this.directionArrow = new DirectionArrow(this);
+    this.weatherSystem = new WeatherSystem(this);
+    this.enemyGlowSystem = new EnemyGlowSystem(this);
+
     // 初始卫星 (火元素)
     this.satelliteSystem.setActiveElements(['fire']);
 
@@ -232,6 +243,15 @@ export class GameScene extends Phaser.Scene {
 
       // 死亡粒子爆发
       this.particleSystem.emitBurst(x, y, (config as any).color || 0xff4444, 8, 60);
+
+      // 敌人死亡掉落星星特效
+      const def = config as any;
+      const isBoss = def.variant === 'boss';
+      this.enemyGlowSystem.spawnStarDeathEffect(
+        x, y,
+        def.color || 0xff4444,
+        isBoss ? 12 : 6,
+      );
 
       // Iter5: 能力核心掉落 (BOSS 25%, 精英 10%)
       const tier = (config as any).tier || 1;
@@ -349,15 +369,8 @@ export class GameScene extends Phaser.Scene {
   /** 初始化输入 */
   private initInput(): void {
     if (this.isMobile) {
-      this.tiltSensor = new TiltSensor();
       this.touchJoystick = new TouchJoystick(this);
-
-      if (this.tiltSensor.isAvailable) {
-        this.currentControlMode = 'tilt';
-        this.showTiltPermissionPrompt();
-      } else {
-        this.currentControlMode = 'touch';
-      }
+      this.currentControlMode = 'touch';
     } else {
       this.keyboardMouse = new KeyboardMouse(this);
       this.currentControlMode = 'keyboard';
@@ -372,107 +385,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** 显示重力权限请求提示 */
-  private showTiltPermissionPrompt(): void {
-    const { width, height } = this.scale;
-
-    const overlay = this.add.container(0, 0);
-    const bg = this.add.rectangle(0, 0, width, height, 0x000000, 0.85).setOrigin(0).setDepth(200);
-    const panel = this.add.rectangle(width / 2, height / 2, 320, 220, 0x1a1a2e).setStrokeStyle(2, 0x6a5acd).setDepth(201);
-    const title = this.add
-      .text(width / 2, height / 2 - 70, '重力控制', {
-        fontSize: '24px',
-        color: '#8a7cf0',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5)
-      .setDepth(201);
-    const desc = this.add
-      .text(width / 2, height / 2 - 20, '水平端着手机，倾斜移动\n需要授权使用传感器', {
-        fontSize: '14px',
-        color: '#aaaaaa',
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setDepth(201);
-
-    const enableBtn = this.add
-      .text(width / 2, height / 2 + 40, '启用重力控制', {
-        fontSize: '18px',
-        color: '#ffffff',
-        backgroundColor: '#6a5acd',
-        padding: { x: 20, y: 8 },
-      })
-      .setOrigin(0.5)
-      .setDepth(201);
-
-    const fallbackBtn = this.add
-      .text(width / 2, height / 2 + 80, '使用触控摇杆', {
-        fontSize: '14px',
-        color: '#888888',
-      })
-      .setOrigin(0.5)
-      .setDepth(201);
-
-    overlay.add([bg, panel, title, desc, enableBtn, fallbackBtn]);
-
-    enableBtn.setInteractive({ useHandCursor: true });
-    enableBtn.on('pointerdown', async () => {
-      const granted = await this.tiltSensor.requestPermission();
-      if (granted) {
-        overlay.destroy();
-        this.tiltSensor.onUnavailable(() => {
-          this.currentControlMode = 'touch';
-          this.showFallbackNotice();
-        });
-        this.tiltSensor.calibrate();
-        this.showCalibrationPrompt();
-      } else {
-        overlay.destroy();
-        this.currentControlMode = 'touch';
-      }
-    });
-
-    fallbackBtn.setInteractive({ useHandCursor: true });
-    fallbackBtn.on('pointerdown', () => {
-      overlay.destroy();
-      this.currentControlMode = 'touch';
-    });
-  }
-
-  private showFallbackNotice(): void {
-    const { width, height } = this.scale;
-    const notice = this.add
-      .text(width / 2, height * 0.3, '重力传感器不可用\n已切换为触控摇杆', {
-        fontSize: '16px',
-        color: '#ff9800',
-        align: 'center',
-        backgroundColor: '#000000',
-        padding: { x: 16, y: 8 },
-      })
-      .setOrigin(0.5)
-      .setDepth(200);
-
-    this.time.delayedCall(2500, () => notice.destroy());
-  }
-
-  private showCalibrationPrompt(): void {
-    const { width, height } = this.scale;
-    const text = this.add
-      .text(width / 2, height / 2, '保持水平端姿\n校准中...', {
-        fontSize: '20px',
-        color: '#8a7cf0',
-        align: 'center',
-        backgroundColor: '#000000',
-        padding: { x: 20, y: 10 },
-      })
-      .setOrigin(0.5)
-      .setDepth(200);
-
-    this.time.delayedCall(1500, () => {
-      text.destroy();
-    });
-  }
+  /** 重力控制已移除 — 统一使用触控摇杆 */
 
   private showWaveAnnouncement(text: string): void {
     const { width, height } = this.scale;
@@ -1017,14 +930,8 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private applySettings(settings: ReturnType<typeof SaveManager.getSettings>): void {
-    if (this.tiltSensor) {
-      this.tiltSensor.setParams({
-        sensitivity: settings.tiltSensitivity,
-        deadzone: settings.tiltDeadzone,
-        yInvert: settings.tiltYInvert,
-      });
-    }
+  private applySettings(_settings: ReturnType<typeof SaveManager.getSettings>): void {
+    // 重力传感器相关设置已移除
   }
 
   /** 主更新循环 */
@@ -1074,11 +981,17 @@ export class GameScene extends Phaser.Scene {
     this.bgTile.tilePositionX = this.cameras.main.scrollX * 0.5;
     this.bgTile.tilePositionY = this.cameras.main.scrollY * 0.5;
 
+    // 更新天气系统
+    this.weatherSystem.update(delta);
+
     // 处理输入
     this.handleInput(delta);
 
     // 更新玩家
     this.player.update(delta);
+
+    // 更新方向箭头动画
+    this.directionArrow.update(delta);
 
     // 更新精灵状态动效联动总控 (低血量脉冲等持续效果)
     this.spriteStateController.update(delta);
@@ -1206,16 +1119,14 @@ export class GameScene extends Phaser.Scene {
       moveY = move.y;
       aimAngle = this.touchJoystick.getAimAngle(this.player.x, this.player.y);
       isFiring = this.touchJoystick.isShooting();
-    } else if (this.currentControlMode === 'tilt' && this.tiltSensor) {
-      const move = this.tiltSensor.getMoveVector();
-      moveX = move.x;
-      moveY = move.y;
-      aimAngle = null;
-      isFiring = true;
     }
 
     // 应用移动
     this.player.setVelocity(moveX * this.player.stats.moveSpeed, moveY * this.player.stats.moveSpeed);
+
+    // 更新方向箭头
+    this.directionArrow.setPosition(this.player.x, this.player.y);
+    this.directionArrow.setDirection(moveX, moveY, this.player.stats.moveSpeed);
 
     // 触发移动视觉联动
     this.spriteStateController.triggerEvent('move', {
@@ -1253,7 +1164,9 @@ export class GameScene extends Phaser.Scene {
     if (this.satelliteSystem) this.satelliteSystem.destroy();
     if (this.particleSystem) this.particleSystem.destroy();
     if (this.equipmentPanel) this.equipmentPanel.destroy();
-    if (this.tiltSensor) this.tiltSensor.stopListening();
+    if (this.directionArrow) this.directionArrow.destroy();
+    if (this.weatherSystem) this.weatherSystem.destroy();
+    if (this.enemyGlowSystem) this.enemyGlowSystem.destroy();
     if (this.player) this.player.destroy();
   }
 }

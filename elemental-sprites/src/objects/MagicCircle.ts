@@ -57,14 +57,15 @@ export class MagicCircle {
     this.groundPool.setDepth(2);
     this.drawGroundPool(0x8a7cf0, this.config.groundPoolAlpha);
 
-    // 三层圆环
+    // 三层圆环 — 增大半径和透明度确保可见
     for (let i = 0; i < this.config.ringCount; i++) {
       const textureKey = this.ringTextureKeys[i];
       if (this.useTextureRings && scene.textures.exists(textureKey)) {
         const ring = scene.add.image(0, 0, textureKey);
         ring.setBlendMode(Phaser.BlendModes.ADD);
-        ring.setAlpha(0.8);
+        ring.setAlpha(0.9); // 提高透明度
         ring.setDepth(3 + i);
+        ring.setScale(1.2); // 放大确保可见
         this.rings.push(ring);
       } else {
         const ring = scene.add.graphics();
@@ -85,11 +86,11 @@ export class MagicCircle {
     this.groundPool.clear();
     const r = this.config.groundPoolRadius;
 
-    // 外圈渐变
-    for (let i = 0; i < 4; i++) {
-      const ratio = 1 - i / 4;
-      this.groundPool.fillStyle(color, alpha * ratio * 0.5);
-      this.groundPool.fillCircle(0, 0, r * (1 - i * 0.15));
+    // 外圈渐变 — 提高alpha确保可见
+    for (let i = 0; i < 5; i++) {
+      const ratio = 1 - i / 5;
+      this.groundPool.fillStyle(color, alpha * ratio * 0.6);
+      this.groundPool.fillCircle(0, 0, r * (1 - i * 0.12));
     }
   }
 
