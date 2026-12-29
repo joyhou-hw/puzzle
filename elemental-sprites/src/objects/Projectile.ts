@@ -85,8 +85,8 @@ export class Projectile {
     // 子弹类型视觉特效
     this.createBulletVisual(x, y, bulletType);
 
-    // 拖尾粒子
-    if (config.speed > 0) {
+    // 拖尾粒子 — 仅对非splash裂变弹创建，避免粒子发射器堆积
+    if (config.speed > 0 && bulletType !== 'splash') {
       this.trail = this.scene.add.particles(this.sprite.x, this.sprite.y, config.texture, {
         speed: 20,
         lifespan: 200,
@@ -95,6 +95,8 @@ export class Projectile {
         blendMode: 'ADD',
         tint: ELEMENTS[config.element].color,
         follow: this.sprite,
+        quantity: 1,
+        frequency: 50,
       });
       this.trail.setDepth(6);
     }
