@@ -49,6 +49,14 @@ export class TiltSensor {
   /** 检查传感器可用性 */
   private checkAvailability(): void {
     if (typeof window === 'undefined') return;
+
+    // 鸿蒙系统浏览器不支持 deviceorientation 事件
+    const isHarmonyOS = /OpenHarmony|HarmonyOS|Harmony/i.test(navigator.userAgent);
+    if (isHarmonyOS) {
+      this.available = false;
+      return;
+    }
+
     const DOE = window.DeviceOrientationEvent as unknown as {
       requestPermission?: () => Promise<string>;
     };

@@ -24,7 +24,6 @@ import { CharacterSystem } from '../systems/CharacterSystem';
 import { EquipmentPanel } from '../ui/EquipmentPanel';
 import { getDifficultyConfig } from '../config/difficulty';
 import type { DifficultyConfig } from '../config/difficulty';
-import { BLESSINGS } from '../config/blessings';
 import { BULLET_TYPE_ORDER } from '../config/bullet-types';
 import type { BulletType } from '../config/bullet-types';
 import { SKILL_TREE_DATA } from '../systems/SkillTree';
@@ -635,14 +634,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showUpgradeChoices(): void {
-    // ── 5. 自动选择升级 ──
+    // 自动分配技能点（不打开技能树面板）
     if (this.difficultyConfig.autoSelectUpgrades) {
-      // 自动随机选择一个祝福
-      const blessings = MathUtils.shuffle(BLESSINGS);
-      const blessing = blessings[0];
-      this.upgradeSystem.applyBlessing(this.player.stats, blessing);
-
-      // 自动分配技能点
       const stm = this.upgradeSystem.getSkillTreeManager();
       while (stm.getSkillPoints() > 0) {
         let allocated = false;
@@ -656,12 +649,9 @@ export class GameScene extends Phaser.Scene {
         }
         if (!allocated) break; // 没有可分配的节点，退出循环
       }
-
-      // 显示全屏提示
-      this.showAutoSelectEffect(`获得${blessing.name}！`);
-      return;
     }
 
+    // 所有难度都显示祝福选择面板
     this.upgradeSystem.showUpgradeChoices(this.player.stats, () => {
       // 祝福选择完成
     });

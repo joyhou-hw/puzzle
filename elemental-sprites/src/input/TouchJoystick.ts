@@ -101,65 +101,104 @@ export class TouchJoystick {
     });
 
     this.scene.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.id === this.leftTouchId && this.leftActive) {
-        const dx = pointer.x - this.leftBase.x;
-        const dy = pointer.y - this.leftBase.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
+      const { width } = this.scene.scale;
 
-        if (dist > this.maxRadius) {
-          const angle = Math.atan2(dy, dx);
-          this.leftKnob.setPosition(
-            this.leftBase.x + Math.cos(angle) * this.maxRadius,
-            this.leftBase.y + Math.sin(angle) * this.maxRadius,
-          );
-        } else {
-          this.leftKnob.setPosition(pointer.x, pointer.y);
+      // 当两个摇杆的 pointer.id 相同时（如鸿蒙浏览器），说明 pointer.id 不可靠，
+      // 改用 x 坐标区分左右摇杆
+      const idUnreliable =
+        this.leftTouchId !== null &&
+        this.rightTouchId !== null &&
+        this.leftTouchId === this.rightTouchId;
+
+      const isLeftSide = pointer.x < width / 2;
+
+      // 更新左摇杆
+      if (this.leftActive) {
+        const shouldUpdateLeft = idUnreliable ? isLeftSide : pointer.id === this.leftTouchId;
+
+        if (shouldUpdateLeft) {
+          const dx = pointer.x - this.leftBase.x;
+          const dy = pointer.y - this.leftBase.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist > this.maxRadius) {
+            const angle = Math.atan2(dy, dx);
+            this.leftKnob.setPosition(
+              this.leftBase.x + Math.cos(angle) * this.maxRadius,
+              this.leftBase.y + Math.sin(angle) * this.maxRadius,
+            );
+          } else {
+            this.leftKnob.setPosition(pointer.x, pointer.y);
+          }
+
+          // 归一化移动向量
+          const nx = MathUtils.clamp(dx / this.maxRadius, -1, 1);
+          const ny = MathUtils.clamp(dy / this.maxRadius, -1, 1);
+          this.moveVector = MathUtils.normalize(nx, ny);
         }
-
-        // 归一化移动向量
-        const nx = MathUtils.clamp(dx / this.maxRadius, -1, 1);
-        const ny = MathUtils.clamp(dy / this.maxRadius, -1, 1);
-        this.moveVector = MathUtils.normalize(nx, ny);
       }
 
-      if (pointer.id === this.rightTouchId && this.rightActive) {
-        const dx = pointer.x - this.rightBase.x;
-        const dy = pointer.y - this.rightBase.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
+      // 更新右摇杆
+      if (this.rightActive) {
+        const shouldUpdateRight = idUnreliable ? !isLeftSide : pointer.id === this.rightTouchId;
 
-        if (dist > this.maxRadius) {
-          const angle = Math.atan2(dy, dx);
-          this.rightKnob.setPosition(
-            this.rightBase.x + Math.cos(angle) * this.maxRadius,
-            this.rightBase.y + Math.sin(angle) * this.maxRadius,
-          );
-        } else {
-          this.rightKnob.setPosition(pointer.x, pointer.y);
+        if (shouldUpdateRight) {
+          const dx = pointer.x - this.rightBase.x;
+          const dy = pointer.y - this.rightBase.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist > this.maxRadius) {
+            const angle = Math.atan2(dy, dx);
+            this.rightKnob.setPosition(
+              this.rightBase.x + Math.cos(angle) * this.maxRadius,
+              this.rightBase.y + Math.sin(angle) * this.maxRadius,
+            );
+          } else {
+            this.rightKnob.setPosition(pointer.x, pointer.y);
+          }
+
+          this.aimX = dx;
+          this.aimY = dy;
+          this.isFiring = dist > 10;
         }
-
-        this.aimX = dx;
-        this.aimY = dy;
-        this.isFiring = dist > 10;
       }
     });
 
     this.scene.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.id === this.leftTouchId) {
-        this.leftTouchId = null;
-        this.leftActive = false;
-        this.moveVector = { x: 0, y: 0 };
-        this.leftBase.setVisible(false);
-        this.leftKnob.setVisible(false);
+      const { width } = this.scene.scale;
+
+      // 同上：当 pointer.id 不可靠时，用 x 坐标判断释放哪个摇杆
+      const idUnreliable =
+        this.leftTouchId !== null &&
+        this.rightTouchId !== null &&
+        this.leftTouchId === this.rightTouchId;
+
+      const isLeftSide = pointer.x < width / 2;
+
+      if (this.leftActive) {
+        const shouldReleaseLeft = idUnreliable ? isLeftSide : pointer.id === this.leftTouchId;
+
+        if (shouldReleaseLeft) {
+          this.leftTouchId = null;
+          this.leftActive = false;
+          this.moveVector = { x: 0, y: 0 };
+          this.leftBase.setVisible(false);
+          this.leftKnob.setVisible(false);
+        }
       }
 
-      if (pointer.id === this.rightTouchId) {
-        this.rightTouchId = null;
-        this.rightActive = false;
-        this.isFiring = false;
-        this.aimX = 0;
-        this.aimY = 0;
-        this.rightBase.setVisible(false);
-        this.rightKnob.setVisible(false);
+      if (this.rightActive) {
+        const shouldReleaseRight = idUnreliable ? !isLeftSide : pointer.id === this.rightTouchId;
+
+        if (shouldReleaseRight) {
+          this.rightTouchId = null;
+          this.rightActive = false;
+          this.isFiring = false;
+          this.aimX = 0;
+          this.aimY = 0;
+          this.rightBase.setVisible(false);
+          this.rightKnob.setVisible(false);
+        }
       }
     });
   }
