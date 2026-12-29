@@ -44,11 +44,12 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
 
-    this.add.rectangle(0, 0, width, height, THEME.bg).setOrigin(0);
+    this.add.rectangle(0, 0, width, height, THEME.bg).setOrigin(0).setDepth(-10);
     this.add
       .tileSprite(0, 0, width, height, 'bg_tile')
       .setOrigin(0)
-      .setAlpha(0.12);
+      .setAlpha(0.12)
+      .setDepth(-9);
 
     this.stepContainer = this.add.container(0, 0);
     this.showStep('main');
@@ -60,15 +61,19 @@ export class MenuScene extends Phaser.Scene {
 
   /** 屏幕大小变化时刷新布局 */
   private refreshLayout(): void {
-    // 重新绘制背景
     const { width, height } = this.scale;
-    // 清除旧的背景并重建
+
+    // 清除所有旧内容（包括背景和步骤容器中的内容）
+    this.stepContainer.removeAll(true);
+
+    // 清除旧的背景矩形和tileSprite
     this.children.list
       .filter((c) => c instanceof Phaser.GameObjects.Rectangle || c instanceof Phaser.GameObjects.TileSprite)
       .forEach((c) => {
         if (c.depth < 0) c.destroy();
       });
 
+    // 重建背景
     this.add.rectangle(0, 0, width, height, THEME.bg).setOrigin(0).setDepth(-10);
     this.add
       .tileSprite(0, 0, width, height, 'bg_tile')
@@ -76,6 +81,7 @@ export class MenuScene extends Phaser.Scene {
       .setAlpha(0.12)
       .setDepth(-9);
 
+    // 重新构建当前步骤
     this.showStep(this.currentStep);
   }
 
