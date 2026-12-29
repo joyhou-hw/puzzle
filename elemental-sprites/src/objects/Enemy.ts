@@ -17,16 +17,26 @@ interface EnemyVisualConfig {
 }
 
 /**
- * 敌人对象 — Graphics 占位渲染版本
+ * 敌人对象 — 支持贴图渲染 / Graphics 占位渲染
  *
  * 渲染层次:
  *  - glow (外发光, 最底层)
- *  - graphics (主体形状)
- *  - container (组合 glow + graphics, 用于动画)
+ *  - enemyImage (贴图模式主体) / graphics (Graphics 模式主体)
+ *  - container (组合 glow + 主体, 用于动画)
  *  - sprite (不可见 Image, 仅用于物理体, 兼容外部引用)
  *
+ * 贴图模式:
+ *  - 普通敌人: enemy_${config.id} (128x128 缩放到 radius*2)
+ *  - BOSS: boss_${config.id} (256x256 缩放到 radius*2)
+ *  - BOSS 魔法阵: boss_${config.id}_circle (256x256)
+ *  - 受击闪烁用 setTint(0xff0000) / clearTint()
+ *
+ * Graphics 模式 (无贴图时回退):
+ *  - drawShape() / drawGlow() 绘制 oval/diamond/blob/crystal/sphere/ghost/polygon/flower
+ *  - 受击闪烁用 drawShape() 重绘红色
+ *
  * BOSS 专属:
- *  - magicCircle (三环魔法阵)
+ *  - magicCircle (贴图魔法阵或三环 Graphics 魔法阵)
  *  - 出场演出 (屏幕震动 + 缩放)
  *  - 能力激活 (shield/invisible/teleport/enrage/summon/regen/leech)
  *  - 死亡大爆炸粒子
@@ -49,6 +59,11 @@ export class Enemy {
   graphics: Phaser.GameObjects.Graphics;
   glow: Phaser.GameObjects.Graphics;
   private container: Phaser.GameObjects.Container;
+
+  // 贴图渲染组件 (当有贴图时替代 Graphics)
+  private useTexture: boolean;
+  private enemyImage: Phaser.GameObjects.Image | null = null;
+  private magicCircleImage: Phaser.GameObjects.Image | null = null;
 
   // 视觉参数
   private visualConfig: EnemyVisualConfig;
@@ -108,20 +123,48 @@ export class Enemy {
     this.baseColor = this.visualConfig.color;
     this.secondaryColor = this.visualConfig.secondaryColor;
 
-    // 创建容器 (组合 graphics + glow)
+    // 检查是否有对应贴图
+    // 普通敌人: enemy_${config.id} (如 enemy_shadow_walker)
+    // BOSS: boss_${config.id} (如 boss_flame_lord)
+    const textureKey = this.isBoss ? `boss_${config.id}` : `enemy_${config.id}`;
+    this.useTexture = scene.textures.exists(textureKey);
+
+    // 创建容器 (组合 graphics + glow / enemyImage + glow)
     this.container = scene.add.container(x, y);
     this.container.setDepth(5);
 
-    // 外发光 (最底层)
+    // 外发光 (最底层) — 贴图模式下仍保留用于脉冲效果
     this.glow = scene.add.graphics();
     this.glow.setDepth(4);
 
-    // 主体形状
-    this.graphics = scene.add.graphics();
-    this.graphics.setDepth(5);
+    if (this.useTexture) {
+      // 贴图模式: 创建 Image 作为主体渲染
+      const displaySize = config.radius * 2;
+      const img = scene.add.image(0, 0, textureKey);
+      img.setOrigin(0.5);
+      // 缩放贴图到目标显示尺寸
+      const sourceW = img.width || (this.isBoss ? 256 : 128);
+      const scale = displaySize / sourceW;
+      img.setScale(scale);
+      img.setDepth(5);
+      this.enemyImage = img;
 
-    // 将 graphics 和 glow 加入容器
-    this.container.add([this.glow, this.graphics]);
+      // 将 glow 和 enemyImage 加入容器
+      this.container.add([this.glow, this.enemyImage]);
+
+      // 贴图模式下 graphics 不需要显示, 但仍创建用于兼容引用
+      this.graphics = scene.add.graphics();
+      this.graphics.setDepth(5);
+      this.graphics.setVisible(false);
+    } else {
+      // Graphics 模式: 保留原有逻辑
+      // 主体形状
+      this.graphics = scene.add.graphics();
+      this.graphics.setDepth(5);
+
+      // 将 graphics 和 glow 加入容器
+      this.container.add([this.glow, this.graphics]);
+    }
 
     // 兼容性 sprite — 不可见 Image, 仅用于物理体
     this.sprite = scene.add.image(x, y, '__WHITE');
@@ -156,6 +199,7 @@ export class Enemy {
 
   /** 绘制外发光 */
   private drawGlow(): void {
+    if (this.useTexture) return; // 贴图模式: 不需要绘制
     this.glow.clear();
     const r = this.visualConfig.size;
     const alpha = this.visualConfig.glowAlpha;
@@ -170,6 +214,7 @@ export class Enemy {
 
   /** 绘制主体形状 */
   private drawShape(): void {
+    if (this.useTexture) return; // 贴图模式: 不需要绘制
     this.graphics.clear();
     const cfg = this.visualConfig;
     const size = cfg.size;
@@ -469,7 +514,7 @@ export class Enemy {
     this.floatBaseY = y;
   }
 
-  /** 创建 BOSS 专属魔法阵 (三环) */
+  /** 创建 BOSS 专属魔法阵 (三环或贴图) */
   private createBossMagicCircle(): void {
     const colors = BOSS_MAGIC_CIRCLE_COLORS[this.config.id] ?? [this.baseColor, this.secondaryColor, 0xffffff];
     const baseRadius = this.config.radius * 2.5;
@@ -477,25 +522,48 @@ export class Enemy {
     this.magicCircleContainer = this.scene.add.container(this.sprite.x, this.sprite.y);
     this.magicCircleContainer.setDepth(3);
 
-    for (let i = 0; i < 3; i++) {
+    // 检查是否有 BOSS 魔法阵贴图: boss_${id}_circle
+    const circleTextureKey = `boss_${this.config.id}_circle`;
+    if (this.scene.textures.exists(circleTextureKey)) {
+      // 使用魔法阵贴图替代 Graphics 绘制
+      const circleImg = this.scene.add.image(0, 0, circleTextureKey);
+      circleImg.setOrigin(0.5);
+      circleImg.setDepth(3);
+      // 缩放贴图到魔法阵显示尺寸 (用 baseRadius * 2 作为目标直径)
+      const circleSourceSize = circleImg.width || 256;
+      const circleTargetSize = baseRadius * 2;
+      circleImg.setScale(circleTargetSize / circleSourceSize);
+      this.magicCircleImage = circleImg;
+      this.magicCircleContainer.add(circleImg);
+
+      // 同时创建一个用于旋转的占位 Graphics (用于 updateBossMagicCircle 中的旋转逻辑)
       const ring = this.scene.add.graphics();
-      ring.setDepth(3 + i);
-      this.drawBossRing(ring, i, baseRadius, colors[i] ?? this.baseColor);
+      ring.setDepth(4);
       this.magicCircleRings.push(ring);
       this.magicCircleContainer.add(ring);
       this.magicCircleRotation.push(0);
-    }
+    } else {
+      // 无魔法阵贴图: 使用 Graphics 绘制三环
+      for (let i = 0; i < 3; i++) {
+        const ring = this.scene.add.graphics();
+        ring.setDepth(3 + i);
+        this.drawBossRing(ring, i, baseRadius, colors[i] ?? this.baseColor);
+        this.magicCircleRings.push(ring);
+        this.magicCircleContainer.add(ring);
+        this.magicCircleRotation.push(0);
+      }
 
-    // 地面光池
-    const groundPool = this.scene.add.graphics();
-    groundPool.setDepth(2);
-    const poolR = baseRadius * 1.2;
-    for (let i = 0; i < 5; i++) {
-      const ratio = 1 - i / 5;
-      groundPool.fillStyle(colors[0] ?? this.baseColor, 0.08 * ratio);
-      groundPool.fillCircle(0, 0, poolR * (1 - i * 0.12));
+      // 地面光池
+      const groundPool = this.scene.add.graphics();
+      groundPool.setDepth(2);
+      const poolR = baseRadius * 1.2;
+      for (let i = 0; i < 5; i++) {
+        const ratio = 1 - i / 5;
+        groundPool.fillStyle(colors[0] ?? this.baseColor, 0.08 * ratio);
+        groundPool.fillCircle(0, 0, poolR * (1 - i * 0.12));
+      }
+      this.magicCircleContainer.add(groundPool);
     }
-    this.magicCircleContainer.add(groundPool);
   }
 
   /** 绘制 BOSS 魔法阵单环 */
@@ -562,9 +630,15 @@ export class Enemy {
     const dt = delta / 1000;
     const speeds = [0.4, -0.25, 0.6];
 
-    for (let i = 0; i < this.magicCircleRings.length; i++) {
-      this.magicCircleRotation[i] += speeds[i] * dt;
-      this.magicCircleRings[i].setRotation(this.magicCircleRotation[i]);
+    // 如果使用魔法阵贴图, 旋转贴图 Image; 否则旋转 Graphics 环
+    if (this.magicCircleImage) {
+      this.magicCircleRotation[0] += speeds[0] * dt;
+      this.magicCircleImage.setRotation(this.magicCircleRotation[0]);
+    } else {
+      for (let i = 0; i < this.magicCircleRings.length; i++) {
+        this.magicCircleRotation[i] += speeds[i] * dt;
+        this.magicCircleRings[i].setRotation(this.magicCircleRotation[i]);
+      }
     }
 
     // 跟随敌人位置
@@ -714,8 +788,14 @@ export class Enemy {
       // 颜色变红
       this.baseColor = 0xff2222;
       this.secondaryColor = 0xff6666;
-      this.drawGlow();
-      this.drawShape();
+      if (this.useTexture && this.enemyImage) {
+        // 贴图模式: 用 tint 变红表达狂暴
+        this.enemyImage.setTint(0xff4444);
+      } else {
+        // Graphics 模式: 重绘红色形状
+        this.drawGlow();
+        this.drawShape();
+      }
 
       // 体型增大
       this.scene.tweens.add({
@@ -963,7 +1043,13 @@ export class Enemy {
 
     // 受伤红色闪烁
     this.hitFlashTimer = 100;
-    this.drawShape();
+    if (this.useTexture && this.enemyImage) {
+      // 贴图模式: 用 setTint 变红
+      this.enemyImage.setTint(0xff0000);
+    } else {
+      // Graphics 模式: 用 drawShape 重绘红色
+      this.drawShape();
+    }
 
     // container 闪烁
     this.scene.tweens.add({
@@ -1191,7 +1277,13 @@ export class Enemy {
 
     // 缓慢自转
     this.rotationAngle += dt * 0.8;
-    this.graphics.setRotation(this.rotationAngle);
+    if (this.useTexture && this.enemyImage) {
+      // 贴图模式: 旋转 Image
+      this.enemyImage.setRotation(this.rotationAngle);
+    } else {
+      // Graphics 模式: 旋转 graphics
+      this.graphics.setRotation(this.rotationAngle);
+    }
 
     // 呼吸脉冲 (scale 缩放)
     this.pulseTime += dt * 2;
@@ -1202,7 +1294,13 @@ export class Enemy {
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer -= delta;
       if (this.hitFlashTimer <= 0) {
-        this.drawShape();
+        if (this.useTexture && this.enemyImage) {
+          // 贴图模式: 清除 tint 恢复正常
+          this.enemyImage.clearTint();
+        } else {
+          // Graphics 模式: 重绘恢复颜色
+          this.drawShape();
+        }
       }
     }
 
@@ -1272,6 +1370,50 @@ export class Enemy {
     this.baseColor = this.visualConfig.color;
     this.secondaryColor = this.visualConfig.secondaryColor;
 
+    // 重新检查贴图: 普通敌人 enemy_${id}, BOSS boss_${id}
+    const newTextureKey = this.isBoss ? `boss_${config.id}` : `enemy_${config.id}`;
+    const newUseTexture = this.scene.textures.exists(newTextureKey);
+
+    // 如果贴图模式发生变化, 需要重新创建渲染组件
+    if (newUseTexture !== this.useTexture) {
+      // 销毁旧 enemyImage (如果存在)
+      if (this.enemyImage) {
+        this.container.remove(this.enemyImage);
+        this.enemyImage.destroy();
+        this.enemyImage = null;
+      }
+      // 显示 graphics (之前在贴图模式下被隐藏)
+      this.graphics.setVisible(true);
+
+      if (newUseTexture) {
+        // 切换到贴图模式
+        this.useTexture = true;
+        const displaySize = config.radius * 2;
+        const img = this.scene.add.image(0, 0, newTextureKey);
+        img.setOrigin(0.5);
+        const sourceW = img.width || (this.isBoss ? 256 : 128);
+        img.setScale(displaySize / sourceW);
+        img.setDepth(5);
+        this.enemyImage = img;
+        this.container.add(this.enemyImage);
+        // 隐藏 graphics (贴图模式不需要)
+        this.graphics.setVisible(false);
+      } else {
+        // 切换到 Graphics 模式
+        this.useTexture = false;
+      }
+    } else if (this.useTexture && this.enemyImage) {
+      // 贴图模式不变, 但需要更新贴图 key 和缩放
+      if (this.enemyImage.texture.key !== newTextureKey) {
+        this.enemyImage.setTexture(newTextureKey);
+      }
+      const displaySize = config.radius * 2;
+      const sourceW = this.enemyImage.width || (this.isBoss ? 256 : 128);
+      this.enemyImage.setScale(displaySize / sourceW);
+      // 清除可能的 tint
+      this.enemyImage.clearTint();
+    }
+
     // 重置 BOSS 状态
     this.bossIntroActive = false;
     this.enrageActive = false;
@@ -1289,12 +1431,13 @@ export class Enemy {
     }
     this.teleportAfterimages = [];
 
-    // 清理旧魔法阵
+    // 清理旧魔法阵 (包括魔法阵贴图 Image)
     if (this.magicCircleContainer) {
       this.magicCircleContainer.destroy();
       this.magicCircleContainer = null;
       this.magicCircleRings = [];
       this.magicCircleRotation = [];
+      this.magicCircleImage = null;
     }
 
     this.sprite
@@ -1339,6 +1482,11 @@ export class Enemy {
     this.container.setActive(false);
     this.container.setVisible(false);
 
+    // 清除贴图 tint (防止下次复用时残留)
+    if (this.enemyImage) {
+      this.enemyImage.clearTint();
+    }
+
     if (this.magicCircleContainer) {
       this.magicCircleContainer.setVisible(false);
     }
@@ -1364,6 +1512,10 @@ export class Enemy {
       this.magicCircleContainer.destroy();
       this.magicCircleContainer = null;
     }
+    this.magicCircleImage = null;
+
+    // enemyImage 已作为 container 的子对象, 会被 container.destroy() 级联销毁
+    this.enemyImage = null;
 
     this.graphics.destroy();
     this.glow.destroy();

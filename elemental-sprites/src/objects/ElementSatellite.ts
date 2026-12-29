@@ -12,6 +12,7 @@ export class ElementSatellite {
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
   private graphics: Phaser.GameObjects.Graphics;
+  private image: Phaser.GameObjects.Image | null = null;
   private element: ElementType;
   private config = ELEMENT_SATELLITE_CONFIG.fire;
   private orbitAngle = 0;
@@ -20,6 +21,8 @@ export class ElementSatellite {
   private trailTimer = 0;
   private visible = false;
   private scale = 1;
+  /** 当前是否使用贴图渲染模式 */
+  private useTexture = false;
 
   constructor(scene: Phaser.Scene, element: ElementType) {
     this.scene = scene;
@@ -33,12 +36,49 @@ export class ElementSatellite {
     this.graphics = scene.add.graphics();
     this.container.add(this.graphics);
 
-    this.drawSatellite();
+    this.setupVisual();
     this.setVisible(false);
   }
 
-  /** 绘制卫星 — 根据 shape 绘制不同形状 */
+  /**
+   * 初始化 / 切换可视化表现
+   * - 若 PreloadScene 已加载 `satellite_${element}` 贴图，则使用 Image 渲染
+   * - 否则回退到 Graphics 绘制
+   */
+  private setupVisual(): void {
+    const textureKey = `satellite_${this.element}`;
+    const hasTexture = this.scene.textures.exists(textureKey);
+
+    // 清理上一次的表现
+    if (this.image) {
+      this.container.remove(this.image, true);
+      this.image = null;
+    }
+    this.graphics.clear();
+
+    if (hasTexture) {
+      // 贴图模式
+      this.useTexture = true;
+      this.graphics.setVisible(false);
+      this.image = this.scene.add.image(0, 0, textureKey);
+      // 贴图原始尺寸 64x64，显示尺寸 = config.size * 2
+      const targetSize = this.config.size * 2;
+      const imageScale = targetSize / 64;
+      this.image.setScale(imageScale);
+      this.container.add(this.image);
+    } else {
+      // Graphics 回退模式
+      this.useTexture = false;
+      this.graphics.setVisible(true);
+      this.drawSatellite();
+    }
+  }
+
+  /** 绘制卫星 — 根据 shape 绘制不同形状 (贴图模式下为空操作) */
   private drawSatellite(): void {
+    // 贴图模式下不做任何 Graphics 绘制
+    if (this.useTexture) return;
+
     this.graphics.clear();
     const s = this.config.size;
     const color = this.config.color;
@@ -262,7 +302,7 @@ export class ElementSatellite {
     this.element = element;
     this.config = ELEMENT_SATELLITE_CONFIG[element];
     this.orbitRadius = this.config.orbitRadius;
-    this.drawSatellite();
+    this.setupVisual();
   }
 
   /** 设置轨道初始角度 */
@@ -360,9 +400,13 @@ export class ElementSatellite {
     const depthScale = 1 + Math.sin(this.orbitAngle) * Math.sin(tilt) * 0.2;
     this.container.setScale(depthScale);
 
-    // 自转
+    // 自转 (贴图模式旋转 image，Graphics 模式旋转 graphics)
     this.selfRotation += this.config.orbitSpeed * dt * 2;
-    this.graphics.setRotation(this.selfRotation);
+    if (this.useTexture && this.image) {
+      this.image.setRotation(this.selfRotation);
+    } else {
+      this.graphics.setRotation(this.selfRotation);
+    }
 
     // 拖尾计时
     this.trailTimer += delta;
@@ -378,6 +422,10 @@ export class ElementSatellite {
 
   /** 销毁 */
   destroy(): void {
+    if (this.image) {
+      this.image.destroy();
+      this.image = null;
+    }
     this.graphics.destroy();
     this.container.destroy();
   }

@@ -4,13 +4,22 @@ import type { ElementType } from '../types';
 import { ELEMENTS } from '../config/elements';
 
 /**
+ * 魔法阵环的联合类型 — Image (贴图) 或 Graphics (回退)
+ */
+type RingObject = Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+
+/**
  * 魔法阵 — 三层旋转圆环 + 地面光池
  * 与施法、升级、受击等事件联动产生视觉效果
+ *
+ * 贴图优先: inner/middle/outer 使用 magic_circle_inner/middle/outer 贴图，
+ * 若贴图不可用则回退到 Graphics 绘制。
+ * groundPool (地面光池) 和 lightPillar (施法光柱) 始终使用 Graphics。
  */
 export class MagicCircle {
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
-  private rings: Phaser.GameObjects.Graphics[] = [];
+  private rings: RingObject[] = [];
   private groundPool: Phaser.GameObjects.Graphics;
   private lightPillar: Phaser.GameObjects.Graphics;
   private config = DEFAULT_MAGIC_CIRCLE;
@@ -20,30 +29,52 @@ export class MagicCircle {
   private castTimer = 0;
   private baseScale = 1;
 
+  // 贴图模式标记
+  private useTextureRings: boolean;
+
+  // 贴图 key 列表
+  private ringTextureKeys = [
+    'magic_circle_inner',
+    'magic_circle_middle',
+    'magic_circle_outer',
+  ];
+
   constructor(scene: Phaser.Scene, x: number, y: number) {
     this.scene = scene;
     this.container = scene.add.container(x, y);
     this.container.setDepth(3);
+
+    // 检测贴图是否可用 (检测第一个即可，三者通常一起加载)
+    this.useTextureRings = scene.textures.exists('magic_circle_inner');
 
     // 初始化旋转角度
     for (let i = 0; i < this.config.ringCount; i++) {
       this.rotationAngles.push(0);
     }
 
-    // 地面光池
+    // 地面光池 (始终使用 Graphics)
     this.groundPool = scene.add.graphics();
     this.groundPool.setDepth(2);
     this.drawGroundPool(0x8a7cf0, this.config.groundPoolAlpha);
 
     // 三层圆环
     for (let i = 0; i < this.config.ringCount; i++) {
-      const ring = scene.add.graphics();
-      ring.setDepth(3 + i);
-      this.rings.push(ring);
-      this.drawRing(ring, i, this.config.ringColors[i]);
+      const textureKey = this.ringTextureKeys[i];
+      if (this.useTextureRings && scene.textures.exists(textureKey)) {
+        const ring = scene.add.image(0, 0, textureKey);
+        ring.setBlendMode(Phaser.BlendModes.ADD);
+        ring.setAlpha(0.8);
+        ring.setDepth(3 + i);
+        this.rings.push(ring);
+      } else {
+        const ring = scene.add.graphics();
+        ring.setDepth(3 + i);
+        this.rings.push(ring);
+        this.drawRing(ring, i, this.config.ringColors[i]);
+      }
     }
 
-    // 光柱（施法时显示）
+    // 光柱（施法时显示，始终使用 Graphics）
     this.lightPillar = scene.add.graphics();
     this.lightPillar.setDepth(4);
     this.lightPillar.setVisible(false);
@@ -62,7 +93,7 @@ export class MagicCircle {
     }
   }
 
-  /** 绘制单层圆环 */
+  /** 绘制单层圆环 (Graphics 回退) */
   private drawRing(ring: Phaser.GameObjects.Graphics, index: number, color: number): void {
     ring.clear();
     const r = this.config.radius + index * 6;
@@ -109,14 +140,22 @@ export class MagicCircle {
     // 重绘地面光池
     this.drawGroundPool(el.color, this.config.groundPoolAlpha);
 
-    // 重绘圆环
+    // 圆环变色
     const colors = [
       el.color,
       el.secondaryColor,
       0xffffff,
     ];
+
     for (let i = 0; i < this.rings.length; i++) {
-      this.drawRing(this.rings[i], i, colors[i] ?? el.color);
+      const ring = this.rings[i];
+      if (ring instanceof Phaser.GameObjects.Image) {
+        // 贴图模式: 用 tint 变色
+        ring.setTint(colors[i] ?? el.color);
+      } else {
+        // Graphics 回退: 重绘
+        this.drawRing(ring, i, colors[i] ?? el.color);
+      }
     }
   }
 
@@ -227,7 +266,7 @@ export class MagicCircle {
   update(delta: number): void {
     const dt = delta / 1000;
 
-    // 旋转圆环
+    // 旋转圆环 (Image 和 Graphics 都支持 setRotation)
     for (let i = 0; i < this.rings.length; i++) {
       this.rotationAngles[i] += this.config.rotationSpeeds[i] * dt;
       this.rings[i].setRotation(this.rotationAngles[i]);

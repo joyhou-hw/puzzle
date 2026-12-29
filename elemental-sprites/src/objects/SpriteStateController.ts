@@ -52,12 +52,13 @@ export type SpriteEventData = SwitchEventData | ReactionEventData | MoveEventDat
 
 /**
  * 视觉组件引用 — 从 Player.getVisualRefs() 获取
+ * 联合类型: Image (贴图模式) 或 Graphics (回退模式)
  */
 interface VisualRefs {
   container: Phaser.GameObjects.Container;
-  coreSphere: Phaser.GameObjects.Graphics;
-  energyShell: Phaser.GameObjects.Graphics;
-  aura: Phaser.GameObjects.Graphics;
+  coreSphere: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+  energyShell: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+  aura: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
 }
 
 /**

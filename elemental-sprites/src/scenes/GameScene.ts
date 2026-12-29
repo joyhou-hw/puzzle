@@ -44,6 +44,7 @@ export class GameScene extends Phaser.Scene {
   private currentControlMode: 'keyboard' | 'touch' | 'tilt' = 'keyboard';
   private isMobile = false;
   private bgTile!: Phaser.GameObjects.TileSprite;
+  private bgImage!: Phaser.GameObjects.Image;
   private autoCastTimer = 0;
   private worldWidth = 2400;
   private worldHeight = 1800;
@@ -88,8 +89,28 @@ export class GameScene extends Phaser.Scene {
     this.worldBounds = new Phaser.Geom.Rectangle(0, 0, this.worldWidth, this.worldHeight);
     this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-    // 背景
-    this.bgTile = this.add.tileSprite(0, 0, this.worldWidth, this.worldHeight, 'bg_tile').setOrigin(0).setAlpha(0.3);
+    // 背景 — 优先使用贴图背景，回退到 tileSprite
+    const mapBgKeys = [
+      'map_crystal_grassland_bg', 'map_frost_tundra_bg', 'map_lava_abyss_bg',
+      'map_lunar_crater_bg', 'map_pixel_wilderness_bg', 'map_rocky_canyon_bg',
+      'map_scorching_desert_bg',
+    ];
+    // 根据波次选择地图 (每10波切换)
+    const mapIndex = Math.floor((this.waveSystem?.wave ?? 1) / 10) % mapBgKeys.length;
+    const bgKey = mapBgKeys[mapIndex];
+
+    if (this.textures.exists(bgKey)) {
+      // 使用贴图背景
+      this.bgImage = this.add.image(this.worldWidth / 2, this.worldHeight / 2, bgKey);
+      const scaleX = this.worldWidth / this.bgImage.width;
+      const scaleY = this.worldHeight / this.bgImage.height;
+      this.bgImage.setScale(scaleX, scaleY).setDepth(-1).setAlpha(0.6);
+      // 背景瓦片层 (叠加效果)
+      this.bgTile = this.add.tileSprite(0, 0, this.worldWidth, this.worldHeight, 'bg_tile').setOrigin(0).setAlpha(0.15).setDepth(-1);
+    } else {
+      // 回退: 使用纯 tileSprite
+      this.bgTile = this.add.tileSprite(0, 0, this.worldWidth, this.worldHeight, 'bg_tile').setOrigin(0).setAlpha(0.3);
+    }
 
     // 空间哈希
     this.spatialHash = new SpatialHash<Enemy>(64);
@@ -143,6 +164,7 @@ export class GameScene extends Phaser.Scene {
       onWaveStart: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave}`);
         this.checkElementUnlock(wave);
+        this.updateMapBackground(wave);
       },
       onWaveEnd: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave} 完成！`);
@@ -245,6 +267,31 @@ export class GameScene extends Phaser.Scene {
       // 显示解锁提示
       const names = newElements.map((e) => ELEMENTS[e].name).join('、');
       this.showWaveAnnouncement(`解锁元素: ${names}`);
+    }
+  }
+
+  /** 根据波次切换地图背景 */
+  private updateMapBackground(wave: number): void {
+    const mapBgKeys = [
+      'map_crystal_grassland_bg', 'map_frost_tundra_bg', 'map_lava_abyss_bg',
+      'map_lunar_crater_bg', 'map_pixel_wilderness_bg', 'map_rocky_canyon_bg',
+      'map_scorching_desert_bg',
+    ];
+    const mapIndex = Math.floor((wave - 1) / 10) % mapBgKeys.length;
+    const bgKey = mapBgKeys[mapIndex];
+
+    if (this.textures.exists(bgKey)) {
+      if (this.bgImage) {
+        this.bgImage.setTexture(bgKey);
+        const scaleX = this.worldWidth / this.bgImage.width;
+        const scaleY = this.worldHeight / this.bgImage.height;
+        this.bgImage.setScale(scaleX, scaleY);
+      } else {
+        this.bgImage = this.add.image(this.worldWidth / 2, this.worldHeight / 2, bgKey);
+        const scaleX = this.worldWidth / this.bgImage.width;
+        const scaleY = this.worldHeight / this.bgImage.height;
+        this.bgImage.setScale(scaleX, scaleY).setDepth(-1).setAlpha(0.6);
+      }
     }
   }
 

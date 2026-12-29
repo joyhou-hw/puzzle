@@ -9,9 +9,17 @@ import {
 } from '../config/visual-config';
 
 /**
+ * 视觉组件联合类型 — Image (贴图) 或 Graphics (回退)
+ */
+type VisualObject = Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+
+/**
  * 玩家对象 — 元素精灵
  * 三层渲染: 核心球 + 能量壳层 + 外环光晕
  * 搭配魔法阵 + 卫星系统 (卫星由 GameScene 管理)
+ *
+ * 贴图优先: 若 PreloadScene 已加载对应贴图则使用 Image 渲染，
+ * 否则回退到 Graphics 占位绘制。
  */
 export class Player {
   scene: Phaser.Scene;
@@ -20,12 +28,17 @@ export class Player {
   stats: PlayerStats;
   lastCastTime: Record<string, number> = {};
 
-  // 视觉组件
+  // 视觉组件 — Image 或 Graphics
   private container: Phaser.GameObjects.Container;
-  private coreSphere: Phaser.GameObjects.Graphics;
-  private energyShell: Phaser.GameObjects.Graphics;
-  private aura: Phaser.GameObjects.Graphics;
+  private coreSphere: VisualObject;
+  private energyShell: VisualObject;
+  private aura: VisualObject;
   private magicCircle: MagicCircle;
+
+  // 标记是否使用贴图模式
+  private useTextureCore: boolean;
+  private useTextureShell: boolean;
+  private useTextureAura: boolean;
 
   // 动画参数
   private floatBase = 0;
@@ -45,24 +58,48 @@ export class Player {
     this.container = scene.add.container(x, y);
     this.container.setDepth(10);
 
+    // 检测贴图是否可用
+    this.useTextureCore = scene.textures.exists('core_fire');
+    this.useTextureShell = scene.textures.exists('particle_ring');
+    this.useTextureAura = scene.textures.exists('particle_soft');
+
     // 外环光晕 (最底层)
-    this.aura = scene.add.graphics();
+    if (this.useTextureAura) {
+      this.aura = scene.add.image(0, 0, 'particle_soft');
+      this.aura.setAlpha(DEFAULT_AURA.alpha * 2);
+      this.aura.setBlendMode(Phaser.BlendModes.ADD);
+    } else {
+      this.aura = scene.add.graphics();
+      this.drawAura(DEFAULT_AURA.color, DEFAULT_AURA.alpha);
+    }
     this.aura.setDepth(8);
-    this.drawAura(DEFAULT_AURA.color, DEFAULT_AURA.alpha);
 
     // 能量壳层
-    this.energyShell = scene.add.graphics();
+    if (this.useTextureShell) {
+      this.energyShell = scene.add.image(0, 0, 'particle_ring');
+      this.energyShell.setAlpha(DEFAULT_ENERGY_SHELL.alpha * 2);
+      this.energyShell.setBlendMode(Phaser.BlendModes.ADD);
+    } else {
+      this.energyShell = scene.add.graphics();
+      this.drawEnergyShell(DEFAULT_ENERGY_SHELL.color, DEFAULT_ENERGY_SHELL.alpha);
+    }
     this.energyShell.setDepth(9);
-    this.drawEnergyShell(DEFAULT_ENERGY_SHELL.color, DEFAULT_ENERGY_SHELL.alpha);
 
     // 核心球 (最顶层)
-    this.coreSphere = scene.add.graphics();
+    if (this.useTextureCore) {
+      this.coreSphere = scene.add.image(0, 0, 'core_fire');
+    } else {
+      this.coreSphere = scene.add.graphics();
+      this.drawCoreSphere(
+        DEFAULT_CORE_SPHERE.innerColor,
+        DEFAULT_CORE_SPHERE.outerColor,
+        DEFAULT_CORE_SPHERE.highlightColor,
+      );
+    }
     this.coreSphere.setDepth(10);
-    this.drawCoreSphere(
-      DEFAULT_CORE_SPHERE.innerColor,
-      DEFAULT_CORE_SPHERE.outerColor,
-      DEFAULT_CORE_SPHERE.highlightColor,
-    );
+
+    // 加入容器: aura + energyShell + coreSphere
+    this.container.add([this.aura, this.energyShell, this.coreSphere]);
 
     // 魔法阵
     this.magicCircle = new MagicCircle(scene, x, y);
@@ -125,80 +162,83 @@ export class Player {
   }
 
   // ---------------------------------------------------------
-  // 视觉绘制 — Graphics 占位实现 (贴图就绪后可替换为 texture)
+  // 视觉绘制 — Graphics 回退实现 (贴图不可用时使用)
   // ---------------------------------------------------------
 
   /** 绘制核心球: 内核 + 外层 + 高光 */
   private drawCoreSphere(innerColor: number, outerColor: number, highlightColor: number): void {
-    this.coreSphere.clear();
+    const g = this.coreSphere as Phaser.GameObjects.Graphics;
+    g.clear();
     const r = DEFAULT_CORE_SPHERE.radius;
     const cx = 0;
     const cy = 0;
 
     // 外层光晕
-    this.coreSphere.fillStyle(outerColor, 0.3);
-    this.coreSphere.fillCircle(cx, cy, r * 1.3);
+    g.fillStyle(outerColor, 0.3);
+    g.fillCircle(cx, cy, r * 1.3);
 
     // 外层球体
-    this.coreSphere.fillStyle(outerColor, 1);
-    this.coreSphere.fillCircle(cx, cy, r);
+    g.fillStyle(outerColor, 1);
+    g.fillCircle(cx, cy, r);
 
     // 内核
-    this.coreSphere.fillStyle(innerColor, 1);
-    this.coreSphere.fillCircle(cx, cy, r * 0.55);
+    g.fillStyle(innerColor, 1);
+    g.fillCircle(cx, cy, r * 0.55);
 
     // 高光
-    this.coreSphere.fillStyle(highlightColor, 0.6);
-    this.coreSphere.fillCircle(cx - r * 0.3, cy - r * 0.3, r * 0.3);
+    g.fillStyle(highlightColor, 0.6);
+    g.fillCircle(cx - r * 0.3, cy - r * 0.3, r * 0.3);
 
     // 元素核心纹路 (旋转线)
-    this.coreSphere.lineStyle(1, innerColor, 0.4);
+    g.lineStyle(1, innerColor, 0.4);
     for (let i = 0; i < 3; i++) {
       const angle = (i / 3) * Math.PI;
-      this.coreSphere.beginPath();
-      this.coreSphere.moveTo(
+      g.beginPath();
+      g.moveTo(
         cx + Math.cos(angle) * r * 0.8,
         cy + Math.sin(angle) * r * 0.8,
       );
-      this.coreSphere.lineTo(
+      g.lineTo(
         cx - Math.cos(angle) * r * 0.8,
         cy - Math.sin(angle) * r * 0.8,
       );
-      this.coreSphere.strokePath();
+      g.strokePath();
     }
   }
 
   /** 绘制能量壳层: 旋转环 */
   private drawEnergyShell(color: number, alpha: number): void {
-    this.energyShell.clear();
+    const g = this.energyShell as Phaser.GameObjects.Graphics;
+    g.clear();
     const r = DEFAULT_ENERGY_SHELL.radius;
 
     // 主环
-    this.energyShell.lineStyle(DEFAULT_ENERGY_SHELL.ringWidth, color, alpha);
-    this.energyShell.beginPath();
-    this.energyShell.arc(0, 0, r, 0, Math.PI * 2);
-    this.energyShell.strokePath();
+    g.lineStyle(DEFAULT_ENERGY_SHELL.ringWidth, color, alpha);
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    g.strokePath();
 
     // 环上4个能量节点
     for (let i = 0; i < 4; i++) {
       const angle = (i / 4) * Math.PI * 2;
       const px = Math.cos(angle) * r;
       const py = Math.sin(angle) * r;
-      this.energyShell.fillStyle(color, alpha * 1.5);
-      this.energyShell.fillCircle(px, py, 2);
+      g.fillStyle(color, alpha * 1.5);
+      g.fillCircle(px, py, 2);
     }
   }
 
   /** 绘制外环光晕: 呼吸式光圈 */
   private drawAura(color: number, alpha: number): void {
-    this.aura.clear();
+    const g = this.aura as Phaser.GameObjects.Graphics;
+    g.clear();
     const r = DEFAULT_AURA.radius;
 
     // 多层渐变光圈
     for (let i = 0; i < 3; i++) {
       const ratio = 1 - i / 3;
-      this.aura.fillStyle(color, alpha * ratio * 0.3);
-      this.aura.fillCircle(0, 0, r * (1 - i * 0.2));
+      g.fillStyle(color, alpha * ratio * 0.3);
+      g.fillCircle(0, 0, r * (1 - i * 0.2));
     }
   }
 
@@ -225,13 +265,14 @@ export class Player {
 
   /**
    * 获取内部视觉组件引用 — 供 SpriteStateController 使用
-   * 通过此方法暴露内部 Graphics 引用，避免直接访问私有属性
+   * 通过此方法暴露内部视觉引用，避免直接访问私有属性
+   * 返回类型为 Image | Graphics 联合类型
    */
   getVisualRefs(): {
     container: Phaser.GameObjects.Container;
-    coreSphere: Phaser.GameObjects.Graphics;
-    energyShell: Phaser.GameObjects.Graphics;
-    aura: Phaser.GameObjects.Graphics;
+    coreSphere: VisualObject;
+    energyShell: VisualObject;
+    aura: VisualObject;
   } {
     return {
       container: this.container,
@@ -253,15 +294,44 @@ export class Player {
     this.updateVisual();
   }
 
-  /** 更新视觉 — 元素变色 */
+  /** 更新视觉 — 元素变色 / 切换贴图 */
   updateVisual(): void {
     const el = ELEMENTS[this.stats.currentElement];
     this.currentElementColor = el.color;
 
-    // 重绘各层
-    this.drawCoreSphere(el.secondaryColor, el.color, 0xffffff);
-    this.drawEnergyShell(el.color, DEFAULT_ENERGY_SHELL.alpha);
-    this.drawAura(el.color, DEFAULT_AURA.alpha);
+    if (this.useTextureCore) {
+      // 贴图模式: 优先尝试切换到对应元素的核心球贴图
+      const textureKey = `core_${this.stats.currentElement}`;
+      if (this.scene.textures.exists(textureKey)) {
+        const img = this.coreSphere as Phaser.GameObjects.Image;
+        img.setTexture(textureKey);
+        // 清除可能残留的 tint
+        img.clearTint();
+      } else {
+        // 无对应元素贴图，用 tint 变色
+        const img = this.coreSphere as Phaser.GameObjects.Image;
+        img.setTint(el.color);
+      }
+    } else {
+      // Graphics 回退: 重绘核心球
+      this.drawCoreSphere(el.secondaryColor, el.color, 0xffffff);
+    }
+
+    if (this.useTextureShell) {
+      // 贴图模式: 用 tint 变色
+      const img = this.energyShell as Phaser.GameObjects.Image;
+      img.setTint(el.color);
+    } else {
+      this.drawEnergyShell(el.color, DEFAULT_ENERGY_SHELL.alpha);
+    }
+
+    if (this.useTextureAura) {
+      // 贴图模式: 用 tint 变色
+      const img = this.aura as Phaser.GameObjects.Image;
+      img.setTint(el.color);
+    } else {
+      this.drawAura(el.color, DEFAULT_AURA.alpha);
+    }
 
     // 魔法阵变色
     this.magicCircle.setElement(this.stats.currentElement);
