@@ -22,7 +22,7 @@ export class SpellSystem {
   private player: Player;
   private projectiles: Projectile[] = [];
   private projectilePool: Projectile[] = [];
-  private maxProjectiles = 400;
+  private maxProjectiles = 150;
   private spatialHash: SpatialHash<Enemy>;
   private bulletSystem: BulletSystem | null = null;
 
@@ -57,9 +57,9 @@ export class SpellSystem {
 
     const now = this.scene.time.now;
 
-    // 冷却检查（使用修改后的冷却时间）
+    // 冷却检查（使用修改后的冷却时间，最低200ms防止无限发射）
     const lastCast = this.player.lastCastTime[spell.id] || 0;
-    const effectiveCooldown = spell.cooldown * (1 - this.player.stats.cooldownReduction);
+    const effectiveCooldown = Math.max(200, spell.cooldown * (1 - this.player.stats.cooldownReduction));
     if (now - lastCast < effectiveCooldown) return false;
 
     // 魔力检查（使用修改后的法力消耗）
@@ -478,7 +478,7 @@ export class SpellSystem {
         special: undefined, // 小弹不再触发特殊效果
       };
 
-      proj.fire(x, y, angle, splitSpell, splitDamage, 0, 'splash');
+      proj.fire(x, y, angle, splitSpell, splitDamage, 0, 'splash_split');
       this.projectiles.push(proj);
     }
 
@@ -557,7 +557,7 @@ export class SpellSystem {
             break;
           }
 
-          // 溅射类型: 击中后裂变2颗小弹追踪附近敌人
+          // 溅射类型: 击中后裂变2颗小弹追踪附近敌人（裂变小弹不再裂变）
           if (proj.bulletType === 'splash') {
             this.splashSplit(proj.x, proj.y, proj.config, proj.damage);
           }

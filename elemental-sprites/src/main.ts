@@ -52,11 +52,11 @@ try {
     game.scale.resize(window.innerWidth, window.innerHeight);
   });
 
-  // 屏幕旋转（移动端）— 旋转后重新调整画布
+  // 屏幕旋转（移动端）— 旋转后重新调整画布 + 更新旋转提示
   window.addEventListener('orientationchange', () => {
     setTimeout(() => {
       game.scale.resize(window.innerWidth, window.innerHeight);
-      // 旋转后隐藏/显示提示由CSS媒体查询自动处理
+      updateRotateHint();
     }, 100);
   });
 
@@ -64,8 +64,35 @@ try {
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', () => {
       game.scale.resize(window.visualViewport!.width, window.visualViewport!.height);
+      updateRotateHint();
     });
   }
+
+  // 动态控制旋转提示: 仅在手机竖屏时显示，横屏时隐藏
+  function updateRotateHint(): void {
+    const hint = document.getElementById('rotate-hint');
+    const container = document.getElementById('game-container');
+    if (!hint || !container) return;
+
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const isMobile = /Android|iPhone|iPad|iPod|HarmonyOS|OpenHarmony/i.test(navigator.userAgent)
+      || ('ontouchstart' in window && Math.min(window.screen.width, window.screen.height) < 850);
+
+    if (isPortrait && isMobile) {
+      hint.style.display = 'flex';
+      container.style.display = 'none';
+    } else {
+      hint.style.display = 'none';
+      container.style.display = 'flex';
+    }
+  }
+
+  // 初始化时检查一次
+  updateRotateHint();
+  // 窗口大小变化时也检查
+  window.addEventListener('resize', () => {
+    updateRotateHint();
+  });
 
   // 尝试锁定屏幕方向为横屏（需要用户交互后才能调用）
   const tryLockLandscape = () => {
