@@ -52,10 +52,11 @@ try {
     game.scale.resize(window.innerWidth, window.innerHeight);
   });
 
-  // 屏幕旋转（移动端）
+  // 屏幕旋转（移动端）— 旋转后重新调整画布
   window.addEventListener('orientationchange', () => {
     setTimeout(() => {
       game.scale.resize(window.innerWidth, window.innerHeight);
+      // 旋转后隐藏/显示提示由CSS媒体查询自动处理
     }, 100);
   });
 
@@ -65,6 +66,29 @@ try {
       game.scale.resize(window.visualViewport!.width, window.visualViewport!.height);
     });
   }
+
+  // 尝试锁定屏幕方向为横屏（需要用户交互后才能调用）
+  const tryLockLandscape = () => {
+    try {
+      const anyScreen = screen as any;
+      if (anyScreen.orientation && anyScreen.orientation.lock) {
+        anyScreen.orientation.lock('landscape').catch(() => {
+          // 无法锁定方向时由CSS提示用户旋转
+        });
+      }
+    } catch {
+      // 忽略错误
+    }
+  };
+
+  // 首次用户交互时尝试锁定横屏
+  const lockOnce = () => {
+    tryLockLandscape();
+    document.removeEventListener('touchstart', lockOnce);
+    document.removeEventListener('click', lockOnce);
+  };
+  document.addEventListener('touchstart', lockOnce);
+  document.addEventListener('click', lockOnce);
 
   // Phaser 就绪后隐藏加载提示
   game.events.once('ready', () => {

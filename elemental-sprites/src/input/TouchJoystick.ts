@@ -47,6 +47,14 @@ export class TouchJoystick {
   // 区域提示
   private moveHint!: Phaser.GameObjects.Text;
 
+  // 布局参数（屏幕变化时更新）
+  private layoutParams: {
+    fireX: number; fireY: number; fireRadius: number;
+    weaponX: number; weaponY: number; weaponRadius: number;
+    elementX: number; elementY: number; elementRadius: number;
+    margin: number; isLandscape: boolean;
+  } | null = null;
+
   private readonly maxRadius = 50;
   private isMobile: boolean;
   private pointerIdUnreliable = false;
@@ -74,10 +82,14 @@ export class TouchJoystick {
   }
 
   /**
-   * 创建所有触控控件
+   * 创建所有触控控件 — 根据屏幕比例自适应布局
    */
   private createControls(): void {
     const { width, height } = this.scene.scale;
+
+    // 判断横屏/竖屏，计算触控区域
+    const isLandscape = width >= height;
+    const margin = isLandscape ? 70 : 50;
 
     // 左下虚拟摇杆
     this.moveBase = this.scene.add.graphics();
@@ -90,7 +102,7 @@ export class TouchJoystick {
 
     // 左下移动提示
     this.moveHint = this.scene.add
-      .text(80, height - 80, '移动', {
+      .text(margin, height - margin, '移动', {
         fontSize: '12px',
         color: '#8a7cf0',
         fontStyle: 'bold',
@@ -100,27 +112,29 @@ export class TouchJoystick {
       .setScrollFactor(0)
       .setAlpha(0.25);
 
-    // 右下发射按钮（大圆形）
-    const fireX = width - 70;
-    const fireY = height - 70;
+    // 右下发射按钮（大圆形）— 根据屏幕大小自适应
+    const fireRadius = isLandscape ? 35 : 28;
+    const fireX = width - margin;
+    const fireY = height - margin;
     this.fireButton = this.scene.add.graphics();
     this.fireButton.setDepth(50);
     this.fireButton.setScrollFactor(0);
-    this.drawFireButton(fireX, fireY, false);
+    this.drawFireButton(fireX, fireY, false, fireRadius);
     this.fireButton.setInteractive(
-      new Phaser.Geom.Circle(fireX, fireY, 35),
+      new Phaser.Geom.Circle(fireX, fireY, fireRadius),
       Phaser.Geom.Circle.Contains,
     );
 
     // 武器切换按钮（发射按钮左侧）
-    const weaponX = width - 145;
-    const weaponY = height - 85;
+    const smallRadius = isLandscape ? 22 : 18;
+    const weaponX = width - margin - 75;
+    const weaponY = height - margin - 15;
     this.weaponButton = this.scene.add.graphics();
     this.weaponButton.setDepth(50);
     this.weaponButton.setScrollFactor(0);
-    this.drawSmallButton(this.weaponButton, weaponX, weaponY, 0x6a5acd, 'W');
+    this.drawSmallButton(this.weaponButton, weaponX, weaponY, 0x6a5acd, 'W', smallRadius);
     this.weaponButton.setInteractive(
-      new Phaser.Geom.Circle(weaponX, weaponY, 22),
+      new Phaser.Geom.Circle(weaponX, weaponY, smallRadius),
       Phaser.Geom.Circle.Contains,
     );
 
@@ -135,14 +149,14 @@ export class TouchJoystick {
       .setScrollFactor(0);
 
     // 元素切换按钮（发射按钮左上方）
-    const elementX = width - 145;
-    const elementY = height - 140;
+    const elementX = width - margin - 75;
+    const elementY = height - margin - 70;
     this.elementButton = this.scene.add.graphics();
     this.elementButton.setDepth(50);
     this.elementButton.setScrollFactor(0);
-    this.drawSmallButton(this.elementButton, elementX, elementY, 0xff8844, 'E');
+    this.drawSmallButton(this.elementButton, elementX, elementY, 0xff8844, 'E', smallRadius);
     this.elementButton.setInteractive(
-      new Phaser.Geom.Circle(elementX, elementY, 22),
+      new Phaser.Geom.Circle(elementX, elementY, smallRadius),
       Phaser.Geom.Circle.Contains,
     );
 
@@ -155,33 +169,48 @@ export class TouchJoystick {
       .setOrigin(0.5)
       .setDepth(51)
       .setScrollFactor(0);
+
+    // 保存当前布局参数供触摸事件使用
+    this.layoutParams = {
+      fireX,
+      fireY,
+      fireRadius,
+      weaponX,
+      weaponY,
+      weaponRadius: smallRadius,
+      elementX,
+      elementY,
+      elementRadius: smallRadius,
+      margin,
+      isLandscape,
+    };
   }
 
   /** 绘制发射按钮 */
-  private drawFireButton(x: number, y: number, pressed: boolean): void {
+  private drawFireButton(x: number, y: number, pressed: boolean, radius: number = 32): void {
     this.fireButton.clear();
     this.fireButton.setScrollFactor(0);
 
-    const radius = pressed ? 28 : 32;
+    const r = pressed ? radius - 4 : radius;
     const alpha = pressed ? 0.6 : 0.4;
 
     // 外圈光晕
     this.fireButton.fillStyle(0xff6b3d, 0.1);
-    this.fireButton.fillCircle(x, y, radius + 8);
+    this.fireButton.fillCircle(x, y, r + 8);
     // 主体
     this.fireButton.fillStyle(0xff6b3d, alpha);
-    this.fireButton.fillCircle(x, y, radius);
+    this.fireButton.fillCircle(x, y, r);
     // 内圈
     this.fireButton.fillStyle(0xff8844, alpha * 0.8);
-    this.fireButton.fillCircle(x, y, radius - 6);
+    this.fireButton.fillCircle(x, y, r - 6);
     // 中心
     this.fireButton.fillStyle(0xffffff, 0.4);
-    this.fireButton.fillCircle(x, y, radius - 12);
+    this.fireButton.fillCircle(x, y, r - 12);
     // 描边
     this.fireButton.lineStyle(2, 0xff6b3d, 0.8);
-    this.fireButton.strokeCircle(x, y, radius);
+    this.fireButton.strokeCircle(x, y, r);
     this.fireButton.lineStyle(1, 0xffffff, 0.3);
-    this.fireButton.strokeCircle(x, y, radius - 6);
+    this.fireButton.strokeCircle(x, y, r - 6);
 
     // 攻击图标（十字准星）
     this.fireButton.lineStyle(2, 0xffffff, 0.6);
@@ -204,23 +233,24 @@ export class TouchJoystick {
     y: number,
     color: number,
     _label: string,
+    radius: number = 20,
   ): void {
     g.clear();
 
     // 外圈
     g.fillStyle(color, 0.1);
-    g.fillCircle(x, y, 24);
+    g.fillCircle(x, y, radius + 4);
     // 主体
     g.fillStyle(color, 0.35);
-    g.fillCircle(x, y, 20);
+    g.fillCircle(x, y, radius);
     // 内圈
     g.fillStyle(0xffffff, 0.15);
-    g.fillCircle(x, y, 14);
+    g.fillCircle(x, y, radius - 6);
     // 描边
     g.lineStyle(2, color, 0.7);
-    g.strokeCircle(x, y, 20);
+    g.strokeCircle(x, y, radius);
     g.lineStyle(1, 0xffffff, 0.2);
-    g.strokeCircle(x, y, 14);
+    g.strokeCircle(x, y, radius - 6);
   }
 
   /**
@@ -258,30 +288,30 @@ export class TouchJoystick {
       }
 
       // 右下区域 → 检查命中哪个按钮
-      if (!isLeftSide && isBottomArea) {
+      if (!isLeftSide && isBottomArea && this.layoutParams) {
+        const lp = this.layoutParams;
+
         // 检查是否命中发射按钮
-        const fireDist = Math.hypot(pointer.x - (width - 70), pointer.y - (height - 70));
-        if (fireDist <= 35 && this.fireTouchId === null) {
+        const fireDist = Math.hypot(pointer.x - lp.fireX, pointer.y - lp.fireY);
+        if (fireDist <= lp.fireRadius && this.fireTouchId === null) {
           this.fireTouchId = pointer.id;
           this.fireActive = true;
-          this.drawFireButton(width - 70, height - 70, true);
+          this.drawFireButton(lp.fireX, lp.fireY, true, lp.fireRadius);
           return;
         }
 
         // 检查是否命中武器按钮
-        const weaponDist = Math.hypot(pointer.x - (width - 145), pointer.y - (height - 85));
-        if (weaponDist <= 22 && this.weaponTouchId === null) {
+        const weaponDist = Math.hypot(pointer.x - lp.weaponX, pointer.y - lp.weaponY);
+        if (weaponDist <= lp.weaponRadius && this.weaponTouchId === null) {
           this.weaponTouchId = pointer.id;
-          // 触发武器切换
           if (this.onWeaponSwitch) this.onWeaponSwitch();
           return;
         }
 
         // 检查是否命中元素按钮
-        const elementDist = Math.hypot(pointer.x - (width - 145), pointer.y - (height - 140));
-        if (elementDist <= 22 && this.elementTouchId === null) {
+        const elementDist = Math.hypot(pointer.x - lp.elementX, pointer.y - lp.elementY);
+        if (elementDist <= lp.elementRadius && this.elementTouchId === null) {
           this.elementTouchId = pointer.id;
-          // 触发元素切换
           if (this.onElementSwitch) this.onElementSwitch();
           return;
         }
@@ -318,7 +348,7 @@ export class TouchJoystick {
     });
 
     this.scene.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      const { width, height } = this.scene.scale;
+      const { width } = this.scene.scale;
 
       // 释放移动摇杆
       if (this.moveActive) {
@@ -341,10 +371,10 @@ export class TouchJoystick {
           ? pointer.x >= width / 2
           : pointer.id === this.fireTouchId;
 
-        if (shouldRelease) {
+        if (shouldRelease && this.layoutParams) {
           this.fireTouchId = null;
           this.fireActive = false;
-          this.drawFireButton(width - 70, height - 70, false);
+          this.drawFireButton(this.layoutParams.fireX, this.layoutParams.fireY, false, this.layoutParams.fireRadius);
         }
       }
 
