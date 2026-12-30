@@ -40,6 +40,9 @@ export class Player {
   private useTextureShell: boolean;
   private useTextureAura: boolean;
 
+  // 视觉缩放因子 — 与构造函数中一致
+  private readonly visualScale = 0.38;
+
   // 动画参数
   private floatBase = 0;
   private rotationAngle = 0;
@@ -64,17 +67,17 @@ export class Player {
     this.useTextureAura = scene.textures.exists('particle_soft');
 
     // 视觉缩放因子 — 缩小角色核心球体, 避免遮挡魔法阵
-    const visualScale = 0.5;
+    // visualScale 已在类属性中定义
 
     // 外环光晕 (最底层)
     if (this.useTextureAura) {
       this.aura = scene.add.image(0, 0, 'particle_soft');
       this.aura.setAlpha(DEFAULT_AURA.alpha * 2);
       this.aura.setBlendMode(Phaser.BlendModes.ADD);
-      this.aura.setScale(visualScale);
+      this.aura.setScale(this.visualScale);
     } else {
       this.aura = scene.add.graphics();
-      this.aura.setScale(visualScale);
+      this.aura.setScale(this.visualScale);
       this.drawAura(DEFAULT_AURA.color, DEFAULT_AURA.alpha);
     }
     this.aura.setDepth(8);
@@ -84,10 +87,10 @@ export class Player {
       this.energyShell = scene.add.image(0, 0, 'particle_ring');
       this.energyShell.setAlpha(DEFAULT_ENERGY_SHELL.alpha * 2);
       this.energyShell.setBlendMode(Phaser.BlendModes.ADD);
-      this.energyShell.setScale(visualScale);
+      this.energyShell.setScale(this.visualScale);
     } else {
       this.energyShell = scene.add.graphics();
-      this.energyShell.setScale(visualScale);
+      this.energyShell.setScale(this.visualScale);
       this.drawEnergyShell(DEFAULT_ENERGY_SHELL.color, DEFAULT_ENERGY_SHELL.alpha);
     }
     this.energyShell.setDepth(9);
@@ -95,7 +98,7 @@ export class Player {
     // 核心球 (最顶层)
     if (this.useTextureCore) {
       this.coreSphere = scene.add.image(0, 0, 'core_fire');
-      this.coreSphere.setScale(visualScale);
+      this.coreSphere.setScale(this.visualScale);
     } else {
       this.coreSphere = scene.add.graphics();
       this.drawCoreSphere(
@@ -430,6 +433,32 @@ export class Player {
       duration: 300,
       ease: 'Quad.easeOut',
     });
+
+    // 核心球微缩放 — 小幅震颤，不过大
+    this.scene.tweens.add({
+      targets: this.coreSphere,
+      scaleX: this.visualScale * 1.15,
+      scaleY: this.visualScale * 1.15,
+      duration: 100,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
+
+    // 随机后坐力效果 — 30% 概率触发
+    if (Math.random() < 0.3) {
+      const recoilAngle = Math.random() * Math.PI * 2;
+      const recoilDist = 3 + Math.random() * 4;
+      const origX = this.container.x;
+      const origY = this.container.y;
+      this.scene.tweens.add({
+        targets: this.container,
+        x: origX + Math.cos(recoilAngle) * recoilDist,
+        y: origY + Math.sin(recoilAngle) * recoilDist,
+        duration: 80,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+      });
+    }
   }
 
   /** 触发升级视觉联动 */
@@ -469,15 +498,15 @@ export class Player {
     // 浮动效果 (上下浮动)
     const floatY = Math.sin(this.scene.time.now / 500 * DEFAULT_CORE_SPHERE.floatSpeed) * DEFAULT_CORE_SPHERE.floatAmplitude;
 
-    // 能量壳层脉冲
+    // 能量壳层脉冲 — 乘以 visualScale 保持基础大小
     this.shellPulse += DEFAULT_ENERGY_SHELL.pulseSpeed * dt;
-    const shellScale = 1 + Math.sin(this.shellPulse) * DEFAULT_ENERGY_SHELL.pulseAmplitude;
+    const shellScale = this.visualScale * (1 + Math.sin(this.shellPulse) * DEFAULT_ENERGY_SHELL.pulseAmplitude);
     this.energyShell.setScale(shellScale);
     this.energyShell.setRotation(-this.rotationAngle * 0.5);
 
-    // 光晕呼吸
+    // 光晕呼吸 — 乘以 visualScale 保持基础大小
     this.auraBreathe += DEFAULT_AURA.breatheSpeed * dt;
-    const auraScale = 1 + Math.sin(this.auraBreathe) * DEFAULT_AURA.breatheAmplitude;
+    const auraScale = this.visualScale * (1 + Math.sin(this.auraBreathe) * DEFAULT_AURA.breatheAmplitude);
     this.aura.setScale(auraScale);
 
     // 同步容器位置

@@ -1285,6 +1285,8 @@ export class GameScene extends Phaser.Scene {
         const casted = this.spellSystem.cast(aimAngle);
         if (casted) {
           this.spriteStateController.triggerEvent('cast');
+          // 触发卫星随机运动特效
+          this.satelliteSystem.triggerCastEffects(aimAngle);
         }
       }
     }

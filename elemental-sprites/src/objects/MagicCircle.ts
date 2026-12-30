@@ -65,7 +65,7 @@ export class MagicCircle {
         ring.setBlendMode(Phaser.BlendModes.ADD);
         ring.setAlpha(0.9); // 提高透明度
         ring.setDepth(3 + i);
-        ring.setScale(1.2); // 放大确保可见
+        ring.setScale(1.5); // 放大确保可见
         this.rings.push(ring);
       } else {
         const ring = scene.add.graphics();

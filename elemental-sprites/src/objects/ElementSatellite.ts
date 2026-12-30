@@ -25,6 +25,18 @@ export class ElementSatellite {
   /** 当前是否使用贴图渲染模式 */
   private useTexture = false;
 
+  // 随机运动特效参数
+  private flipAngle = 0;           // 翻转角度
+  private flipSpeed = 0;           // 翻转速度
+  private flipTimer = 0;           // 翻转计时器
+  private flipDuration = 0;       // 翻转持续时间
+  private recoilOffsetX = 0;       // 后坐力 X 偏移
+  private recoilOffsetY = 0;       // 后坐力 Y 偏移
+  private recoilDecay = 0.85;      // 后坐力衰减系数
+  private wobblePhase = 0;         // 抖动相位
+  private wobbleSpeed = 0;         // 抖动速度
+  private wobbleAmplitude = 0;     // 抖动振幅
+
   constructor(scene: Phaser.Scene, element: ElementType) {
     this.scene = scene;
     this.element = element;
@@ -43,6 +55,11 @@ export class ElementSatellite {
 
     this.setupVisual();
     this.setVisible(false);
+
+    // 初始化随机抖动参数
+    this.wobblePhase = Math.random() * Math.PI * 2;
+    this.wobbleSpeed = 1.5 + Math.random() * 2.0;
+    this.wobbleAmplitude = 0.5 + Math.random() * 1.5;
   }
 
   /**
@@ -392,7 +409,41 @@ export class ElementSatellite {
     return this.element;
   }
 
-  /** 更新 — 轨道运行 + 自转 */
+  /** 触发翻转特效 — 随机方向和速度 */
+  triggerFlip(): void {
+    if (!this.visible) return;
+    this.flipSpeed = (Math.random() > 0.5 ? 1 : -1) * (8 + Math.random() * 12);
+    this.flipDuration = 200 + Math.random() * 300;
+    this.flipTimer = 0;
+  }
+
+  /** 触发后坐力 — 从指定方向反向偏移 */
+  triggerRecoil(angle: number, force: number): void {
+    if (!this.visible) return;
+    this.recoilOffsetX = -Math.cos(angle) * force;
+    this.recoilOffsetY = -Math.sin(angle) * force;
+  }
+
+  /** 随机触发一个运动特效 (供外部按概率调用) */
+  triggerRandomEffect(fireAngle?: number): void {
+    if (!this.visible) return;
+    const roll = Math.random();
+    if (roll < 0.35) {
+      // 35% 翻转
+      this.triggerFlip();
+    } else if (roll < 0.65 && fireAngle !== undefined) {
+      // 30% 后坐力
+      this.triggerRecoil(fireAngle, 3 + Math.random() * 5);
+    } else {
+      // 35% 同时翻转+后坐力
+      this.triggerFlip();
+      if (fireAngle !== undefined) {
+        this.triggerRecoil(fireAngle, 2 + Math.random() * 4);
+      }
+    }
+  }
+
+  /** 更新 — 轨道运行 + 自转 + 随机特效 */
   update(delta: number, centerX: number, centerY: number): void {
     if (!this.visible) return;
 
@@ -407,12 +458,41 @@ export class ElementSatellite {
     const orbitY = Math.sin(this.orbitAngle) * this.orbitRadius * Math.cos(tilt);
     const depthOffset = Math.sin(this.orbitAngle) * Math.sin(tilt) * 10;
 
-    this.container.setPosition(centerX + orbitX, centerY + orbitY);
+    // 抖动偏移 — 持续的微抖动
+    this.wobblePhase += this.wobbleSpeed * dt;
+    const wobbleX = Math.cos(this.wobblePhase) * this.wobbleAmplitude;
+    const wobbleY = Math.sin(this.wobblePhase * 1.3) * this.wobbleAmplitude;
+
+    // 后坐力衰减
+    this.recoilOffsetX *= this.recoilDecay;
+    this.recoilOffsetY *= this.recoilDecay;
+    if (Math.abs(this.recoilOffsetX) < 0.1) this.recoilOffsetX = 0;
+    if (Math.abs(this.recoilOffsetY) < 0.1) this.recoilOffsetY = 0;
+
+    // 翻转角度更新
+    let flipRotation = 0;
+    if (this.flipDuration > 0) {
+      this.flipTimer += delta;
+      const progress = this.flipTimer / this.flipDuration;
+      if (progress >= 1) {
+        this.flipDuration = 0;
+        this.flipSpeed = 0;
+      } else {
+        // 减速翻转
+        const decay = 1 - progress;
+        flipRotation = this.flipSpeed * decay * dt;
+        this.flipAngle += flipRotation;
+      }
+    }
+
+    // 最终位置 = 轨道 + 抖动 + 后坐力
+    this.container.setPosition(
+      centerX + orbitX + wobbleX + this.recoilOffsetX,
+      centerY + orbitY + wobbleY + this.recoilOffsetY,
+    );
     this.container.setDepth(9 + depthOffset);
 
     // Z排序: 前面大、后面小
-    // 贴图模式: 缩放 image 自身 (container 保持 scale=1, 避免双重缩放)
-    // Graphics 模式: 缩放 container
     const depthFactor = 1 + Math.sin(this.orbitAngle) * Math.sin(tilt) * 0.2;
     if (this.useTexture && this.image) {
       const baseScale = (this.config.size * 3) / 64;
@@ -422,12 +502,13 @@ export class ElementSatellite {
       this.container.setScale(depthFactor);
     }
 
-    // 自转 (贴图模式旋转 image，Graphics 模式旋转 graphics)
+    // 自转 + 翻转
     this.selfRotation += this.config.orbitSpeed * dt * 2;
+    const totalRotation = this.selfRotation + this.flipAngle;
     if (this.useTexture && this.image) {
-      this.image.setRotation(this.selfRotation);
+      this.image.setRotation(totalRotation);
     } else {
-      this.graphics.setRotation(this.selfRotation);
+      this.graphics.setRotation(totalRotation);
     }
 
     // 拖尾计时
@@ -516,6 +597,15 @@ export class SatelliteSystem {
   /** 获取所有可见卫星 (用于粒子拖尾) */
   getVisibleSatellites(): ElementSatellite[] {
     return this.satellites.filter((s) => s.isVisible());
+  }
+
+  /** 施法时触发所有卫星的随机运动特效 */
+  triggerCastEffects(fireAngle: number): void {
+    for (const sat of this.satellites) {
+      if (sat.isVisible()) {
+        sat.triggerRandomEffect(fireAngle);
+      }
+    }
   }
 
   /** 更新所有卫星 */
