@@ -52,7 +52,7 @@ export interface SatelliteConfig {
   color: number;            // 主色
   secondaryColor: number;   // 辅色
   orbitRadius: number;      // 轨道半径
-  orbitSpeed: number;       // 轨道速度
+  orbitSpeed: number;       // 轨道速度 (正=顺时针, 负=逆时针)
   orbitTilt: number;        // 轨道倾角 (弧度)
   trailColor: number;       // 粒子拖尾颜色
   trailFrequency: number;    // 粒子生成频率 (ms)
@@ -98,76 +98,76 @@ export const DEFAULT_MAGIC_CIRCLE: MagicCircleConfig = {
   groundPoolRadius: 42,
 };
 
-/** 14元素卫星配置表 */
+/** 14元素卫星配置表 — 正反交替环绕, 放大尺寸 */
 export const ELEMENT_SATELLITE_CONFIG: Record<ElementType, SatelliteConfig> = {
   fire: {
-    shape: 'cone', size: 12, color: 0xff6b3d, secondaryColor: 0xffaa44,
-    orbitRadius: 50, orbitSpeed: 2.0, orbitTilt: 0.3,
+    shape: 'cone', size: 16, color: 0xff6b3d, secondaryColor: 0xffaa44,
+    orbitRadius: 55, orbitSpeed: 2.0, orbitTilt: 0.3,
     trailColor: 0xff8844, trailFrequency: 80,
   },
   water: {
-    shape: 'drop', size: 12, color: 0x4db8ff, secondaryColor: 0x88ddff,
-    orbitRadius: 50, orbitSpeed: 1.8, orbitTilt: -0.3,
+    shape: 'drop', size: 16, color: 0x4db8ff, secondaryColor: 0x88ddff,
+    orbitRadius: 55, orbitSpeed: -1.8, orbitTilt: -0.3,
     trailColor: 0x66ccff, trailFrequency: 80,
   },
   wind: {
-    shape: 'spiral', size: 11, color: 0x7dffae, secondaryColor: 0xaaffcc,
-    orbitRadius: 53, orbitSpeed: 2.5, orbitTilt: 0.5,
+    shape: 'spiral', size: 15, color: 0x7dffae, secondaryColor: 0xaaffcc,
+    orbitRadius: 58, orbitSpeed: 2.5, orbitTilt: 0.5,
     trailColor: 0x99ffbb, trailFrequency: 60,
   },
   lightning: {
-    shape: 'star', size: 11, color: 0xffee4d, secondaryColor: 0xffff88,
-    orbitRadius: 53, orbitSpeed: 3.0, orbitTilt: -0.5,
+    shape: 'star', size: 15, color: 0xffee4d, secondaryColor: 0xffff88,
+    orbitRadius: 58, orbitSpeed: -3.0, orbitTilt: -0.5,
     trailColor: 0xffff66, trailFrequency: 50,
   },
   ice: {
-    shape: 'crystal', size: 13, color: 0x88ddff, secondaryColor: 0xbbffff,
-    orbitRadius: 55, orbitSpeed: 1.5, orbitTilt: 0.2,
+    shape: 'crystal', size: 17, color: 0x88ddff, secondaryColor: 0xbbffff,
+    orbitRadius: 60, orbitSpeed: 1.5, orbitTilt: 0.2,
     trailColor: 0xaaeeff, trailFrequency: 90,
   },
   light: {
-    shape: 'sun', size: 13, color: 0xfff8dc, secondaryColor: 0xffffaa,
-    orbitRadius: 57, orbitSpeed: 1.2, orbitTilt: -0.2,
+    shape: 'sun', size: 17, color: 0xfff8dc, secondaryColor: 0xffffaa,
+    orbitRadius: 62, orbitSpeed: -1.2, orbitTilt: -0.2,
     trailColor: 0xffffcc, trailFrequency: 70,
   },
   dark: {
-    shape: 'crescent', size: 12, color: 0x6a0dad, secondaryColor: 0x9a3dcf,
-    orbitRadius: 55, orbitSpeed: 1.6, orbitTilt: 0.4,
+    shape: 'crescent', size: 16, color: 0x6a0dad, secondaryColor: 0x9a3dcf,
+    orbitRadius: 60, orbitSpeed: 1.6, orbitTilt: 0.4,
     trailColor: 0x8a2dcf, trailFrequency: 85,
   },
   earth: {
-    shape: 'mountain', size: 14, color: 0xc8a060, secondaryColor: 0xe0c080,
-    orbitRadius: 60, orbitSpeed: 1.0, orbitTilt: -0.4,
+    shape: 'mountain', size: 18, color: 0xc8a060, secondaryColor: 0xe0c080,
+    orbitRadius: 65, orbitSpeed: -1.0, orbitTilt: -0.4,
     trailColor: 0xd4b080, trailFrequency: 100,
   },
   metal: {
-    shape: 'gear', size: 13, color: 0xdaa520, secondaryColor: 0xffd700,
-    orbitRadius: 57, orbitSpeed: 1.3, orbitTilt: 0.6,
+    shape: 'gear', size: 17, color: 0xdaa520, secondaryColor: 0xffd700,
+    orbitRadius: 62, orbitSpeed: 1.3, orbitTilt: 0.6,
     trailColor: 0xeec040, trailFrequency: 90,
   },
   life: {
-    shape: 'flower', size: 13, color: 0xff5577, secondaryColor: 0xff88aa,
-    orbitRadius: 60, orbitSpeed: 1.1, orbitTilt: -0.3,
+    shape: 'flower', size: 17, color: 0xff5577, secondaryColor: 0xff88aa,
+    orbitRadius: 65, orbitSpeed: -1.1, orbitTilt: -0.3,
     trailColor: 0xff77aa, trailFrequency: 75,
   },
   chaos: {
-    shape: 'eye', size: 12, color: 0xff00ff, secondaryColor: 0xcc66cc,
-    orbitRadius: 55, orbitSpeed: 2.2, orbitTilt: 0.7,
+    shape: 'eye', size: 16, color: 0xff00ff, secondaryColor: 0xcc66cc,
+    orbitRadius: 60, orbitSpeed: 2.2, orbitTilt: 0.7,
     trailColor: 0xdd44dd, trailFrequency: 65,
   },
   wither: {
-    shape: 'rune', size: 12, color: 0x8b0000, secondaryColor: 0xbb2222,
-    orbitRadius: 53, orbitSpeed: 1.4, orbitTilt: -0.6,
+    shape: 'rune', size: 16, color: 0x8b0000, secondaryColor: 0xbb2222,
+    orbitRadius: 58, orbitSpeed: -1.4, orbitTilt: -0.6,
     trailColor: 0xaa1111, trailFrequency: 95,
   },
   soul: {
-    shape: 'ghost', size: 12, color: 0x9932cc, secondaryColor: 0xbb66dd,
-    orbitRadius: 55, orbitSpeed: 1.7, orbitTilt: 0.3,
+    shape: 'ghost', size: 16, color: 0x9932cc, secondaryColor: 0xbb66dd,
+    orbitRadius: 60, orbitSpeed: 1.7, orbitTilt: 0.3,
     trailColor: 0xaa55ee, trailFrequency: 80,
   },
   blood: {
-    shape: 'blade', size: 12, color: 0xcc1100, secondaryColor: 0xee3322,
-    orbitRadius: 53, orbitSpeed: 2.0, orbitTilt: -0.4,
+    shape: 'blade', size: 16, color: 0xcc1100, secondaryColor: 0xee3322,
+    orbitRadius: 58, orbitSpeed: -2.0, orbitTilt: -0.4,
     trailColor: 0xdd2222, trailFrequency: 70,
   },
 };

@@ -63,8 +63,8 @@ export class Player {
     this.useTextureShell = scene.textures.exists('particle_ring');
     this.useTextureAura = scene.textures.exists('particle_soft');
 
-    // 视觉缩放因子 — 整体缩小角色
-    const visualScale = 0.7;
+    // 视觉缩放因子 — 缩小角色核心球体, 避免遮挡魔法阵
+    const visualScale = 0.5;
 
     // 外环光晕 (最底层)
     if (this.useTextureAura) {
