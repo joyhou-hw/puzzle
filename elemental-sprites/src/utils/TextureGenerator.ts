@@ -284,5 +284,207 @@ export class TextureGenerator {
     this.createGlowCircle(scene, 'explosion_soul', 32, 0x9932cc, 0.5);
     this.createGlowCircle(scene, 'explosion_blood', 36, 0xcc1100, 0.5);
     this.createGlowCircle(scene, 'explosion_generic', 25, 0xffffff, 0.5);
+
+    // 派生核心球体贴图 — 从4种已有贴图偏色生成10种
+    this.deriveCoreTextures(scene);
+  }
+
+  /**
+   * 从4种已有核心球体贴图 (fire/water/wind/lightning) 派生出其余10种元素的核心球体贴图
+   *
+   * 派生策略:
+   * - 选择颜色最接近的源贴图
+   * - 使用 Canvas 像素操作进行色相偏移 (hue rotation)
+   * - 对暗色元素额外降低亮度
+   * - 对亮色元素额外提升亮度
+   */
+  static deriveCoreTextures(scene: Phaser.Scene): void {
+    // 源贴图 → 目标元素 映射 (选择最相似的源)
+    const derivations: Array<{
+      target: string;
+      source: string;
+      sourceColor: number;
+      targetColor: number;
+      brightness: number; // 亮度调整: 1=不变, <1=变暗, >1=变亮
+    }> = [
+      // ice: 基于water, 向青色偏移
+      { target: 'ice', source: 'water', sourceColor: 0x4db8ff, targetColor: 0x88ddff, brightness: 1.15 },
+      // light: 基于lightning, 向暖白色偏移
+      { target: 'light', source: 'lightning', sourceColor: 0xffee4d, targetColor: 0xfff8dc, brightness: 1.1 },
+      // dark: 基于fire, 向暗紫色偏移, 大幅变暗
+      { target: 'dark', source: 'fire', sourceColor: 0xff6b3d, targetColor: 0x6a0dad, brightness: 0.45 },
+      // earth: 基于fire, 向棕色偏移, 适当变暗
+      { target: 'earth', source: 'fire', sourceColor: 0xff6b3d, targetColor: 0xc8a060, brightness: 0.7 },
+      // metal: 基于lightning, 向金色偏移
+      { target: 'metal', source: 'lightning', sourceColor: 0xffee4d, targetColor: 0xdaa520, brightness: 0.85 },
+      // life: 基于fire, 向粉红色偏移
+      { target: 'life', source: 'fire', sourceColor: 0xff6b3d, targetColor: 0xff5577, brightness: 0.95 },
+      // chaos: 基于fire, 向品红色偏移
+      { target: 'chaos', source: 'fire', sourceColor: 0xff6b3d, targetColor: 0xff00ff, brightness: 0.9 },
+      // wither: 基于fire, 向暗红色偏移, 大幅变暗
+      { target: 'wither', source: 'fire', sourceColor: 0xff6b3d, targetColor: 0x8b0000, brightness: 0.4 },
+      // soul: 基于water, 向紫色偏移
+      { target: 'soul', source: 'water', sourceColor: 0x4db8ff, targetColor: 0x9932cc, brightness: 0.65 },
+      // blood: 基于fire, 向深红色偏移, 适当变暗
+      { target: 'blood', source: 'fire', sourceColor: 0xff6b3d, targetColor: 0xcc1100, brightness: 0.55 },
+    ];
+
+    for (const d of derivations) {
+      const targetKey = `core_${d.target}`;
+      if (scene.textures.exists(targetKey)) continue; // 已有贴图则跳过
+
+      const sourceKey = `core_${d.source}`;
+      if (!scene.textures.exists(sourceKey)) continue; // 源贴图不存在则跳过
+
+      this.createDerivedTexture(scene, sourceKey, targetKey, d.sourceColor, d.targetColor, d.brightness);
+    }
+  }
+
+  /**
+   * 通过色相偏移和亮度调整从源贴图派生新贴图
+   */
+  private static createDerivedTexture(
+    scene: Phaser.Scene,
+    sourceKey: string,
+    targetKey: string,
+    sourceColor: number,
+    targetColor: number,
+    brightness: number,
+  ): void {
+    const sourceTexture = scene.textures.get(sourceKey);
+    const sourceImage = sourceTexture.getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+
+    // 获取源图像尺寸
+    let width: number;
+    let height: number;
+    if (sourceImage instanceof HTMLImageElement) {
+      width = sourceImage.naturalWidth || 64;
+      height = sourceImage.naturalHeight || 64;
+    } else {
+      width = sourceImage.width || 64;
+      height = sourceImage.height || 64;
+    }
+
+    // 创建临时 canvas 提取源像素
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = width;
+    tempCanvas.height = height;
+    const tempCtx = tempCanvas.getContext('2d');
+    if (!tempCtx) return;
+
+    // 将源纹理绘制到临时 canvas
+    if (sourceImage instanceof HTMLImageElement) {
+      tempCtx.drawImage(sourceImage, 0, 0);
+    } else {
+      tempCtx.drawImage(sourceImage, 0, 0);
+    }
+
+    const imageData = tempCtx.getImageData(0, 0, width, height);
+    const data = imageData.data;
+
+    // 计算源色 → 目标色的色相偏移量
+    const sourceHSL = this.rgbToHsl(
+      (sourceColor >> 16) & 0xff,
+      (sourceColor >> 8) & 0xff,
+      sourceColor & 0xff,
+    );
+    const targetHSL = this.rgbToHsl(
+      (targetColor >> 16) & 0xff,
+      (targetColor >> 8) & 0xff,
+      targetColor & 0xff,
+    );
+    const hueShift = targetHSL[0] - sourceHSL[0];
+
+    // 遍历每个像素, 进行色相偏移 + 亮度调整
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const a = data[i + 3];
+
+      if (a === 0) continue; // 透明像素跳过
+
+      // RGB → HSL
+      const hsl = this.rgbToHsl(r, g, b);
+
+      // 色相偏移
+      hsl[0] = (hsl[0] + hueShift + 1) % 1;
+
+      // 亮度调整
+      hsl[2] = Math.min(1, hsl[2] * brightness);
+
+      // HSL → RGB
+      const rgb = this.hslToRgb(hsl[0], hsl[1], hsl[2]);
+      data[i] = rgb[0];
+      data[i + 1] = rgb[1];
+      data[i + 2] = rgb[2];
+      // alpha 保持不变
+    }
+
+    // 将处理后的像素写回 canvas
+    tempCtx.putImageData(imageData, 0, 0);
+
+    // 注册为新纹理
+    scene.textures.addCanvas(targetKey, tempCanvas);
+  }
+
+  /** RGB → HSL 转换 */
+  private static rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+    r /= 255;
+    g /= 255;
+    b /= 255;
+
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    let h = 0;
+    let s = 0;
+
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      switch (max) {
+        case r:
+          h = (g - b) / d + (g < b ? 6 : 0);
+          break;
+        case g:
+          h = (b - r) / d + 2;
+          break;
+        case b:
+          h = (r - g) / d + 4;
+          break;
+      }
+      h /= 6;
+    }
+
+    return [h, s, l];
+  }
+
+  /** HSL → RGB 转换 */
+  private static hslToRgb(h: number, s: number, l: number): [number, number, number] {
+    let r: number;
+    let g: number;
+    let b: number;
+
+    if (s === 0) {
+      r = g = b = l;
+    } else {
+      const hue2rgb = (p: number, q: number, t: number): number => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1 / 6) return p + (q - p) * 6 * t;
+        if (t < 1 / 2) return q;
+        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+        return p;
+      };
+
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      r = hue2rgb(p, q, h + 1 / 3);
+      g = hue2rgb(p, q, h);
+      b = hue2rgb(p, q, h - 1 / 3);
+    }
+
+    return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
   }
 }
