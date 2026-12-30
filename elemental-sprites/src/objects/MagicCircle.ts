@@ -57,22 +57,22 @@ export class MagicCircle {
     this.groundPool.setDepth(2);
     this.drawGroundPool(0x8a7cf0, this.config.groundPoolAlpha);
 
-    // 三层圆环 — 增大半径和透明度确保可见
+    // 三层圆环 — 放入 container 中，跟随 container 移动
     for (let i = 0; i < this.config.ringCount; i++) {
       const textureKey = this.ringTextureKeys[i];
       if (this.useTextureRings && scene.textures.exists(textureKey)) {
         const ring = scene.add.image(0, 0, textureKey);
         ring.setBlendMode(Phaser.BlendModes.ADD);
-        ring.setAlpha(0.9); // 提高透明度
-        ring.setDepth(3 + i);
-        ring.setScale(1.3); // 适中放大确保可见
+        ring.setAlpha(0.9);
+        ring.setScale(1.3);
         this.rings.push(ring);
       } else {
         const ring = scene.add.graphics();
-        ring.setDepth(3 + i);
         this.rings.push(ring);
         this.drawRing(ring, i, this.config.ringColors[i]);
       }
+      // 关键: 将 ring 加入 container, 否则 setPosition 无法移动它
+      this.container.add(this.rings[i]);
     }
 
     // 光柱（施法时显示，始终使用 Graphics）

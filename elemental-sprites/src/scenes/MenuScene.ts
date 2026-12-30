@@ -291,7 +291,7 @@ export class MenuScene extends Phaser.Scene {
     const dGap = 12 * sf;
     // 卡片网格区域：从标题下方到按钮上方
     const gridStartY = titleY + Math.round(58 * sf);
-    const gridEndY = this.getSafeBottom() - Math.round(70 * sf); // 底部按钮上方留空间
+    const gridEndY = this.getSafeBottom() - Math.round(120 * sf); // 底部两个按钮+间距留空间
     const gridH = gridEndY - gridStartY;
     // 2行卡片 + 1间距
     const rowH = (gridH - dGap) / 2;
@@ -307,16 +307,21 @@ export class MenuScene extends Phaser.Scene {
       this.createDifficultyCard(x, y, dCardW, actualCardH, config, level, sf);
     });
 
-    // ── 底部按钮 — 根据屏幕高度自适应 ───────
-    const btnY = Math.min(this.getSafeBottom() - Math.round(10 * sf), height - Math.round(40 * sf));
+    // ── 底部按钮 — 垂直排列，避免被浏览器工具栏遮挡 ───
+    const btnHeight = Math.round(46 * sf); // 按钮高度（含padding）
+    const btnGap = Math.round(12 * sf);
+    // 从安全底部往上排列：返回在最下，开始游戏在上方
+    const safeBottom = this.getSafeBottom();
+    const btnReturnY = safeBottom - Math.round(btnHeight / 2);
+    const btnStartY = btnReturnY - btnHeight - btnGap;
 
-    this.createMenuButton(cx - 100 * sf, btnY, '返回', true, () => {
+    this.createMenuButton(cx, btnReturnY, '返回', true, () => {
       this.showStep('main');
     });
 
     const startBtn = this.createMenuButton(
-      cx + 100 * sf,
-      btnY,
+      cx,
+      btnStartY,
       '开始游戏',
       this.selectedDifficulty !== null,
       () => {
