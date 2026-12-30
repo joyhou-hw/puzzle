@@ -89,7 +89,7 @@ export class MagicCircle {
     // 外圈渐变 — 提高alpha确保可见
     for (let i = 0; i < 5; i++) {
       const ratio = 1 - i / 5;
-      this.groundPool.fillStyle(color, alpha * ratio * 0.6);
+      this.groundPool.fillStyle(color, alpha * ratio * 0.8);
       this.groundPool.fillCircle(0, 0, r * (1 - i * 0.12));
     }
   }
@@ -98,10 +98,10 @@ export class MagicCircle {
   private drawRing(ring: Phaser.GameObjects.Graphics, index: number, color: number): void {
     ring.clear();
     const r = this.config.radius + index * 6;
-    const lineW = 2 - index * 0.3;
+    const lineW = 3 - index * 0.5;
 
     // 主圆环
-    ring.lineStyle(lineW, color, 0.8);
+    ring.lineStyle(lineW, color, 0.9);
     ring.beginPath();
     ring.arc(0, 0, r, 0, Math.PI * 2);
     ring.strokePath();
@@ -112,16 +112,16 @@ export class MagicCircle {
       const angle = (i / pointCount) * Math.PI * 2;
       const px = Math.cos(angle) * r;
       const py = Math.sin(angle) * r;
-      const dotSize = 2 - index * 0.3;
+      const dotSize = 3 - index * 0.5;
 
-      ring.fillStyle(color, 0.9);
-      ring.fillCircle(px, py, Math.max(1, dotSize));
+      ring.fillStyle(color, 1);
+      ring.fillCircle(px, py, Math.max(1.5, dotSize));
     }
 
     // 内侧连接线（仅外环）
     if (index === 0) {
       const innerR = r * 0.6;
-      ring.lineStyle(1, color, 0.3);
+      ring.lineStyle(1.5, color, 0.4);
       for (let i = 0; i < 6; i++) {
         const a1 = (i / 6) * Math.PI * 2;
         const a2 = ((i + 2) / 6) * Math.PI * 2;
@@ -238,7 +238,7 @@ export class MagicCircle {
     shard.setDepth(5);
     shard.lineStyle(2, 0xff4444, 0.8);
     shard.beginPath();
-    shard.arc(0, 0, 20, 0, Math.PI * 2);
+    shard.arc(0, 0, this.config.radius, 0, Math.PI * 2);
     shard.strokePath();
 
     this.scene.tweens.add({

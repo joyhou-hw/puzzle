@@ -90,12 +90,12 @@ export const DEFAULT_AURA: AuraConfig = {
 
 /** 默认魔法阵配置 */
 export const DEFAULT_MAGIC_CIRCLE: MagicCircleConfig = {
-  radius: 30,
+  radius: 38,
   ringCount: 3,
   ringColors: [0x8a7cf0, 0x6a5acd, 0xddccff],
   rotationSpeeds: [0.5, -0.3, 0.8],
-  groundPoolAlpha: 0.2,
-  groundPoolRadius: 35,
+  groundPoolAlpha: 0.35,
+  groundPoolRadius: 42,
 };
 
 /** 14元素卫星配置表 */
