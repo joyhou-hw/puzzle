@@ -563,6 +563,12 @@ export class Player {
 
   /** 销毁 */
   destroy(): void {
+    // 清理所有活跃 tween，防止回调操作已销毁对象
+    this.scene.tweens.killTweensOf(this);
+    this.scene.tweens.killTweensOf(this.coreSphere);
+    this.scene.tweens.killTweensOf(this.energyShell);
+    this.scene.tweens.killTweensOf(this.container);
+
     this.coreSphere.destroy();
     this.energyShell.destroy();
     this.aura.destroy();

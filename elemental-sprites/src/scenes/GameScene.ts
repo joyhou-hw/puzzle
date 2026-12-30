@@ -59,6 +59,7 @@ export class GameScene extends Phaser.Scene {
   private bgTile!: Phaser.GameObjects.TileSprite;
   private bgImage!: Phaser.GameObjects.Image;
   private autoCastTimer = 0;
+  private scaleResizeHandler?: (gameSize: Phaser.Structs.Size) => void;
   private worldWidth = 2400;
   private worldHeight = 1800;
 
@@ -341,10 +342,11 @@ export class GameScene extends Phaser.Scene {
     this.applySettings(settings);
 
     // 监听屏幕大小变化，自动调整HUD和触控
-    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+    this.scaleResizeHandler = (gameSize: Phaser.Structs.Size) => {
       if (this.hudManager) this.hudManager.resize();
       if (this.touchJoystick) this.touchJoystick.resize();
-    });
+    };
+    this.scale.on('resize', this.scaleResizeHandler);
   }
 
   /** 检查元素解锁 */
@@ -1345,6 +1347,18 @@ export class GameScene extends Phaser.Scene {
 
   /** 场景关闭时清理 */
   shutdown(): void {
+    // 移除 resize 监听器
+    if (this.scaleResizeHandler) {
+      this.scale.off('resize', this.scaleResizeHandler);
+      this.scaleResizeHandler = undefined;
+    }
+
+    // 清理触控输入
+    if (this.touchJoystick) this.touchJoystick.destroy();
+
+    // 清理所有活跃 tween
+    this.tweens.killAll();
+
     if (this.spriteStateController) this.spriteStateController.dispose();
     if (this.spellSystem) this.spellSystem.destroy();
     if (this.bulletSystem) this.bulletSystem.destroy();
@@ -1359,5 +1373,10 @@ export class GameScene extends Phaser.Scene {
     if (this.weatherSystem) this.weatherSystem.destroy();
     if (this.enemyGlowSystem) this.enemyGlowSystem.destroy();
     if (this.player) this.player.destroy();
+
+    // 清理场景级资源
+    this.tweens.killAll();
+    this.time.removeAllEvents();
+    this.input.removeAllListeners();
   }
 }

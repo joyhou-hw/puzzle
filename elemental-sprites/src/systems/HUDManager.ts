@@ -144,15 +144,6 @@ export class HUDManager {
         .setAlpha(0.4);
       icon.setTint(el.color);
       this.elementIcons.push(icon);
-
-      this.scene.add
-        .text(iconStartX + i * iconSpacing, iconY + 16, `${i + 1}`, {
-          fontSize: '9px',
-          color: '#666666',
-        })
-        .setOrigin(0.5)
-        .setDepth(31)
-        .setScrollFactor(0);
     });
   }
 

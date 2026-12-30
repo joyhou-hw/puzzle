@@ -64,7 +64,7 @@ export class MagicCircle {
         const ring = scene.add.image(0, 0, textureKey);
         ring.setBlendMode(Phaser.BlendModes.ADD);
         ring.setAlpha(0.9);
-        ring.setScale(1.3);
+        ring.setScale(1.0); // 原始大小，不过度放大
         this.rings.push(ring);
       } else {
         const ring = scene.add.graphics();
@@ -186,9 +186,12 @@ export class MagicCircle {
 
   /** 升级联动 — 金色三层扩散光环 */
   triggerLevelUp(): void {
+    const cx = this.container.x;
+    const cy = this.container.y;
     for (let i = 0; i < 3; i++) {
       const ring = this.scene.add.graphics();
       ring.setDepth(5);
+      ring.setPosition(cx, cy);
 
       this.scene.tweens.add({
         targets: ring,
@@ -211,6 +214,9 @@ export class MagicCircle {
 
   /** 受击联动 — 碎裂波纹 + 红色闪烁 */
   triggerHit(): void {
+    const cx = this.container.x;
+    const cy = this.container.y;
+
     // 红色闪烁
     this.scene.tweens.add({
       targets: this.groundPool,
@@ -222,6 +228,7 @@ export class MagicCircle {
     // 碎裂波纹
     const shard = this.scene.add.graphics();
     shard.setDepth(5);
+    shard.setPosition(cx, cy);
     shard.lineStyle(2, 0xff4444, 0.8);
     shard.beginPath();
     shard.arc(0, 0, this.config.radius, 0, Math.PI * 2);

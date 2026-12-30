@@ -291,7 +291,7 @@ export class MenuScene extends Phaser.Scene {
     const dGap = 12 * sf;
     // 卡片网格区域：从标题下方到按钮上方
     const gridStartY = titleY + Math.round(58 * sf);
-    const gridEndY = this.getSafeBottom() - Math.round(120 * sf); // 底部两个按钮+间距留空间
+    const gridEndY = this.getSafeBottom() - Math.round(160 * sf); // 底部两个按钮+间距+缓冲留空间
     const gridH = gridEndY - gridStartY;
     // 2行卡片 + 1间距
     const rowH = (gridH - dGap) / 2;
