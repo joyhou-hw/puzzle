@@ -4,14 +4,11 @@ import { MathUtils } from '../utils/MathUtils';
 
 /**
  * 触控操作模块（移动端）— 主流游戏操作布局
- * 左下: 虚拟摇杆（移动）
+ * 左下: 虚拟摇杆（移动）— 始终可见的半透明底盘
  * 右下: 发射按钮（自动瞄准最近敌人）+ 切换武器按钮 + 切换元素按钮
  *
- * 设计参考主流双指手机游戏:
- * - 左手拇指控制移动方向
- * - 右手拇指控制射击
- * - 射击自动瞄准最近敌人，无需精确瞄准
- * - 右下角按钮区可切换武器/元素
+ * 所有按钮带按下反馈效果（缩放+高亮）
+ * 布局始终横向排布（竖屏时也用横向布局，玩家自行横握手机）
  */
 export class TouchJoystick {
   private scene: Phaser.Scene;
@@ -24,6 +21,9 @@ export class TouchJoystick {
   private moveActive = false;
   private moveBaseX = 0;
   private moveBaseY = 0;
+  // 摇杆默认位置（始终可见的底盘）
+  private moveDefaultX = 0;
+  private moveDefaultY = 0;
 
   // 右下发射按钮
   private fireButton!: Phaser.GameObjects.Graphics;
@@ -44,15 +44,12 @@ export class TouchJoystick {
   private onWeaponSwitch: (() => void) | null = null;
   private onElementSwitch: (() => void) | null = null;
 
-  // 区域提示
-  private moveHint!: Phaser.GameObjects.Text;
-
-  // 布局参数（屏幕变化时更新）
+  // 布局参数（屏幕变化时更新，用于手动命中检测）
   private layoutParams: {
     fireX: number; fireY: number; fireRadius: number;
     weaponX: number; weaponY: number; weaponRadius: number;
     elementX: number; elementY: number; elementRadius: number;
-    margin: number; isLandscape: boolean;
+    margin: number;
   } | null = null;
 
   private readonly maxRadius = 50;
@@ -82,65 +79,54 @@ export class TouchJoystick {
   }
 
   /**
-   * 创建所有触控控件 — 根据屏幕比例自适应布局
+   * 创建所有触控控件 — 始终横向布局
    */
   private createControls(): void {
     const { width, height } = this.scene.scale;
 
-    // 判断横屏/竖屏，计算触控区域
-    const isLandscape = width >= height;
-    const margin = isLandscape ? 70 : 50;
+    // 始终使用横向布局（即使竖屏也用横向排布）
+    const margin = 70;
 
-    // 左下虚拟摇杆
+    // 左下虚拟摇杆 — 始终可见的半透明底盘
+    this.moveDefaultX = margin + 10;
+    this.moveDefaultY = height - margin - 10;
+    this.moveBaseX = this.moveDefaultX;
+    this.moveBaseY = this.moveDefaultY;
+
     this.moveBase = this.scene.add.graphics();
     this.moveBase.setDepth(50);
-    this.moveBase.setVisible(false);
+    this.moveBase.setScrollFactor(0);
+    this.drawMoveBase(this.moveDefaultX, this.moveDefaultY);
+    // 底盘始终可见（半透明提示）
 
     this.moveKnob = this.scene.add.graphics();
     this.moveKnob.setDepth(51);
-    this.moveKnob.setVisible(false);
+    this.moveKnob.setScrollFactor(0);
+    this.drawMoveKnob();
+    this.moveKnob.setPosition(this.moveDefaultX, this.moveDefaultY);
+    // 旋钮始终可见（半透明提示）
 
-    // 左下移动提示
-    this.moveHint = this.scene.add
-      .text(margin, height - margin, '移动', {
-        fontSize: '12px',
-        color: '#8a7cf0',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5)
-      .setDepth(49)
-      .setScrollFactor(0)
-      .setAlpha(0.25);
-
-    // 右下发射按钮（大圆形）— 根据屏幕大小自适应
-    const fireRadius = isLandscape ? 35 : 28;
+    // 右下发射按钮（大圆形）
+    const fireRadius = 35;
     const fireX = width - margin;
     const fireY = height - margin;
     this.fireButton = this.scene.add.graphics();
     this.fireButton.setDepth(50);
     this.fireButton.setScrollFactor(0);
     this.drawFireButton(fireX, fireY, false, fireRadius);
-    this.fireButton.setInteractive(
-      new Phaser.Geom.Circle(fireX, fireY, fireRadius),
-      Phaser.Geom.Circle.Contains,
-    );
 
     // 武器切换按钮（发射按钮左侧）
-    const smallRadius = isLandscape ? 22 : 18;
-    const weaponX = width - margin - 75;
-    const weaponY = height - margin - 15;
+    const smallRadius = 24;
+    const weaponX = width - margin - 82;
+    const weaponY = height - margin - 18;
     this.weaponButton = this.scene.add.graphics();
     this.weaponButton.setDepth(50);
     this.weaponButton.setScrollFactor(0);
-    this.drawSmallButton(this.weaponButton, weaponX, weaponY, 0x6a5acd, 'W', smallRadius);
-    this.weaponButton.setInteractive(
-      new Phaser.Geom.Circle(weaponX, weaponY, smallRadius),
-      Phaser.Geom.Circle.Contains,
-    );
+    this.drawSmallButton(this.weaponButton, weaponX, weaponY, 0x6a5acd, 'W', smallRadius, false);
 
     this.weaponLabel = this.scene.add
       .text(weaponX, weaponY, '武器', {
-        fontSize: '10px',
+        fontSize: '11px',
         color: '#ffffff',
         fontStyle: 'bold',
       })
@@ -149,20 +135,16 @@ export class TouchJoystick {
       .setScrollFactor(0);
 
     // 元素切换按钮（发射按钮左上方）
-    const elementX = width - margin - 75;
-    const elementY = height - margin - 70;
+    const elementX = width - margin - 82;
+    const elementY = height - margin - 72;
     this.elementButton = this.scene.add.graphics();
     this.elementButton.setDepth(50);
     this.elementButton.setScrollFactor(0);
-    this.drawSmallButton(this.elementButton, elementX, elementY, 0xff8844, 'E', smallRadius);
-    this.elementButton.setInteractive(
-      new Phaser.Geom.Circle(elementX, elementY, smallRadius),
-      Phaser.Geom.Circle.Contains,
-    );
+    this.drawSmallButton(this.elementButton, elementX, elementY, 0xff8844, 'E', smallRadius, false);
 
     this.elementLabel = this.scene.add
       .text(elementX, elementY, '元素', {
-        fontSize: '10px',
+        fontSize: '11px',
         color: '#ffffff',
         fontStyle: 'bold',
       })
@@ -170,7 +152,7 @@ export class TouchJoystick {
       .setDepth(51)
       .setScrollFactor(0);
 
-    // 保存当前布局参数供触摸事件使用
+    // 保存当前布局参数供触摸事件手动命中检测使用
     this.layoutParams = {
       fireX,
       fireY,
@@ -182,7 +164,6 @@ export class TouchJoystick {
       elementY,
       elementRadius: smallRadius,
       margin,
-      isLandscape,
     };
   }
 
@@ -192,7 +173,7 @@ export class TouchJoystick {
     this.fireButton.setScrollFactor(0);
 
     const r = pressed ? radius - 4 : radius;
-    const alpha = pressed ? 0.6 : 0.4;
+    const alpha = pressed ? 0.7 : 0.4;
 
     // 外圈光晕
     this.fireButton.fillStyle(0xff6b3d, 0.1);
@@ -226,7 +207,7 @@ export class TouchJoystick {
     this.fireButton.strokePath();
   }
 
-  /** 绘制小按钮 */
+  /** 绘制小按钮 — 支持按下状态 */
   private drawSmallButton(
     g: Phaser.GameObjects.Graphics,
     x: number,
@@ -234,32 +215,39 @@ export class TouchJoystick {
     color: number,
     _label: string,
     radius: number = 20,
+    pressed: boolean = false,
   ): void {
     g.clear();
+    g.setScrollFactor(0);
+
+    const r = pressed ? radius - 3 : radius;
+    const alpha = pressed ? 0.6 : 0.35;
 
     // 外圈
     g.fillStyle(color, 0.1);
-    g.fillCircle(x, y, radius + 4);
+    g.fillCircle(x, y, r + 4);
     // 主体
-    g.fillStyle(color, 0.35);
-    g.fillCircle(x, y, radius);
+    g.fillStyle(color, alpha);
+    g.fillCircle(x, y, r);
     // 内圈
-    g.fillStyle(0xffffff, 0.15);
-    g.fillCircle(x, y, radius - 6);
+    g.fillStyle(0xffffff, pressed ? 0.3 : 0.15);
+    g.fillCircle(x, y, r - 6);
     // 描边
-    g.lineStyle(2, color, 0.7);
-    g.strokeCircle(x, y, radius);
+    g.lineStyle(2, color, pressed ? 1.0 : 0.7);
+    g.strokeCircle(x, y, r);
     g.lineStyle(1, 0xffffff, 0.2);
-    g.strokeCircle(x, y, radius - 6);
+    g.strokeCircle(x, y, r - 6);
   }
 
   /**
-   * 设置触摸事件
+   * 设置触摸事件 — 使用 layoutParams 手动命中检测
    */
   private setupTouch(): void {
-    const { width, height } = this.scene.scale;
-
     this.scene.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      // 获取最新屏幕尺寸
+      const w = this.scene.scale.width;
+      const h = this.scene.scale.height;
+
       // 检测 pointer.id 可靠性
       const knownIds = [this.moveTouchId, this.fireTouchId, this.weaponTouchId, this.elementTouchId].filter(
         (id) => id !== null,
@@ -269,25 +257,23 @@ export class TouchJoystick {
       }
 
       // 判断触摸区域
-      const isLeftSide = pointer.x < width / 2;
-      const isBottomArea = pointer.y > height * 0.4;
+      const isLeftSide = pointer.x < w / 2;
+      const isBottomArea = pointer.y > h * 0.4;
 
       // 左下区域 → 移动摇杆
       if (isLeftSide && isBottomArea && this.moveTouchId === null) {
         this.moveTouchId = pointer.id;
         this.moveActive = true;
+        // 在触摸点创建摇杆
         this.moveBaseX = pointer.x;
         this.moveBaseY = pointer.y;
         this.drawMoveBase(pointer.x, pointer.y);
         this.drawMoveKnob();
         this.moveKnob.setPosition(pointer.x, pointer.y);
-        this.moveBase.setVisible(true);
-        this.moveKnob.setVisible(true);
-        this.moveHint.setAlpha(0);
         return;
       }
 
-      // 右下区域 → 检查命中哪个按钮
+      // 右下区域 → 使用 layoutParams 手动命中检测
       if (!isLeftSide && isBottomArea && this.layoutParams) {
         const lp = this.layoutParams;
 
@@ -304,6 +290,8 @@ export class TouchJoystick {
         const weaponDist = Math.hypot(pointer.x - lp.weaponX, pointer.y - lp.weaponY);
         if (weaponDist <= lp.weaponRadius && this.weaponTouchId === null) {
           this.weaponTouchId = pointer.id;
+          // 按下反馈
+          this.drawSmallButton(this.weaponButton, lp.weaponX, lp.weaponY, 0x6a5acd, 'W', lp.weaponRadius, true);
           if (this.onWeaponSwitch) this.onWeaponSwitch();
           return;
         }
@@ -312,6 +300,8 @@ export class TouchJoystick {
         const elementDist = Math.hypot(pointer.x - lp.elementX, pointer.y - lp.elementY);
         if (elementDist <= lp.elementRadius && this.elementTouchId === null) {
           this.elementTouchId = pointer.id;
+          // 按下反馈
+          this.drawSmallButton(this.elementButton, lp.elementX, lp.elementY, 0xff8844, 'E', lp.elementRadius, true);
           if (this.onElementSwitch) this.onElementSwitch();
           return;
         }
@@ -321,8 +311,9 @@ export class TouchJoystick {
     this.scene.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       // 更新移动摇杆
       if (this.moveActive) {
+        const w = this.scene.scale.width;
         const shouldUpdate = this.pointerIdUnreliable
-          ? pointer.x < width / 2
+          ? pointer.x < w / 2
           : pointer.id === this.moveTouchId;
 
         if (shouldUpdate) {
@@ -348,27 +339,30 @@ export class TouchJoystick {
     });
 
     this.scene.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      const { width } = this.scene.scale;
+      const w = this.scene.scale.width;
 
       // 释放移动摇杆
       if (this.moveActive) {
         const shouldRelease = this.pointerIdUnreliable
-          ? pointer.x < width / 2
+          ? pointer.x < w / 2
           : pointer.id === this.moveTouchId;
 
         if (shouldRelease) {
           this.moveTouchId = null;
           this.moveActive = false;
           this.moveVector = { x: 0, y: 0 };
-          this.moveBase.setVisible(false);
-          this.moveKnob.setVisible(false);
+          // 恢复到默认位置（始终可见的底盘）
+          this.moveBaseX = this.moveDefaultX;
+          this.moveBaseY = this.moveDefaultY;
+          this.drawMoveBase(this.moveDefaultX, this.moveDefaultY);
+          this.moveKnob.setPosition(this.moveDefaultX, this.moveDefaultY);
         }
       }
 
       // 释放发射按钮
       if (this.fireActive) {
         const shouldRelease = this.pointerIdUnreliable
-          ? pointer.x >= width / 2
+          ? pointer.x >= w / 2
           : pointer.id === this.fireTouchId;
 
         if (shouldRelease && this.layoutParams) {
@@ -378,28 +372,34 @@ export class TouchJoystick {
         }
       }
 
-      // 释放武器按钮
+      // 释放武器按钮 — 恢复视觉
       if (this.weaponTouchId !== null) {
-        if (this.pointerIdUnreliable ? pointer.x >= width / 2 : pointer.id === this.weaponTouchId) {
+        if (this.pointerIdUnreliable ? pointer.x >= w / 2 : pointer.id === this.weaponTouchId) {
           this.weaponTouchId = null;
+          if (this.layoutParams) {
+            this.drawSmallButton(this.weaponButton, this.layoutParams.weaponX, this.layoutParams.weaponY, 0x6a5acd, 'W', this.layoutParams.weaponRadius, false);
+          }
         }
       }
 
-      // 释放元素按钮
+      // 释放元素按钮 — 恢复视觉
       if (this.elementTouchId !== null) {
-        if (this.pointerIdUnreliable ? pointer.x >= width / 2 : pointer.id === this.elementTouchId) {
+        if (this.pointerIdUnreliable ? pointer.x >= w / 2 : pointer.id === this.elementTouchId) {
           this.elementTouchId = null;
+          if (this.layoutParams) {
+            this.drawSmallButton(this.elementButton, this.layoutParams.elementX, this.layoutParams.elementY, 0xff8844, 'E', this.layoutParams.elementRadius, false);
+          }
         }
       }
     });
   }
 
-  /** 绘制摇杆底盘 */
+  /** 绘制摇杆底盘 — 始终可见的半透明提示 */
   private drawMoveBase(x: number, y: number): void {
     this.moveBase.clear();
     this.moveBase.setPosition(0, 0);
     // 外圈
-    this.moveBase.lineStyle(3, 0x8a7cf0, 0.4);
+    this.moveBase.lineStyle(3, 0x8a7cf0, 0.35);
     this.moveBase.strokeCircle(x, y, this.maxRadius + 6);
     // 内圈
     this.moveBase.lineStyle(2, 0x8a7cf0, 0.15);
@@ -459,9 +459,9 @@ export class TouchJoystick {
     return this.isMobile;
   }
 
-  /** 屏幕变化时重新布局 */
+  /** 屏幕变化时重新布局 — 销毁旧控件并按新尺寸重建 */
   resize(): void {
-    // 销毁旧控件并重建
+    // 销毁旧控件
     this.moveBase.destroy();
     this.moveKnob.destroy();
     this.fireButton.destroy();
@@ -469,7 +469,6 @@ export class TouchJoystick {
     this.elementButton.destroy();
     this.weaponLabel.destroy();
     this.elementLabel.destroy();
-    this.moveHint.destroy();
 
     this.moveTouchId = null;
     this.fireTouchId = null;
@@ -479,6 +478,7 @@ export class TouchJoystick {
     this.fireActive = false;
     this.moveVector = { x: 0, y: 0 };
 
+    // 按新尺寸重建所有控件
     this.createControls();
   }
 
@@ -491,6 +491,5 @@ export class TouchJoystick {
     this.elementButton?.destroy();
     this.weaponLabel?.destroy();
     this.elementLabel?.destroy();
-    this.moveHint?.destroy();
   }
 }

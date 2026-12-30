@@ -19,10 +19,14 @@ on:
 jobs:
   build-and-commit:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      # 使用最新 checkout + 浅克隆，避免大仓库 fetch 超时
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -43,6 +47,9 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global http.postBuffer 524288000
+          git config --global http.lowSpeedLimit 1000
+          git config --global http.lowSpeedTime 300
           git add elemental-sprites/dist -f
           git commit -m "chore: rebuild elemental-sprites dist [skip ci]" || echo "No changes to commit"
           git push

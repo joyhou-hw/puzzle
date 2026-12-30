@@ -4,6 +4,15 @@ import { MathUtils } from '../utils/MathUtils';
 
 /**
  * 键盘鼠标输入模块（桌面端）
+ *
+ * 操作说明:
+ *  - 方向键 / WASD: 移动
+ *  - 鼠标: 瞄准
+ *  - 鼠标左键: 射击
+ *  - 空格键: 循环切换武器（子弹类型）
+ *  - TAB键: 循环切换元素
+ *  - 鼠标滚轮: 上下切换元素
+ *  - ESC / P: 暂停
  */
 export class KeyboardMouse {
   private scene: Phaser.Scene;
@@ -13,7 +22,15 @@ export class KeyboardMouse {
   private mouseWorldX = 0;
   private mouseWorldY = 0;
   private isFiring = false;
-  private elementKeys!: Record<string, Phaser.Input.Keyboard.Key>;
+
+  // 空格键: 武器循环切换
+  private spaceKey!: Phaser.Input.Keyboard.Key;
+  // TAB键: 元素循环切换
+  private tabKey!: Phaser.Input.Keyboard.Key;
+
+  // 回调
+  private onWeaponSwitch: (() => void) | null = null;
+  private onElementSwitch: (() => void) | null = null;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -37,13 +54,19 @@ export class KeyboardMouse {
       D: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
     };
 
-    // 元素切换 1234
-    this.elementKeys = {
-      key1: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
-      key2: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
-      key3: kb.addKey(Phaser.Input.Keyboard.KeyCodes.THREE),
-      key4: kb.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR),
-    };
+    // 空格键: 循环切换武器（子弹类型）
+    this.spaceKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.spaceKey.on('down', () => {
+      if (this.onWeaponSwitch) this.onWeaponSwitch();
+    });
+
+    // TAB键: 循环切换元素
+    this.tabKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
+    // 阻止 TAB 默认行为（浏览器切换焦点）
+    kb.addCapture([Phaser.Input.Keyboard.KeyCodes.TAB]);
+    this.tabKey.on('down', () => {
+      if (this.onElementSwitch) this.onElementSwitch();
+    });
   }
 
   private setupMouse(): void {
@@ -100,13 +123,14 @@ export class KeyboardMouse {
     return this.isFiring;
   }
 
-  /** 检查元素切换 */
-  checkElementSwitch(): number | null {
-    if (this.elementKeys.key1.isDown) return 0;
-    if (this.elementKeys.key2.isDown) return 1;
-    if (this.elementKeys.key3.isDown) return 2;
-    if (this.elementKeys.key4.isDown) return 3;
-    return null;
+  /** 设置武器切换回调（空格键） */
+  setupWeaponSwitch(callback: () => void): void {
+    this.onWeaponSwitch = callback;
+  }
+
+  /** 设置元素切换回调（TAB键） */
+  setupElementSwitch(callback: () => void): void {
+    this.onElementSwitch = callback;
   }
 
   /** 鼠标滚轮切换元素 */

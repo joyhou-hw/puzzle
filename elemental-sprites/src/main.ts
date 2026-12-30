@@ -52,11 +52,10 @@ try {
     game.scale.resize(window.innerWidth, window.innerHeight);
   });
 
-  // 屏幕旋转（移动端）— 旋转后重新调整画布 + 更新旋转提示
+  // 屏幕旋转（移动端）— 旋转后重新调整画布
   window.addEventListener('orientationchange', () => {
     setTimeout(() => {
       game.scale.resize(window.innerWidth, window.innerHeight);
-      updateRotateHint();
     }, 100);
   });
 
@@ -64,58 +63,8 @@ try {
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', () => {
       game.scale.resize(window.visualViewport!.width, window.visualViewport!.height);
-      updateRotateHint();
     });
   }
-
-  // 动态控制旋转提示: 仅在手机竖屏时显示，横屏时隐藏
-  function updateRotateHint(): void {
-    const hint = document.getElementById('rotate-hint');
-    const container = document.getElementById('game-container');
-    if (!hint || !container) return;
-
-    const isPortrait = window.innerHeight > window.innerWidth;
-    const isMobile = /Android|iPhone|iPad|iPod|HarmonyOS|OpenHarmony/i.test(navigator.userAgent)
-      || ('ontouchstart' in window && Math.min(window.screen.width, window.screen.height) < 850);
-
-    if (isPortrait && isMobile) {
-      hint.style.display = 'flex';
-      container.style.display = 'none';
-    } else {
-      hint.style.display = 'none';
-      container.style.display = 'flex';
-    }
-  }
-
-  // 初始化时检查一次
-  updateRotateHint();
-  // 窗口大小变化时也检查
-  window.addEventListener('resize', () => {
-    updateRotateHint();
-  });
-
-  // 尝试锁定屏幕方向为横屏（需要用户交互后才能调用）
-  const tryLockLandscape = () => {
-    try {
-      const anyScreen = screen as any;
-      if (anyScreen.orientation && anyScreen.orientation.lock) {
-        anyScreen.orientation.lock('landscape').catch(() => {
-          // 无法锁定方向时由CSS提示用户旋转
-        });
-      }
-    } catch {
-      // 忽略错误
-    }
-  };
-
-  // 首次用户交互时尝试锁定横屏
-  const lockOnce = () => {
-    tryLockLandscape();
-    document.removeEventListener('touchstart', lockOnce);
-    document.removeEventListener('click', lockOnce);
-  };
-  document.addEventListener('touchstart', lockOnce);
-  document.addEventListener('click', lockOnce);
 
   // Phaser 就绪后隐藏加载提示
   game.events.once('ready', () => {

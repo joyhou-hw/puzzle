@@ -493,6 +493,17 @@ export class GameScene extends Phaser.Scene {
       this.keyboardMouse = new KeyboardMouse(this);
       this.currentControlMode = 'keyboard';
 
+      // 空格键: 循环切换武器（子弹类型）
+      this.keyboardMouse.setupWeaponSwitch(() => {
+        this.cycleBulletType();
+      });
+
+      // TAB键: 循环切换元素
+      this.keyboardMouse.setupElementSwitch(() => {
+        this.cycleElement(1);
+      });
+
+      // 鼠标滚轮: 上下切换元素
       this.keyboardMouse.setupScrollWheel((delta) => {
         this.cycleElement(delta);
       });
@@ -1230,7 +1241,6 @@ export class GameScene extends Phaser.Scene {
     let moveY = 0;
     let aimAngle: number | null = null;
     let isFiring = false;
-    let elementSwitch: number | null = null;
 
     if (this.currentControlMode === 'keyboard' && this.keyboardMouse) {
       this.keyboardMouse.update();
@@ -1239,11 +1249,6 @@ export class GameScene extends Phaser.Scene {
       moveY = move.y;
       aimAngle = this.keyboardMouse.getAimAngle(this.player.x, this.player.y);
       isFiring = this.keyboardMouse.isShooting();
-      elementSwitch = this.keyboardMouse.checkElementSwitch();
-
-      if (elementSwitch !== null) {
-        this.switchToElement(elementSwitch);
-      }
     } else if (this.currentControlMode === 'touch' && this.touchJoystick) {
       this.touchJoystick.update();
       const move = this.touchJoystick.getMoveVector();

@@ -213,11 +213,21 @@ export class TextureGenerator {
     // 玩家
     this.createPlayerTexture(scene, 'player');
 
-    // 四元素弹道
+    // 全部14元素弹道纹理
     this.createProjectileTexture(scene, 'projectile_fire', 0xff6b3d, 10);
     this.createProjectileTexture(scene, 'projectile_water', 0x4db8ff, 8);
     this.createProjectileTexture(scene, 'projectile_wind', 0x7dffae, 7);
     this.createProjectileTexture(scene, 'projectile_lightning', 0xffee4d, 6);
+    this.createProjectileTexture(scene, 'projectile_ice', 0x88ddff, 8);
+    this.createProjectileTexture(scene, 'projectile_light', 0xfff8dc, 8);
+    this.createProjectileTexture(scene, 'projectile_dark', 0x6a0dad, 8);
+    this.createProjectileTexture(scene, 'projectile_earth', 0xc8a060, 9);
+    this.createProjectileTexture(scene, 'projectile_metal', 0xdaa520, 7);
+    this.createProjectileTexture(scene, 'projectile_life', 0xff5577, 8);
+    this.createProjectileTexture(scene, 'projectile_chaos', 0xff00ff, 8);
+    this.createProjectileTexture(scene, 'projectile_wither', 0x8b0000, 9);
+    this.createProjectileTexture(scene, 'projectile_soul', 0x9932cc, 8);
+    this.createProjectileTexture(scene, 'projectile_blood', 0xcc1100, 8);
 
     // 敌人
     this.createEnemyTexture(scene, 'enemy_shadow_walker', 0x6a4c93, 16);

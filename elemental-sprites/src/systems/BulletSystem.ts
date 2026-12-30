@@ -20,19 +20,9 @@ import {
 export class BulletSystem {
   private scene: Phaser.Scene;
   private currentBulletType: BulletType = 'normal';
-  private tabKey: Phaser.Input.Keyboard.Key | null = null;
-  private tabCooldown = 0; // 防止TAB连按
-  private tabCooldownMs = 300;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-
-    // 监听 TAB 键
-    if (this.scene.input.keyboard) {
-      this.tabKey = this.scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
-      // 阻止 TAB 默认行为（浏览器切换焦点）
-      this.scene.input.keyboard.addCapture([Phaser.Input.Keyboard.KeyCodes.TAB]);
-    }
   }
 
   /** 设置当前子弹类型 */
@@ -118,24 +108,13 @@ export class BulletSystem {
     return modified;
   }
 
-  /** 更新（处理TAB键切换） */
-  update(delta: number): void {
-    // 冷却递减
-    if (this.tabCooldown > 0) {
-      this.tabCooldown -= delta;
-    }
-
-    // TAB键切换
-    if (this.tabKey && Phaser.Input.Keyboard.JustDown(this.tabKey) && this.tabCooldown <= 0) {
-      this.cycleBulletType();
-      this.tabCooldown = this.tabCooldownMs;
-    }
+  /** 更新 */
+  update(_delta: number): void {
+    // 武器切换由 GameScene 通过空格键调用 cycleBulletType()
   }
 
   /** 销毁 */
   destroy(): void {
-    if (this.tabKey && this.scene.input.keyboard) {
-      this.scene.input.keyboard.removeKey(Phaser.Input.Keyboard.KeyCodes.TAB);
-    }
+    // 无需清理
   }
 }

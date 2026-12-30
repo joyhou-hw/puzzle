@@ -6,8 +6,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="screen-orientation" content="landscape" />
-    <meta name="x5-orientation" content="landscape" />
     <meta name="description" content="元素精灵：魔法射击 - 2D 俯视角割草射击游戏" />
     <title>元素精灵：魔法射击</title>
     <style>
@@ -39,6 +37,7 @@
         display: block;
         touch-action: none;
       }
+      /* 加载提示 */
       #loading {
         position: absolute;
         top: 50%;
@@ -48,41 +47,11 @@
         font-size: 24px;
         text-align: center;
       }
-      /* 横屏旋转提示 — 竖屏时显示（仅手机） */
-      #rotate-hint {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100vh;
-        background: #0a0a1a;
-        z-index: 9999;
-        display: none;
-        align-items: center;
-        justify-content: center;
-        flex-direction: column;
-        color: #8a7cf0;
-        font-size: 18px;
-        text-align: center;
-      }
-      #rotate-hint .icon {
-        font-size: 48px;
-        margin-bottom: 16px;
-        animation: rotateHint 2s ease-in-out infinite;
-      }
-      @keyframes rotateHint {
-        0%, 100% { transform: rotate(0deg); }
-        50% { transform: rotate(90deg); }
-      }
     </style>
   </head>
   <body>
     <div id="game-container">
       <div id="loading">加载中...</div>
-    </div>
-    <div id="rotate-hint">
-      <div class="icon">📱</div>
-      <div>请旋转手机至横屏以获得最佳体验</div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
