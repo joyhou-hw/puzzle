@@ -1,10 +1,13 @@
 import * as Phaser from 'phaser';
 import { SaveManager } from '../systems/SaveManager';
+import { AudioManager } from '../systems/AudioManager';
 
 /**
  * 设置场景
  */
 export class SettingsScene extends Phaser.Scene {
+  private audioManager!: AudioManager;
+
   constructor() {
     super({ key: 'SettingsScene' });
   }
@@ -12,6 +15,9 @@ export class SettingsScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     const settings = SaveManager.getSettings();
+
+    // 创建 AudioManager 用于预览音效
+    this.audioManager = new AudioManager(this);
 
     // 背景
     this.add.rectangle(0, 0, width, height, 0x0e0e1e).setOrigin(0);
@@ -25,8 +31,8 @@ export class SettingsScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    let y = 130;
-    const lineHeight = 50;
+    let y = 120;
+    const lineHeight = 46;
 
     // BGM 音量
     this.add.text(width / 2 - 120, y, 'BGM 音量', { fontSize: '18px', color: '#cccccc' });
@@ -39,6 +45,26 @@ export class SettingsScene extends Phaser.Scene {
     this.createSlider(width / 2 - 20, y + 5, settings.bgmVolume, (val) => {
       SaveManager.updateSettings({ bgmVolume: val });
       bgmText.setText(`${Math.round(val * 100)}%`);
+      this.audioManager.refreshSettings();
+    });
+    y += lineHeight;
+
+    // BGM 开关
+    this.add.text(width / 2 - 120, y, '背景音乐', { fontSize: '18px', color: '#cccccc' });
+    const bgmToggleBtn = this.add
+      .text(width / 2 + 80, y, settings.bgmEnabled ? '开' : '关', {
+        fontSize: '18px',
+        color: settings.bgmEnabled ? '#8a7cf0' : '#666666',
+      })
+      .setOrigin(0, 0.5)
+      .setInteractive({ useHandCursor: true });
+    bgmToggleBtn.on('pointerdown', () => {
+      const newVal = !settings.bgmEnabled;
+      settings.bgmEnabled = newVal;
+      SaveManager.updateSettings({ bgmEnabled: newVal });
+      bgmToggleBtn.setText(newVal ? '开' : '关');
+      bgmToggleBtn.setColor(newVal ? '#8a7cf0' : '#666666');
+      this.audioManager.refreshSettings();
     });
     y += lineHeight;
 
@@ -53,6 +79,26 @@ export class SettingsScene extends Phaser.Scene {
     this.createSlider(width / 2 - 20, y + 5, settings.sfxVolume, (val) => {
       SaveManager.updateSettings({ sfxVolume: val });
       sfxText.setText(`${Math.round(val * 100)}%`);
+    });
+    y += lineHeight;
+
+    // SFX 开关
+    this.add.text(width / 2 - 120, y, '游戏音效', { fontSize: '18px', color: '#cccccc' });
+    const sfxToggleBtn = this.add
+      .text(width / 2 + 80, y, settings.sfxEnabled ? '开' : '关', {
+        fontSize: '18px',
+        color: settings.sfxEnabled ? '#8a7cf0' : '#666666',
+      })
+      .setOrigin(0, 0.5)
+      .setInteractive({ useHandCursor: true });
+    sfxToggleBtn.on('pointerdown', () => {
+      const newVal = !settings.sfxEnabled;
+      settings.sfxEnabled = newVal;
+      SaveManager.updateSettings({ sfxEnabled: newVal });
+      sfxToggleBtn.setText(newVal ? '开' : '关');
+      sfxToggleBtn.setColor(newVal ? '#8a7cf0' : '#666666');
+      this.audioManager.refreshSettings();
+      if (newVal) this.audioManager.playClick();
     });
     y += lineHeight;
 
@@ -159,6 +205,8 @@ export class SettingsScene extends Phaser.Scene {
     backBtn.on('pointerover', () => backBtn.setStyle({ backgroundColor: '#7a6add' }));
     backBtn.on('pointerout', () => backBtn.setStyle({ backgroundColor: '#6a5acd' }));
     backBtn.on('pointerdown', () => {
+      this.audioManager.playClick();
+      this.audioManager.destroy();
       this.scene.start('MenuScene');
     });
   }

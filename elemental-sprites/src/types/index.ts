@@ -562,6 +562,8 @@ export interface SaveData {
   settings: {
     bgmVolume: number;
     sfxVolume: number;
+    bgmEnabled: boolean;
+    sfxEnabled: boolean;
     controlMode: ControlMode;
     tiltSensitivity: number;
     tiltDeadzone: number;

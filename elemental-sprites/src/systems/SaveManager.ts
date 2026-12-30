@@ -163,6 +163,8 @@ export class SaveManager {
     settings: {
       bgmVolume: 0.5,
       sfxVolume: 0.7,
+      bgmEnabled: true,
+      sfxEnabled: true,
       controlMode: 'auto',
       tiltSensitivity: 1.0,
       tiltDeadzone: 5,

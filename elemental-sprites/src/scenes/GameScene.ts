@@ -12,6 +12,7 @@ import { UpgradeSystem } from '../systems/UpgradeSystem';
 import { PowerUpSystem } from '../systems/PowerUpSystem';
 import { HUDManager } from '../systems/HUDManager';
 import { SaveManager } from '../systems/SaveManager';
+import { AudioManager } from '../systems/AudioManager';
 import { SpatialHash } from '../utils/SpatialHash';
 import { ELEMENT_ORDER, ELEMENTS } from '../config/elements';
 import { SatelliteSystem } from '../objects/ElementSatellite';
@@ -100,6 +101,9 @@ export class GameScene extends Phaser.Scene {
   private directionArrow!: DirectionArrow;
   private weatherSystem!: WeatherSystem;
   private enemyGlowSystem!: EnemyGlowSystem;
+
+  // 音频管理器
+  private audioManager!: AudioManager;
 
   // 满蓝/低血量触发冷却
   private fullManaCooldown = 0;
@@ -235,6 +239,10 @@ export class GameScene extends Phaser.Scene {
     this.weatherSystem = new WeatherSystem(this);
     this.enemyGlowSystem = new EnemyGlowSystem(this);
 
+    // 音频管理器
+    this.audioManager = new AudioManager(this);
+    this.audioManager.playBGM('bgm_battle');
+
     // 初始卫星 (火元素)
     this.satelliteSystem.setActiveElements(['fire']);
 
@@ -244,6 +252,7 @@ export class GameScene extends Phaser.Scene {
       onWaveStart: (wave) => {
         this.showWaveAnnouncement(`波次 ${wave}`);
         this.checkElementUnlock(wave);
+        this.audioManager.playWaveStart();
         // 每 mapSwitchInterval 波随机切换地图
         if (wave > 1 && (wave - this.lastMapSwitchWave) >= this.mapSwitchInterval) {
           this.switchToRandomMap();
@@ -259,12 +268,22 @@ export class GameScene extends Phaser.Scene {
       this.dropSystem.spawnFromEnemy(x, y);
       this.waveSystem.recordKill();
 
+      // 播放死亡音效 (Boss 用 bossDefeat, 精英用 explosion, 普通用 hit)
+      const def = config as any;
+      const isBoss = def.variant === 'boss';
+      const tier = def.tier || 1;
+      if (isBoss) {
+        this.audioManager.playBossDefeat();
+      } else if (tier >= 2) {
+        this.audioManager.playExplosion();
+      } else {
+        this.audioManager.playHit();
+      }
+
       // 死亡粒子爆发
       this.particleSystem.emitBurst(x, y, (config as any).color || 0xff4444, 8, 60);
 
       // 敌人死亡掉落星星特效
-      const def = config as any;
-      const isBoss = def.variant === 'boss';
       this.enemyGlowSystem.spawnStarDeathEffect(
         x, y,
         def.color || 0xff4444,
@@ -272,7 +291,6 @@ export class GameScene extends Phaser.Scene {
       );
 
       // Iter5: 能力核心掉落 (BOSS 25%, 精英 10%)
-      const tier = (config as any).tier || 1;
       if (tier >= 2) {
         const dropChance = tier >= 3 ? 0.25 : 0.10;
         if (Math.random() < dropChance) {
@@ -284,6 +302,7 @@ export class GameScene extends Phaser.Scene {
     // 玩家受击回调 — 触发受击视觉联动
     this.enemySystem.setPlayerHitCallback(() => {
       this.spriteStateController.triggerEvent('hit');
+      this.audioManager.playDamage();
     });
 
     // 升级回调
@@ -291,6 +310,7 @@ export class GameScene extends Phaser.Scene {
       this.player.triggerLevelUpVisual();
       this.spriteStateController.triggerEvent('levelup');
       this.upgradeSystem.addSkillPoints(1);
+      this.audioManager.playLevelUp();
       this.showUpgradeChoices();
     });
 
@@ -314,14 +334,21 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // 装备掉落事件 — 可在此扩展通知/提示等逻辑
-    this.events.on('gear_dropped', (_gear: unknown) => {
-      // 装备已添加到背包，面板刷新在 EquipmentPanel 内部监听
-    });
-
     // 能力核心拾取事件
     this.events.on('ability_core_collected', (_abilityId: string | undefined, _x: number, _y: number) => {
       // 可在此扩展能力核心拾取逻辑
+      this.audioManager.playPickup();
+    });
+
+    // 道具拾取事件
+    this.events.on('powerup_collected', (_type: string, _x: number, _y: number) => {
+      this.audioManager.playPickup();
+    });
+
+    // 装备掉落拾取
+    this.events.on('gear_dropped', (_gear: unknown) => {
+      // 装备已添加到背包，面板刷新在 EquipmentPanel 内部监听
+      this.audioManager.playPickup();
     });
 
     // 相机
@@ -556,6 +583,7 @@ export class GameScene extends Phaser.Scene {
     this.player.switchElement(newElement);
     this.updateSatelliteElements();
     this.spriteStateController.triggerEvent('switch', { oldElement, newElement });
+    this.audioManager.playSwitch();
   }
 
   /** 切换到指定索引元素 */
@@ -568,6 +596,7 @@ export class GameScene extends Phaser.Scene {
         this.player.switchElement(newElement);
         this.updateSatelliteElements();
         this.spriteStateController.triggerEvent('switch', { oldElement, newElement });
+        this.audioManager.playSwitch();
       }
     }
   }
@@ -759,6 +788,10 @@ export class GameScene extends Phaser.Scene {
     this.isGameOver = true;
     this.physics.world.pause();
     this.deathCount++;
+
+    // 播放游戏结束音效 + 停止 BGM
+    this.audioManager.playGameOver();
+    this.audioManager.stopBGM();
 
     // 停止 SpriteStateController
     this.spriteStateController.setActive(false);
@@ -1289,6 +1322,8 @@ export class GameScene extends Phaser.Scene {
           this.spriteStateController.triggerEvent('cast');
           // 触发卫星随机运动特效
           this.satelliteSystem.triggerCastEffects(aimAngle);
+          // 播放射击音效
+          this.audioManager.playShoot();
         }
       }
     }
@@ -1372,6 +1407,7 @@ export class GameScene extends Phaser.Scene {
     if (this.directionArrow) this.directionArrow.destroy();
     if (this.weatherSystem) this.weatherSystem.destroy();
     if (this.enemyGlowSystem) this.enemyGlowSystem.destroy();
+    if (this.audioManager) this.audioManager.destroy();
     if (this.player) this.player.destroy();
 
     // 清理场景级资源

@@ -109,6 +109,25 @@ export class PreloadScene extends Phaser.Scene {
       this.load.image(`map_${id}_bg`, `images/maps/${id}_bg.png`);
       this.load.image(`map_${id}_tile`, `images/maps/${id}_tile.png`);
     }
+
+    // ============================================================
+    // 加载音频文件
+    // ============================================================
+
+    // --- BGM 背景音乐 ---
+    this.load.audio('bgm_menu', 'audio/bgm/menu.wav');
+    this.load.audio('bgm_battle', 'audio/bgm/battle.wav');
+    this.load.audio('bgm_boss', 'audio/bgm/boss.wav');
+
+    // --- SFX 音效 ---
+    const sfxFiles = [
+      'shoot', 'hit', 'explosion', 'pickup', 'levelup',
+      'damage', 'switch', 'click', 'gameover',
+      'bossAlarm', 'bossDefeat', 'waveStart',
+    ];
+    for (const sfx of sfxFiles) {
+      this.load.audio(`sfx_${sfx}`, `audio/sfx/${sfx}.wav`);
+    }
   }
 
   create(): void {

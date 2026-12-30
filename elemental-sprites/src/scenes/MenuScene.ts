@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { ELEMENTS, ELEMENT_ORDER } from '../config/elements';
 import { DIFFICULTIES, DIFFICULTY_ORDER } from '../config/difficulty';
 import { SaveManager } from '../systems/SaveManager';
+import { AudioManager } from '../systems/AudioManager';
 import type { DifficultyLevel } from '../types';
 
 // ============================================================
@@ -34,6 +35,7 @@ export class MenuScene extends Phaser.Scene {
   private stepContainer!: Phaser.GameObjects.Container;
   private titleText?: Phaser.GameObjects.Text;
   private scaleHandler!: () => void;
+  private audioManager!: AudioManager;
 
   constructor() {
     super({ key: 'MenuScene' });
@@ -41,6 +43,10 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
+
+    // 音频管理器 — 播放菜单 BGM
+    this.audioManager = new AudioManager(this);
+    this.audioManager.playBGM('bgm_menu');
 
     this.add.rectangle(0, 0, width, height, THEME.bg).setOrigin(0).setDepth(-10);
     this.add
@@ -377,6 +383,7 @@ export class MenuScene extends Phaser.Scene {
 
       btn.on('pointerup', () => {
         btn.setScale(1.06);
+        this.audioManager.playClick();
         onClick();
       });
     }
@@ -465,6 +472,7 @@ export class MenuScene extends Phaser.Scene {
 
     bg.on('pointerup', () => {
       this.selectedDifficulty = level;
+      this.audioManager.playClick();
       this.showStep('select');
     });
   }
@@ -498,6 +506,9 @@ export class MenuScene extends Phaser.Scene {
   shutdown(): void {
     if (this.scaleHandler) {
       this.scale.off('resize', this.scaleHandler);
+    }
+    if (this.audioManager) {
+      this.audioManager.destroy();
     }
   }
 }
