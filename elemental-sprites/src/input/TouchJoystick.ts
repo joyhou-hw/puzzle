@@ -79,17 +79,32 @@ export class TouchJoystick {
   }
 
   /**
-   * 创建所有触控控件 — 始终横向布局
-   * 摇杆在左下，发射/武器/元素按钮在右下横向排开
-   * 竖屏时也用横向布局（玩家横握手机双手操作）
+   * 创建所有触控控件 — 始终按横屏方向布局
+   *
+   * 无论竖屏还是横屏，都按"宽边=横向，短边=纵向"来排布：
+   * - 摇杆在左下角
+   * - 发射/武器/元素按钮在右下角横向排开
+   * - 使用短边方向计算安全边距，确保按钮不超出屏幕
    */
   private createControls(): void {
     const { width, height } = this.scene.scale;
-    const margin = 70;
+
+    // 始终按横屏方向布局：宽边=水平方向，短边=垂直方向
+    // 无论屏幕实际比例如何，都按横屏假设排布控件
+    // 竖屏时 width < height，交换为横屏逻辑坐标
+    const landscapeW = Math.max(width, height);
+    const landscapeH = Math.min(width, height);
+    const isPortrait = height > width;
+
+    // 安全边距 — 基于短边计算
+    const margin = Math.max(50, landscapeH * 0.1);
 
     // 左下虚拟摇杆 — 始终可见的半透明底盘
-    this.moveDefaultX = margin + 10;
-    this.moveDefaultY = height - margin - 10;
+    // 横屏逻辑坐标：左下 = (margin, landscapeH - margin)
+    // 竖屏时需要映射回实际屏幕坐标
+    const moveBaseScreen = this.toScreen(margin + 10, landscapeH - margin - 10, isPortrait, width, height);
+    this.moveDefaultX = moveBaseScreen.x;
+    this.moveDefaultY = moveBaseScreen.y;
     this.moveBaseX = this.moveDefaultX;
     this.moveBaseY = this.moveDefaultY;
 
@@ -105,22 +120,27 @@ export class TouchJoystick {
     this.moveKnob.setPosition(this.moveDefaultX, this.moveDefaultY);
 
     // 右下按钮区 — 横向排布：元素 | 武器 | 发射
-    // 按从左到右排列，发射按钮在最右（最顺手位置）
-    const fireRadius = 35;
-    const smallRadius = 24;
-    const btnSpacing = 62; // 按钮间距
+    // 按钮半径根据短边自适应
+    const fireRadius = Math.max(28, Math.min(40, landscapeH * 0.06));
+    const smallRadius = Math.max(20, Math.min(28, landscapeH * 0.04));
+    const btnSpacing = smallRadius * 2 + 14;
 
-    // 发射按钮 — 最右下
-    const fireX = width - margin;
-    const fireY = height - margin;
+    // 横屏逻辑坐标下的位置
+    const fireLogical = { x: landscapeW - margin, y: landscapeH - margin };
+    const weaponLogical = { x: fireLogical.x - btnSpacing - smallRadius, y: fireLogical.y };
+    const elementLogical = { x: weaponLogical.x - btnSpacing, y: weaponLogical.y };
 
-    // 武器按钮 — 发射按钮左侧
-    const weaponX = fireX - btnSpacing - smallRadius;
-    const weaponY = fireY;
+    // 映射到实际屏幕坐标
+    const fireScreen = this.toScreen(fireLogical.x, fireLogical.y, isPortrait, width, height);
+    const weaponScreen = this.toScreen(weaponLogical.x, weaponLogical.y, isPortrait, width, height);
+    const elementScreen = this.toScreen(elementLogical.x, elementLogical.y, isPortrait, width, height);
 
-    // 元素按钮 — 武器按钮左侧
-    const elementX = weaponX - btnSpacing;
-    const elementY = fireY;
+    const fireX = fireScreen.x;
+    const fireY = fireScreen.y;
+    const weaponX = weaponScreen.x;
+    const weaponY = weaponScreen.y;
+    const elementX = elementScreen.x;
+    const elementY = elementScreen.y;
 
     this.fireButton = this.scene.add.graphics();
     this.fireButton.setDepth(50);
@@ -252,6 +272,9 @@ export class TouchJoystick {
       // 获取最新屏幕尺寸
       const w = this.scene.scale.width;
       const h = this.scene.scale.height;
+      const isPortrait = h > w;
+      const landscapeW = Math.max(w, h);
+      const landscapeH = Math.min(w, h);
 
       // 检测 pointer.id 可靠性
       const knownIds = [this.moveTouchId, this.fireTouchId, this.weaponTouchId, this.elementTouchId].filter(
@@ -261,9 +284,21 @@ export class TouchJoystick {
         this.pointerIdUnreliable = true;
       }
 
-      // 判断触摸区域
-      const isLeftSide = pointer.x < w / 2;
-      const isBottomArea = pointer.y > h * 0.4;
+      // 将触摸点转换为横向逻辑坐标进行区域检测
+      let lx: number;
+      let ly: number;
+      if (isPortrait) {
+        // 逆映射：屏幕坐标 → 横向逻辑坐标
+        lx = h - pointer.y;
+        ly = pointer.x;
+      } else {
+        lx = pointer.x;
+        ly = pointer.y;
+      }
+
+      // 判断触摸区域（基于横向逻辑坐标）
+      const isLeftSide = lx < landscapeW / 2;
+      const isBottomArea = ly > landscapeH * 0.4;
 
       // 左下区域 → 移动摇杆
       if (isLeftSide && isBottomArea && this.moveTouchId === null) {
@@ -317,8 +352,19 @@ export class TouchJoystick {
       // 更新移动摇杆
       if (this.moveActive) {
         const w = this.scene.scale.width;
+        const h = this.scene.scale.height;
+        const isPortrait = h > w;
+
+        // 将屏幕坐标转换为横向逻辑坐标判断左右
+        let lx: number;
+        if (isPortrait) {
+          lx = h - pointer.y;
+        } else {
+          lx = pointer.x;
+        }
+
         const shouldUpdate = this.pointerIdUnreliable
-          ? pointer.x < w / 2
+          ? lx < Math.max(w, h) / 2
           : pointer.id === this.moveTouchId;
 
         if (shouldUpdate) {
@@ -345,11 +391,22 @@ export class TouchJoystick {
 
     this.scene.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       const w = this.scene.scale.width;
+      const h = this.scene.scale.height;
+      const isPortrait = h > w;
+
+      // 将屏幕坐标转换为横向逻辑坐标判断左右
+      let lx: number;
+      if (isPortrait) {
+        lx = h - pointer.y;
+      } else {
+        lx = pointer.x;
+      }
+      const isLeftLogical = lx < Math.max(w, h) / 2;
 
       // 释放移动摇杆
       if (this.moveActive) {
         const shouldRelease = this.pointerIdUnreliable
-          ? pointer.x < w / 2
+          ? isLeftLogical
           : pointer.id === this.moveTouchId;
 
         if (shouldRelease) {
@@ -367,7 +424,7 @@ export class TouchJoystick {
       // 释放发射按钮
       if (this.fireActive) {
         const shouldRelease = this.pointerIdUnreliable
-          ? pointer.x >= w / 2
+          ? !isLeftLogical
           : pointer.id === this.fireTouchId;
 
         if (shouldRelease && this.layoutParams) {
@@ -379,7 +436,7 @@ export class TouchJoystick {
 
       // 释放武器按钮 — 恢复视觉
       if (this.weaponTouchId !== null) {
-        if (this.pointerIdUnreliable ? pointer.x >= w / 2 : pointer.id === this.weaponTouchId) {
+        if (this.pointerIdUnreliable ? !isLeftLogical : pointer.id === this.weaponTouchId) {
           this.weaponTouchId = null;
           if (this.layoutParams) {
             this.drawSmallButton(this.weaponButton, this.layoutParams.weaponX, this.layoutParams.weaponY, 0x6a5acd, 'W', this.layoutParams.weaponRadius, false);
@@ -389,7 +446,7 @@ export class TouchJoystick {
 
       // 释放元素按钮 — 恢复视觉
       if (this.elementTouchId !== null) {
-        if (this.pointerIdUnreliable ? pointer.x >= w / 2 : pointer.id === this.elementTouchId) {
+        if (this.pointerIdUnreliable ? !isLeftLogical : pointer.id === this.elementTouchId) {
           this.elementTouchId = null;
           if (this.layoutParams) {
             this.drawSmallButton(this.elementButton, this.layoutParams.elementX, this.layoutParams.elementY, 0xff8844, 'E', this.layoutParams.elementRadius, false);
@@ -462,6 +519,29 @@ export class TouchJoystick {
 
   get isAvailable(): boolean {
     return this.isMobile;
+  }
+
+  /**
+   * 将横向逻辑坐标映射到实际屏幕坐标
+   * @param lx 横向逻辑 x（左→右）
+   * @param ly 横向逻辑 y（上→下）
+   * @param isPortrait 是否竖屏
+   * @param width 实际屏幕宽度
+   * @param height 实际屏幕高度
+   */
+  private toScreen(
+    lx: number,
+    ly: number,
+    isPortrait: boolean,
+    width: number,
+    height: number,
+  ): { x: number; y: number } {
+    if (isPortrait) {
+      // 竖屏时玩家顺时针旋转手机进入横屏视角
+      // 横向 +x → 屏幕 -y，横向 +y → 屏幕 +x
+      return { x: ly, y: height - lx };
+    }
+    return { x: lx, y: ly };
   }
 
   /** 屏幕变化时重新布局 — 销毁旧控件并按新尺寸重建 */
