@@ -108,6 +108,18 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /**
+   * 获取安全底部 Y 坐标 — 考虑移动端浏览器地址栏/工具栏遮挡
+   * 使用短边的比例作为安全边距，确保按钮不被浏览器UI遮挡
+   */
+  private getSafeBottom(): number {
+    const { width, height } = this.scale;
+    const shortSide = Math.min(width, height);
+    // 安全底部边距 = 短边的8%（覆盖大多数浏览器工具栏高度）
+    const safeMargin = Math.round(shortSide * 0.08);
+    return height - safeMargin;
+  }
+
+  /**
    * 计算主菜单的垂直布局参数 — 根据屏幕高度自适应
    * 确保所有元素（标题、图标、按钮、版权文字）都在屏幕内
    */
@@ -125,17 +137,18 @@ export class MenuScene extends Phaser.Scene {
     const footerH = Math.round(24 * sf);   // 底部版权区域
 
     // 自上而下分配空间
-    const titleY = Math.round(height * 0.12);
+    const titleY = Math.round(height * 0.10);
     const subtitleY = titleY + Math.round(45 * sf);
-    const iconY = Math.round(height * 0.30);
+    const iconY = Math.round(height * 0.26);
 
-    // 按钮区域：从图标下方开始，确保按钮区域 + 底部文字在屏幕内
-    const availableH = height - iconY - Math.round(50 * sf) - footerH;
-    let btnStartY = iconY + Math.round(55 * sf);
+    // 按钮区域：从图标下方开始，确保按钮区域在安全底部之上
+    const safeBottom = this.getSafeBottom();
+    const btnStartDefault = iconY + Math.round(55 * sf);
 
-    // 如果按钮区域超出可用空间，向上压缩起始位置
-    if (btnStartY + btnTotalH > height - footerH - 10) {
-      btnStartY = height - footerH - btnTotalH - Math.round(10 * sf);
+    // 如果按钮区域超出安全底部，向上压缩起始位置
+    let btnStartY = btnStartDefault;
+    if (btnStartY + btnTotalH > safeBottom - Math.round(10 * sf)) {
+      btnStartY = safeBottom - btnTotalH - Math.round(10 * sf);
     }
 
     // 确保不会和图标重叠
@@ -148,7 +161,7 @@ export class MenuScene extends Phaser.Scene {
       iconY,
       btnStartY,
       btnSpacing: btnHeight + btnGap,
-      footerY: height - Math.round(16 * sf),
+      footerY: safeBottom - Math.round(4 * sf),
     };
   }
 
@@ -278,7 +291,7 @@ export class MenuScene extends Phaser.Scene {
     const dGap = 12 * sf;
     // 卡片网格区域：从标题下方到按钮上方
     const gridStartY = titleY + Math.round(58 * sf);
-    const gridEndY = height - Math.round(90 * sf); // 底部按钮上方留90px
+    const gridEndY = this.getSafeBottom() - Math.round(70 * sf); // 底部按钮上方留空间
     const gridH = gridEndY - gridStartY;
     // 2行卡片 + 1间距
     const rowH = (gridH - dGap) / 2;
@@ -295,7 +308,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     // ── 底部按钮 — 根据屏幕高度自适应 ───────
-    const btnY = Math.min(height * 0.92, height - Math.round(40 * sf));
+    const btnY = Math.min(this.getSafeBottom() - Math.round(10 * sf), height - Math.round(40 * sf));
 
     this.createMenuButton(cx - 100 * sf, btnY, '返回', true, () => {
       this.showStep('main');

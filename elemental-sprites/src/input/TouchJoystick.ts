@@ -96,8 +96,9 @@ export class TouchJoystick {
     const landscapeH = Math.min(width, height);
     const isPortrait = height > width;
 
-    // 安全边距 — 基于短边计算
-    const margin = Math.max(50, landscapeH * 0.1);
+    // 安全边距 — 基于短边计算，额外预留浏览器UI空间
+    const safeMargin = Math.max(60, landscapeH * 0.12);
+    const margin = safeMargin;
 
     // 左下虚拟摇杆 — 始终可见的半透明底盘
     // 横屏逻辑坐标：左下 = (margin, landscapeH - margin)
