@@ -107,6 +107,51 @@ export class MenuScene extends Phaser.Scene {
     return 1.0;
   }
 
+  /**
+   * 计算主菜单的垂直布局参数 — 根据屏幕高度自适应
+   * 确保所有元素（标题、图标、按钮、版权文字）都在屏幕内
+   */
+  private getMainLayout(): {
+    titleY: number; subtitleY: number; iconY: number;
+    btnStartY: number; btnSpacing: number; footerY: number;
+  } {
+    const { height } = this.scale;
+    const sf = this.getScaleFactor();
+
+    // 按钮区域高度（3个按钮 + 间距）
+    const btnHeight = Math.round(46 * sf); // 单个按钮高度（含padding）
+    const btnGap = Math.round(18 * sf);   // 按钮间距
+    const btnTotalH = btnHeight * 3 + btnGap * 2;
+    const footerH = Math.round(24 * sf);   // 底部版权区域
+
+    // 自上而下分配空间
+    const titleY = Math.round(height * 0.12);
+    const subtitleY = titleY + Math.round(45 * sf);
+    const iconY = Math.round(height * 0.30);
+
+    // 按钮区域：从图标下方开始，确保按钮区域 + 底部文字在屏幕内
+    const availableH = height - iconY - Math.round(50 * sf) - footerH;
+    let btnStartY = iconY + Math.round(55 * sf);
+
+    // 如果按钮区域超出可用空间，向上压缩起始位置
+    if (btnStartY + btnTotalH > height - footerH - 10) {
+      btnStartY = height - footerH - btnTotalH - Math.round(10 * sf);
+    }
+
+    // 确保不会和图标重叠
+    const minStartY = iconY + Math.round(40 * sf);
+    if (btnStartY < minStartY) btnStartY = minStartY;
+
+    return {
+      titleY,
+      subtitleY,
+      iconY,
+      btnStartY,
+      btnSpacing: btnHeight + btnGap,
+      footerY: height - Math.round(16 * sf),
+    };
+  }
+
   // ============================================================
   // 步骤1: 主菜单
   // ============================================================
@@ -115,9 +160,10 @@ export class MenuScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const cx = width / 2;
     const sf = this.getScaleFactor();
+    const layout = this.getMainLayout();
 
     this.titleText = this.add
-      .text(cx, height * 0.18, '元素精灵', {
+      .text(cx, layout.titleY, '元素精灵', {
         fontSize: `${Math.round(52 * sf)}px`,
         color: THEME.accent,
         fontStyle: 'bold',
@@ -126,7 +172,7 @@ export class MenuScene extends Phaser.Scene {
     this.stepContainer.add(this.titleText);
 
     const subtitle = this.add
-      .text(cx, height * 0.18 + 55 * sf, '魔法射击', {
+      .text(cx, layout.subtitleY, '魔法射击', {
         fontSize: `${Math.round(30 * sf)}px`,
         color: '#aa9aff',
       })
@@ -144,7 +190,7 @@ export class MenuScene extends Phaser.Scene {
       });
     }
 
-    const iconY = height * 0.35;
+    const iconY = layout.iconY;
     const iconSpacing = Math.round(55 * sf);
     const iconStartX = cx - ((ELEMENT_ORDER.length - 1) * iconSpacing) / 2;
 
@@ -174,8 +220,8 @@ export class MenuScene extends Phaser.Scene {
 
     const hasSave = SaveManager.loadGameProgress() !== null;
 
-    const btnY = height * 0.52;
-    const btnSpacing = Math.round(70 * sf);
+    const btnY = layout.btnStartY;
+    const btnSpacing = layout.btnSpacing;
 
     this.createMenuButton(cx, btnY, '新游戏', true, () => {
       this.selectedDifficulty = null;
@@ -191,7 +237,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     this.add
-      .text(cx, height - 30, '原创作品 · 仅供学习交流', {
+      .text(cx, layout.footerY, '原创作品 · 仅供学习交流', {
         fontSize: `${Math.round(12 * sf)}px`,
         color: THEME.textMuted,
       })
@@ -208,8 +254,9 @@ export class MenuScene extends Phaser.Scene {
     const sf = this.getScaleFactor();
 
     // ── 顶部标题 ────────────────────────────
+    const titleY = Math.max(height * 0.08, 30);
     const title = this.add
-      .text(cx, height * 0.1, '选择难度', {
+      .text(cx, titleY, '选择难度', {
         fontSize: `${Math.round(28 * sf)}px`,
         color: THEME.accent,
         fontStyle: 'bold',
@@ -218,7 +265,7 @@ export class MenuScene extends Phaser.Scene {
     this.stepContainer.add(title);
 
     const hint = this.add
-      .text(cx, height * 0.16, '地图将随机分配，游戏中每数波随机切换', {
+      .text(cx, titleY + Math.round(32 * sf), '地图将随机分配，游戏中每数波随机切换', {
         fontSize: `${Math.round(13 * sf)}px`,
         color: THEME.textSecondary,
       })
@@ -229,19 +276,26 @@ export class MenuScene extends Phaser.Scene {
     const dCardW = Math.min(160, (width - 40) / 2 - 10) * sf;
     const dCardH = 100 * sf;
     const dGap = 12 * sf;
-    const gridStartY = height * 0.26;
+    // 卡片网格区域：从标题下方到按钮上方
+    const gridStartY = titleY + Math.round(58 * sf);
+    const gridEndY = height - Math.round(90 * sf); // 底部按钮上方留90px
+    const gridH = gridEndY - gridStartY;
+    // 2行卡片 + 1间距
+    const rowH = (gridH - dGap) / 2;
+    // 如果计算出的卡片高度太小，压缩间距
+    const actualCardH = Math.min(dCardH, rowH);
 
     DIFFICULTY_ORDER.forEach((level, i) => {
       const config = DIFFICULTIES[level];
       const col = i % 2;
       const row = Math.floor(i / 2);
       const x = cx + (col === 0 ? -(dCardW / 2 + dGap / 2) : dCardW / 2 + dGap / 2);
-      const y = gridStartY + row * (dCardH + dGap);
-      this.createDifficultyCard(x, y, dCardW, dCardH, config, level, sf);
+      const y = gridStartY + row * (actualCardH + dGap) + actualCardH / 2;
+      this.createDifficultyCard(x, y, dCardW, actualCardH, config, level, sf);
     });
 
-    // ── 底部按钮 ──────────────────────────────
-    const btnY = height * 0.92;
+    // ── 底部按钮 — 根据屏幕高度自适应 ───────
+    const btnY = Math.min(height * 0.92, height - Math.round(40 * sf));
 
     this.createMenuButton(cx - 100 * sf, btnY, '返回', true, () => {
       this.showStep('main');
