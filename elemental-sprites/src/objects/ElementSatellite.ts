@@ -12,6 +12,7 @@ export class ElementSatellite {
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
   private graphics: Phaser.GameObjects.Graphics;
+  private glow: Phaser.GameObjects.Graphics;
   private image: Phaser.GameObjects.Image | null = null;
   private element: ElementType;
   private config = ELEMENT_SATELLITE_CONFIG.fire;
@@ -32,6 +33,10 @@ export class ElementSatellite {
 
     this.container = scene.add.container(0, 0);
     this.container.setDepth(9);
+
+    // 发光底层 — 卫星下方的彩色光晕
+    this.glow = scene.add.graphics();
+    this.container.add(this.glow);
 
     this.graphics = scene.add.graphics();
     this.container.add(this.graphics);
@@ -55,14 +60,23 @@ export class ElementSatellite {
       this.image = null;
     }
     this.graphics.clear();
+    this.glow.clear();
+
+    // 绘制发光底层 (两种模式共用)
+    const s = this.config.size;
+    const glowRadius = s * 2.5;
+    this.glow.fillStyle(this.config.color, 0.15);
+    this.glow.fillCircle(0, 0, glowRadius);
+    this.glow.fillStyle(this.config.color, 0.25);
+    this.glow.fillCircle(0, 0, glowRadius * 0.6);
 
     if (hasTexture) {
       // 贴图模式
       this.useTexture = true;
       this.graphics.setVisible(false);
       this.image = this.scene.add.image(0, 0, textureKey);
-      // 贴图原始尺寸 64x64，显示尺寸 = config.size * 2
-      const targetSize = this.config.size * 2;
+      // 贴图原始尺寸 64x64，显示尺寸 = config.size * 3 (放大显示)
+      const targetSize = this.config.size * 3;
       const imageScale = targetSize / 64;
       this.image.setScale(imageScale);
       this.container.add(this.image);
@@ -397,8 +411,16 @@ export class ElementSatellite {
     this.container.setDepth(9 + depthOffset);
 
     // Z排序: 前面大、后面小
-    const depthScale = 1 + Math.sin(this.orbitAngle) * Math.sin(tilt) * 0.2;
-    this.container.setScale(depthScale);
+    // 贴图模式: 缩放 image 自身 (container 保持 scale=1, 避免双重缩放)
+    // Graphics 模式: 缩放 container
+    const depthFactor = 1 + Math.sin(this.orbitAngle) * Math.sin(tilt) * 0.2;
+    if (this.useTexture && this.image) {
+      const baseScale = (this.config.size * 3) / 64;
+      this.image.setScale(baseScale * depthFactor);
+      this.container.setScale(1);
+    } else {
+      this.container.setScale(depthFactor);
+    }
 
     // 自转 (贴图模式旋转 image，Graphics 模式旋转 graphics)
     this.selfRotation += this.config.orbitSpeed * dt * 2;
@@ -427,6 +449,7 @@ export class ElementSatellite {
       this.image = null;
     }
     this.graphics.destroy();
+    this.glow.destroy();
     this.container.destroy();
   }
 }
