@@ -180,8 +180,109 @@ export class DropSystem {
       onComplete: () => flash.destroy(),
     });
 
+    // ── 灵魂飘散提示 ──
+    this.createSoulTip(drop.x, drop.y, config.name, config.color);
+
     // ── 道具飞向左上角HUD动画 ──
     this.createFlyToHudAnimation(drop.x, drop.y, config.color);
+  }
+
+  /**
+   * 创建灵魂飘散提示
+   * 在拾取位置上方显示道具名称，像灵魂一样向上飘散消失
+   */
+  private createSoulTip(x: number, y: number, name: string, color: number): void {
+    // 颜色转 hex 字符串
+    const hexColor = '#' + color.toString(16).padStart(6, '0');
+
+    // 主文字 — 向上飘散
+    const tip = this.scene.add
+      .text(x, y - 10, name, {
+        fontSize: '14px',
+        color: hexColor,
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(55)
+      .setAlpha(0);
+
+    // 淡入 → 上飘 → 淡出
+    this.scene.tweens.add({
+      targets: tip,
+      alpha: 0.9,
+      y: y - 40,
+      duration: 400,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.scene.tweens.add({
+          targets: tip,
+          alpha: 0,
+          y: y - 70,
+          duration: 600,
+          ease: 'Quad.easeIn',
+          onComplete: () => tip.destroy(),
+        });
+      },
+    });
+
+    // 灵魂粒子 — 3-5个小光点向上飘散
+    const particleCount = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < particleCount; i++) {
+      const offsetX = (Math.random() - 0.5) * 20;
+      const p = this.scene.add
+        .circle(x + offsetX, y, 2 + Math.random() * 2, color, 0.8)
+        .setDepth(54)
+        .setAlpha(0);
+
+      const driftX = (Math.random() - 0.5) * 30;
+      const driftY = -40 - Math.random() * 30;
+      const delay = i * 80;
+
+      this.scene.tweens.add({
+        targets: p,
+        alpha: { from: 0, to: 0.8 },
+        duration: 200,
+        delay,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          this.scene.tweens.add({
+            targets: p,
+            x: x + offsetX + driftX,
+            y: y + driftY,
+            alpha: 0,
+            scale: 0.3,
+            duration: 700,
+            ease: 'Quad.easeIn',
+            onComplete: () => p.destroy(),
+          });
+        },
+      });
+    }
+
+    // 底部光晕 — 灵魂升起时的地面光圈
+    const halo = this.scene.add
+      .circle(x, y, 12, color, 0.3)
+      .setDepth(53)
+      .setAlpha(0);
+    this.scene.tweens.add({
+      targets: halo,
+      alpha: 0.4,
+      scale: 1.5,
+      duration: 300,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.scene.tweens.add({
+          targets: halo,
+          alpha: 0,
+          scale: 2,
+          duration: 400,
+          ease: 'Quad.easeIn',
+          onComplete: () => halo.destroy(),
+        });
+      },
+    });
   }
 
   /**
