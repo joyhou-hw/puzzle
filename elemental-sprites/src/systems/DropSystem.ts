@@ -179,6 +179,71 @@ export class DropSystem {
       duration: 300,
       onComplete: () => flash.destroy(),
     });
+
+    // ── 道具飞向左上角HUD动画 ──
+    this.createFlyToHudAnimation(drop.x, drop.y, config.color);
+  }
+
+  /**
+   * 创建道具飞向左上角HUD的动画
+   * 从拾取位置飞向屏幕左上角（HUD面板位置），带弧线和缩小效果
+   */
+  private createFlyToHudAnimation(startX: number, startY: number, color: number): void {
+    const camera = this.scene.cameras.main;
+    // 左上角HUD的屏幕坐标 → 转换为世界坐标
+    const hudScreenX = 60;
+    const hudScreenY = 30;
+    const hudWorldX = camera.scrollX + hudScreenX;
+    const hudWorldY = camera.scrollY + hudScreenY;
+
+    // 创建飞行的小光点
+    const flyDot = this.scene.add.circle(startX, startY, 6, color, 1).setDepth(60);
+    // 外发光
+    const glow = this.scene.add.circle(startX, startY, 10, color, 0.3).setDepth(59);
+
+    // 计算弧线控制点（中点偏上，形成抛物线弧度）
+    const midX = (startX + hudWorldX) / 2;
+    const midY = Math.min(startY, hudWorldY) - 60;
+
+    // 使用Tween链: 先沿弧线飞到中点，再飞向HUD
+    const totalDuration = 500;
+
+    // 弧线动画 — 使用Tween的onUpdate手动插值
+    let progress = 0;
+    this.scene.tweens.add({
+      targets: flyDot,
+      duration: totalDuration,
+      ease: 'Quad.easeIn',
+      onUpdate: (_tween, _target) => {
+        progress += (1 / totalDuration) * 16.67; // 近似每帧增量
+        if (progress > 1) progress = 1;
+        // 二次贝塞尔曲线: B(t) = (1-t)²P0 + 2(1-t)tP1 + t²P2
+        const t = progress;
+        const it = 1 - t;
+        flyDot.x = it * it * startX + 2 * it * t * midX + t * t * hudWorldX;
+        flyDot.y = it * it * startY + 2 * it * t * midY + t * t * hudWorldY;
+        glow.x = flyDot.x;
+        glow.y = flyDot.y;
+        // 飞行过程中逐渐缩小
+        const scale = 1 - t * 0.5;
+        flyDot.setScale(scale);
+        glow.setScale(scale);
+      },
+      onComplete: () => {
+        // 到达HUD位置时的小爆裂效果
+        const burst = this.scene.add.circle(hudWorldX, hudWorldY, 4, color, 0.8).setDepth(61);
+        this.scene.tweens.add({
+          targets: burst,
+          scale: 3,
+          alpha: 0,
+          duration: 200,
+          ease: 'Quad.easeOut',
+          onComplete: () => burst.destroy(),
+        });
+        flyDot.destroy();
+        glow.destroy();
+      },
+    });
   }
 
   /** 获取时缓是否激活 */
