@@ -7,6 +7,9 @@ import { SkillTreeManager, SKILL_TREE_DATA } from './SkillTree';
 /**
  * 升级系统 — 管理三选一祝福 + 技能树面板
  * Iter3: 技能树接入升级系统，升级时可选择祝福或分配技能点
+ *
+ * 重要：所有UI元素必须 setScrollFactor(0)，否则相机偏移后面板会跑到世界坐标中，
+ * 导致玩家看不到升级面板而游戏卡死（困难/专家模式下才会弹出此面板）。
  */
 export class UpgradeSystem {
   private scene: Phaser.Scene;
@@ -39,8 +42,8 @@ export class UpgradeSystem {
 
     const { width, height } = this.scene.scale;
 
-    // 遮罩
-    const overlay = this.scene.add.container(0, 0);
+    // 遮罩 — 容器本身设置 scrollFactor(0)，子元素继承
+    const overlay = this.scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
     this.upgradeOverlay = overlay;
 
     const bg = this.scene.add
@@ -249,7 +252,7 @@ export class UpgradeSystem {
     this.scene.physics.world.pause();
 
     const { width, height } = this.scene.scale;
-    const overlay = this.scene.add.container(0, 0);
+    const overlay = this.scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
     this.skillTreeOverlay = overlay;
 
     const bg = this.scene.add
@@ -438,7 +441,7 @@ export class UpgradeSystem {
   private showSelectionEffect(x: number, y: number): void {
     // 三层光波扩散
     for (let i = 0; i < 3; i++) {
-      const wave = this.scene.add.graphics();
+      const wave = this.scene.add.graphics().setScrollFactor(0);
       wave.setDepth(103);
       wave.setPosition(x, y);
       wave.lineStyle(3 - i, 0xffd700, 0.9);
@@ -462,7 +465,7 @@ export class UpgradeSystem {
 
     // 金色粒子爆发
     for (let i = 0; i < 12; i++) {
-      const particle = this.scene.add.graphics();
+      const particle = this.scene.add.graphics().setScrollFactor(0);
       particle.setDepth(103);
       particle.setPosition(x, y);
       particle.fillStyle(0xffd700, 0.9);
