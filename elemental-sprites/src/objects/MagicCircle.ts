@@ -28,6 +28,9 @@ export class MagicCircle {
   private isCasting = false;
   private castTimer = 0;
   private baseScale = 1;
+  private speedMultiplier = 1; // 旋转速度倍率 (施法加速时 >1)
+  private speedBoostTimer = 0; // 加速/反向持续时间
+  private isCracked = false; // 是否处于崩裂消散状态
 
   // 贴图模式标记
   private useTextureRings: boolean;
@@ -146,18 +149,18 @@ export class MagicCircle {
     }
   }
 
-  /** 施法联动 — 光柱喷射 + 魔法阵放大 */
+  /** 施法联动 — 光柱喷射 + 魔法阵微膨胀 + 随机特效 */
   triggerCast(element: ElementType): void {
     this.isCasting = true;
     this.castTimer = 400;
 
     const el = ELEMENTS[element];
 
-    // 魔法阵放大
+    // 魔法阵微膨胀 (幅度小)
     this.scene.tweens.add({
       targets: this.container,
-      scaleX: 1.4,
-      scaleY: 1.4,
+      scaleX: 1.12,
+      scaleY: 1.12,
       duration: 200,
       yoyo: true,
       ease: 'Quad.easeOut',
@@ -181,6 +184,86 @@ export class MagicCircle {
       alpha: 0,
       duration: 400,
       onComplete: () => this.lightPillar.setVisible(false),
+    });
+
+    // 随机施法特效 — 40% 概率触发其中一种，60% 静默旋转
+    if (this.isCracked) return; // 崩裂恢复期间不触发新特效
+
+    const roll = Math.random();
+    if (roll < 0.10) {
+      // 10%: 加速旋转
+      this.speedMultiplier = 3.0;
+      this.speedBoostTimer = 800;
+    } else if (roll < 0.20) {
+      // 10%: 反向旋转
+      this.speedMultiplier = -2.0;
+      this.speedBoostTimer = 800;
+    } else if (roll < 0.30) {
+      // 10%: 崩裂消散后恢复 (期间不再触发特效)
+      this.triggerCrackAndRecover(el.color);
+    } else if (roll < 0.40) {
+      // 10%: 随子弹飞走 — 魔法阵快速收缩后弹回
+      this.scene.tweens.add({
+        targets: this.container,
+        scaleX: 0.7,
+        scaleY: 0.7,
+        alpha: 0.3,
+        duration: 150,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+      });
+    }
+    // 60%: 无特效，安静旋转
+  }
+
+  /** 崩裂消散后恢复 — 碎裂粒子 + 淡出 + 延迟恢复 */
+  private triggerCrackAndRecover(color: number): void {
+    this.isCracked = true;
+    const cx = this.container.x;
+    const cy = this.container.y;
+
+    // 碎裂粒子 — 8 个碎片向外飞散
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const shard = this.scene.add.graphics();
+      shard.setDepth(4);
+      shard.setPosition(cx, cy);
+      shard.fillStyle(color, 0.8);
+      shard.fillCircle(0, 0, 2 + Math.random() * 2);
+      shard.fillStyle(0xffffff, 0.4);
+      shard.fillCircle(0, 0, 1);
+
+      const dist = 25 + Math.random() * 20;
+      this.scene.tweens.add({
+        targets: shard,
+        x: cx + Math.cos(angle) * dist,
+        y: cy + Math.sin(angle) * dist,
+        alpha: 0,
+        rotation: Math.random() * Math.PI * 2,
+        duration: 500 + Math.random() * 200,
+        ease: 'Quad.easeOut',
+        onComplete: () => shard.destroy(),
+      });
+    }
+
+    // 魔法阵淡出
+    this.scene.tweens.add({
+      targets: this.container,
+      alpha: 0.1,
+      duration: 300,
+      ease: 'Quad.easeOut',
+    });
+
+    // 800ms 后恢复
+    this.scene.tweens.add({
+      targets: this.container,
+      alpha: 1,
+      duration: 600,
+      delay: 400,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        this.isCracked = false;
+      },
     });
   }
 
@@ -260,9 +343,17 @@ export class MagicCircle {
   update(delta: number): void {
     const dt = delta / 1000;
 
+    // 速度倍率计时 (加速/反向旋转)
+    if (this.speedBoostTimer > 0) {
+      this.speedBoostTimer -= delta;
+      if (this.speedBoostTimer <= 0) {
+        this.speedMultiplier = 1;
+      }
+    }
+
     // 旋转圆环 (Image 和 Graphics 都支持 setRotation)
     for (let i = 0; i < this.rings.length; i++) {
-      this.rotationAngles[i] += this.config.rotationSpeeds[i] * dt;
+      this.rotationAngles[i] += this.config.rotationSpeeds[i] * this.speedMultiplier * dt;
       this.rings[i].setRotation(this.rotationAngles[i]);
     }
 
