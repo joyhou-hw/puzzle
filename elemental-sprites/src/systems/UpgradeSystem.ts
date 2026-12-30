@@ -36,12 +36,31 @@ export class UpgradeSystem {
     this.onUpgradeApplied = callback;
   }
 
+  /** 计算自适应缩放因子 — 根据屏幕短边 */
+  private getScaleFactor(): number {
+    const { width, height } = this.scene.scale;
+    const minDim = Math.min(width, height);
+    if (minDim < 360) return 0.65;
+    if (minDim < 480) return 0.75;
+    if (minDim < 720) return 0.85;
+    return 1.0;
+  }
+
+  /** 获取安全边距 — 移动端浏览器工具栏遮挡 */
+  private getSafeMargin(): number {
+    const { width, height } = this.scene.scale;
+    const shortSide = Math.min(width, height);
+    return Math.round(shortSide * 0.06);
+  }
+
   /** 显示三选一祝福选择 */
   showUpgradeChoices(stats: PlayerStats, onSelected: (blessing: BlessingConfig) => void): void {
     this.isPaused = true;
     this.scene.physics.world.pause();
 
     const { width, height } = this.scene.scale;
+    const sf = this.getScaleFactor();
+    const safeMargin = this.getSafeMargin();
     this.upgradeObjects = [];
 
     // 遮罩背景 — 直接添加到场景，不用 Container
@@ -66,14 +85,16 @@ export class UpgradeSystem {
       ease: 'Quad.easeOut',
     });
 
-    // 标题
+    // 标题 — 根据屏幕大小自适应
+    const titleFontSize = Math.round(32 * sf);
+    const titleY = Math.round(height * 0.12) + safeMargin;
     const title = this.scene.add
-      .text(width / 2, height * 0.15, '升级！选择一个祝福', {
-        fontSize: '32px',
+      .text(width / 2, titleY, '升级！选择一个祝福', {
+        fontSize: `${titleFontSize}px`,
         color: '#ffd700',
         fontStyle: 'bold',
         stroke: '#000000',
-        strokeThickness: 4,
+        strokeThickness: Math.max(2, Math.round(4 * sf)),
       })
       .setOrigin(0.5)
       .setDepth(101)
@@ -90,10 +111,11 @@ export class UpgradeSystem {
 
     // 技能点 + 技能树按钮
     const skillPoints = this.skillTreeManager.getSkillPoints();
+    let skillBtnY = titleY + Math.round(40 * sf);
     if (skillPoints > 0) {
       const spText = this.scene.add
-        .text(width / 2, height * 0.15 + 40, `可用技能点: ${skillPoints}`, {
-          fontSize: '18px',
+        .text(width / 2, titleY + Math.round(36 * sf), `可用技能点: ${skillPoints}`, {
+          fontSize: `${Math.round(18 * sf)}px`,
           color: '#ffd700',
         })
         .setOrigin(0.5)
@@ -101,12 +123,13 @@ export class UpgradeSystem {
         .setScrollFactor(0);
       this.upgradeObjects.push(spText);
 
+      skillBtnY = titleY + Math.round(66 * sf);
       const skillBtn = this.scene.add
-        .text(width / 2, height * 0.22, '打开技能树', {
-          fontSize: '16px',
+        .text(width / 2, skillBtnY, '打开技能树', {
+          fontSize: `${Math.round(16 * sf)}px`,
           color: '#ddccff',
           backgroundColor: '#2a1a4e',
-          padding: { x: 16, y: 6 },
+          padding: { x: Math.round(16 * sf), y: Math.round(6 * sf) },
         })
         .setOrigin(0.5)
         .setDepth(101)
@@ -126,12 +149,15 @@ export class UpgradeSystem {
 
     // 随机抽取 3 个祝福
     const choices = MathUtils.shuffle(BLESSINGS).slice(0, 3);
-    const cardWidth = 180;
-    const cardHeight = 240;
-    const spacing = 20;
+    // 卡片尺寸自适应 — 确保三张卡片+间距不超过屏幕宽度
+    const maxCardWidth = (width - safeMargin * 2 - 40) / 3 - 14; // 三卡间距
+    const cardWidth = Math.min(180 * sf, maxCardWidth);
+    const cardHeight = Math.min(240 * sf, height * 0.42);
+    const spacing = Math.round(20 * sf);
     const totalWidth = cardWidth * 3 + spacing * 2;
     const startX = (width - totalWidth) / 2 + cardWidth / 2;
-    const cardY = height * 0.5;
+    // 卡片垂直居中，但向下偏移避开标题区域
+    const cardY = Math.max(height * 0.5, skillBtnY + cardHeight / 2 + Math.round(20 * sf));
 
     choices.forEach((blessing, i) => {
       const x = startX + i * (cardWidth + spacing);
@@ -147,8 +173,8 @@ export class UpgradeSystem {
 
       // 名称
       const nameText = this.scene.add
-        .text(x, cardY - 80, blessing.name, {
-          fontSize: '20px',
+        .text(x, cardY - cardHeight * 0.33, blessing.name, {
+          fontSize: `${Math.round(20 * sf)}px`,
           color: '#ddccff',
           fontStyle: 'bold',
         })
@@ -160,8 +186,8 @@ export class UpgradeSystem {
 
       // 描述
       const descText = this.scene.add
-        .text(x, cardY + 10, blessing.description, {
-          fontSize: '14px',
+        .text(x, cardY + cardHeight * 0.04, blessing.description, {
+          fontSize: `${Math.round(14 * sf)}px`,
           color: '#aaaaaa',
           align: 'center',
           wordWrap: { width: cardWidth - 20 },
@@ -174,8 +200,8 @@ export class UpgradeSystem {
 
       // 图标
       const icon = this.scene.add
-        .image(x, cardY - 40, 'drop_element_rune')
-        .setScale(1.2)
+        .image(x, cardY - cardHeight * 0.17, 'drop_element_rune')
+        .setScale(1.2 * sf)
         .setTint(0x8a7cf0)
         .setDepth(102)
         .setScrollFactor(0)
@@ -205,8 +231,8 @@ export class UpgradeSystem {
       // 图标脉冲
       this.scene.tweens.add({
         targets: icon,
-        scaleX: 1.4,
-        scaleY: 1.4,
+        scaleX: 1.4 * sf,
+        scaleY: 1.4 * sf,
         duration: 800,
         yoyo: true,
         repeat: -1,
@@ -257,6 +283,8 @@ export class UpgradeSystem {
     this.scene.physics.world.pause();
 
     const { width, height } = this.scene.scale;
+    const sf = this.getScaleFactor();
+    const safeMargin = this.getSafeMargin();
     this.skillTreeObjects = [];
 
     const bg = this.scene.add
@@ -266,21 +294,27 @@ export class UpgradeSystem {
       .setScrollFactor(0);
     this.skillTreeObjects.push(bg);
 
-    // 面板背景
-    const panelW = Math.min(width - 40, 720);
-    const panelH = Math.min(height - 40, 500);
+    // 面板背景 — 自适应屏幕，留出安全边距
+    const panelW = Math.min(width - safeMargin * 2, 720 * sf);
+    const panelH = Math.min(height - safeMargin * 2, 500 * sf);
+    const panelCX = width / 2;
+    const panelCY = height / 2;
     const panel = this.scene.add
-      .rectangle(width / 2, height / 2, panelW, panelH, 0x1a1a2e, 0.98)
+      .rectangle(panelCX, panelCY, panelW, panelH, 0x1a1a2e, 0.98)
       .setStrokeStyle(2, 0x6a5acd)
       .setDepth(101)
       .setScrollFactor(0)
       .setOrigin(0.5);
     this.skillTreeObjects.push(panel);
 
+    // 面板边界
+    const panelLeft = panelCX - panelW / 2;
+    const panelTop = panelCY - panelH / 2;
+
     // 标题
     const title = this.scene.add
-      .text(width / 2, height / 2 - panelH / 2 + 30, '技能树', {
-        fontSize: '28px',
+      .text(panelCX, panelTop + Math.round(28 * sf), '技能树', {
+        fontSize: `${Math.round(28 * sf)}px`,
         color: '#8a7cf0',
         fontStyle: 'bold',
       })
@@ -292,8 +326,8 @@ export class UpgradeSystem {
     // 技能点
     const sp = this.skillTreeManager.getSkillPoints();
     const spText = this.scene.add
-      .text(width / 2, height / 2 - panelH / 2 + 60, `可用技能点: ${sp}`, {
-        fontSize: '18px',
+      .text(panelCX, panelTop + Math.round(56 * sf), `可用技能点: ${sp}`, {
+        fontSize: `${Math.round(18 * sf)}px`,
         color: '#ffd700',
       })
       .setOrigin(0.5)
@@ -315,14 +349,19 @@ export class UpgradeSystem {
     };
 
     const colWidth = panelW / 3;
-    const startY = height / 2 - panelH / 2 + 90;
+    const startY = panelTop + Math.round(84 * sf);
+    // 节点间距自适应 — 5个节点 + 标题 + 关闭按钮需在面板内
+    const closeBtnH = Math.round(40 * sf);
+    const availableH = panelH - Math.round(84 * sf) - closeBtnH - Math.round(20 * sf);
+    const nodeSpacing = Math.min(65 * sf, availableH / 5);
+    const nodeH = Math.min(55 * sf, nodeSpacing * 0.85);
 
     paths.forEach((path, colIdx) => {
-      const colX = width / 2 - panelW / 2 + colWidth * (colIdx + 0.5);
+      const colX = panelLeft + colWidth * (colIdx + 0.5);
 
       const pathTitle = this.scene.add
         .text(colX, startY, pathNames[path], {
-          fontSize: '16px',
+          fontSize: `${Math.round(16 * sf)}px`,
           color: '#' + pathColors[path].toString(16).padStart(6, '0'),
           fontStyle: 'bold',
         })
@@ -333,7 +372,7 @@ export class UpgradeSystem {
 
       const nodes = this.skillTreeManager.getNodesByPath(path);
       nodes.forEach((node, tierIdx) => {
-        const nodeY = startY + 30 + tierIdx * 65;
+        const nodeY = startY + Math.round(24 * sf) + tierIdx * nodeSpacing;
         const isAllocated = this.skillTreeManager.isAllocated(node.id);
         const canAlloc = this.skillTreeManager.canAllocate(node.id);
 
@@ -348,7 +387,7 @@ export class UpgradeSystem {
         }
 
         const nodeBg = this.scene.add
-          .rectangle(colX, nodeY, colWidth - 30, 55, nodeColor, 0.9)
+          .rectangle(colX, nodeY, colWidth - Math.round(20 * sf), nodeH, nodeColor, 0.9)
           .setStrokeStyle(2, borderColor)
           .setDepth(102)
           .setScrollFactor(0)
@@ -356,8 +395,8 @@ export class UpgradeSystem {
         this.skillTreeObjects.push(nodeBg);
 
         const nodeName = this.scene.add
-          .text(colX, nodeY - 12, node.name, {
-            fontSize: '13px',
+          .text(colX, nodeY - nodeH * 0.22, node.name, {
+            fontSize: `${Math.round(13 * sf)}px`,
             color: isAllocated ? '#ffffff' : '#ddccff',
             fontStyle: 'bold',
           })
@@ -367,9 +406,10 @@ export class UpgradeSystem {
         this.skillTreeObjects.push(nodeName);
 
         const nodeDesc = this.scene.add
-          .text(colX, nodeY + 6, node.description, {
-            fontSize: '11px',
+          .text(colX, nodeY + nodeH * 0.12, node.description, {
+            fontSize: `${Math.round(11 * sf)}px`,
             color: isAllocated ? '#ddccff' : '#888899',
+            wordWrap: { width: colWidth - Math.round(30 * sf) },
           })
           .setOrigin(0.5)
           .setDepth(103)
@@ -394,8 +434,9 @@ export class UpgradeSystem {
 
         // 连接线
         if (tierIdx < nodes.length - 1) {
+          const lineH = nodeSpacing - nodeH;
           const line = this.scene.add
-            .rectangle(colX, nodeY + 32, 2, 30, isAllocated ? pathColors[path] : 0x4a4a6e, 0.5)
+            .rectangle(colX, nodeY + nodeH / 2 + lineH / 2, 2, lineH, isAllocated ? pathColors[path] : 0x4a4a6e, 0.5)
             .setDepth(101)
             .setScrollFactor(0);
           this.skillTreeObjects.push(line);
@@ -405,11 +446,11 @@ export class UpgradeSystem {
 
     // 关闭按钮
     const closeBtn = this.scene.add
-      .text(width / 2, height / 2 + panelH / 2 - 25, '关闭', {
-        fontSize: '18px',
+      .text(panelCX, panelTop + panelH - Math.round(24 * sf), '关闭', {
+        fontSize: `${Math.round(18 * sf)}px`,
         color: '#ffffff',
         backgroundColor: '#6a5acd',
-        padding: { x: 24, y: 8 },
+        padding: { x: Math.round(24 * sf), y: Math.round(8 * sf) },
       })
       .setOrigin(0.5)
       .setDepth(102)
