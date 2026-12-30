@@ -65,7 +65,7 @@ export class MagicCircle {
         ring.setBlendMode(Phaser.BlendModes.ADD);
         ring.setAlpha(0.9); // 提高透明度
         ring.setDepth(3 + i);
-        ring.setScale(1.5); // 放大确保可见
+        ring.setScale(1.3); // 适中放大确保可见
         this.rings.push(ring);
       } else {
         const ring = scene.add.graphics();
@@ -116,20 +116,6 @@ export class MagicCircle {
 
       ring.fillStyle(color, 1);
       ring.fillCircle(px, py, Math.max(1.5, dotSize));
-    }
-
-    // 内侧连接线（仅外环）
-    if (index === 0) {
-      const innerR = r * 0.6;
-      ring.lineStyle(1.5, color, 0.4);
-      for (let i = 0; i < 6; i++) {
-        const a1 = (i / 6) * Math.PI * 2;
-        const a2 = ((i + 2) / 6) * Math.PI * 2;
-        ring.beginPath();
-        ring.moveTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
-        ring.lineTo(Math.cos(a2) * innerR, Math.sin(a2) * innerR);
-        ring.strokePath();
-      }
     }
   }
 

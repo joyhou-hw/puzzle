@@ -280,24 +280,29 @@ export class SpriteStateController {
     // 魔法阵光柱
     this.magicCircle.triggerCast(this.player.stats.currentElement);
 
-    // 核心球 scale -> 1.08 -> 1 (小幅震颤，不过大)
+    // 核心球透明度闪烁 (不缩放)
     this.scene.tweens.add({
       targets: coreSphere,
-      scaleX: 1.08,
-      scaleY: 1.08,
+      alpha: 0.4,
+      duration: 60,
+      yoyo: true,
+      repeat: 1,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        (coreSphere as Phaser.GameObjects.Image).setAlpha(1);
+      },
+    });
+
+    // 能量壳层扩散波 — 仅透明度变化，不缩放
+    this.scene.tweens.add({
+      targets: energyShell,
+      alpha: 0.6,
       duration: 120,
       yoyo: true,
       ease: 'Quad.easeOut',
-    });
-
-    // 能量壳 scale -> 1.15 -> 1 扩散波 (减小幅度)
-    this.scene.tweens.add({
-      targets: energyShell,
-      scaleX: 1.15,
-      scaleY: 1.15,
-      duration: 180,
-      yoyo: true,
-      ease: 'Quad.easeOut',
+      onComplete: () => {
+        (energyShell as Phaser.GameObjects.Image).setAlpha(1);
+      },
     });
   }
 

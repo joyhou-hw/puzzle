@@ -114,8 +114,8 @@ export class MenuScene extends Phaser.Scene {
   private getSafeBottom(): number {
     const { width, height } = this.scale;
     const shortSide = Math.min(width, height);
-    // 安全底部边距 = 短边的8%（覆盖大多数浏览器工具栏高度）
-    const safeMargin = Math.round(shortSide * 0.08);
+    // 安全底部边距 = 短边的12%（覆盖大多数浏览器工具栏高度+状态栏）
+    const safeMargin = Math.round(shortSide * 0.12);
     return height - safeMargin;
   }
 

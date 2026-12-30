@@ -38,10 +38,25 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        overflow: hidden;
       }
       canvas {
         display: block;
         touch-action: none;
+      }
+      /* 竖屏时旋转整个游戏画布，让游戏始终以横屏渲染 */
+      @media screen and (orientation: portrait) {
+        #game-container {
+          transform: rotate(90deg);
+          transform-origin: center center;
+          width: 100vh;
+          height: 100vw;
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          margin-top: calc(-50vh);
+          margin-left: calc(-50vw);
+        }
       }
       /* 加载提示 */
       #loading {
@@ -54,7 +69,7 @@
         text-align: center;
       }
     </style>
-    <script type="module" crossorigin src="./assets/index-B_MZ4zIC.js"></script>
+    <script type="module" crossorigin src="./assets/index-tHy0innh.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/phaser-Hugelcu1.js">
   </head>
   <body>

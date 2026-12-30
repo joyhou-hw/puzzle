@@ -5,12 +5,15 @@ import { MenuScene } from './scenes/MenuScene';
 import { GameScene } from './scenes/GameScene';
 import { SettingsScene } from './scenes/SettingsScene';
 
-// Phaser 游戏配置
+// Phaser 游戏配置 — 始终以横屏尺寸初始化 (宽 > 高)
+const initialW = Math.max(window.innerWidth, window.innerHeight);
+const initialH = Math.min(window.innerWidth, window.innerHeight);
+
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game-container',
-  width: window.innerWidth,
-  height: window.innerHeight,
+  width: initialW,
+  height: initialH,
   backgroundColor: '#0a0a1a',
   physics: {
     default: 'arcade',
@@ -45,26 +48,29 @@ function showError(msg: string): void {
 
 try {
   // 创建游戏实例
-  const game = new Phaser.Game(config);
+const game = new Phaser.Game(config);
 
-  // 窗口大小变化时自动调整
-  window.addEventListener('resize', () => {
-    game.scale.resize(window.innerWidth, window.innerHeight);
-  });
+/** 始终以横屏尺寸调整画布 (宽 > 高) */
+function resizeToLandscape(): void {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const lw = Math.max(vw, vh);
+  const lh = Math.min(vw, vh);
+  game.scale.resize(lw, lh);
+}
 
-  // 屏幕旋转（移动端）— 旋转后重新调整画布
-  window.addEventListener('orientationchange', () => {
-    setTimeout(() => {
-      game.scale.resize(window.innerWidth, window.innerHeight);
-    }, 100);
-  });
+// 窗口大小变化时自动调整
+window.addEventListener('resize', resizeToLandscape);
 
-  // 可视视口变化（折叠屏展开/收起、地址栏隐藏等）
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', () => {
-      game.scale.resize(window.visualViewport!.width, window.visualViewport!.height);
-    });
-  }
+// 屏幕旋转（移动端）— 旋转后重新调整画布
+window.addEventListener('orientationchange', () => {
+  setTimeout(resizeToLandscape, 100);
+});
+
+// 可视视口变化（折叠屏展开/收起、地址栏隐藏等）
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', resizeToLandscape);
+}
 
   // Phaser 就绪后隐藏加载提示
   game.events.once('ready', () => {

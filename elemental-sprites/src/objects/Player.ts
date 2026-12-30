@@ -41,7 +41,8 @@ export class Player {
   private useTextureAura: boolean;
 
   // 视觉缩放因子 — 与构造函数中一致
-  private readonly visualScale = 0.38;
+  // 核心球 visualScale=0.35, 魔法阵 radius=52, 两者比例清晰
+  private readonly visualScale = 0.35;
 
   // 动画参数
   private floatBase = 0;
@@ -434,15 +435,21 @@ export class Player {
       ease: 'Quad.easeOut',
     });
 
-    // 核心球微缩放 — 小幅震颤，不过大
+    // 核心球透明度闪烁 (不缩放)
     this.scene.tweens.add({
       targets: this.coreSphere,
-      scaleX: this.visualScale * 1.15,
-      scaleY: this.visualScale * 1.15,
-      duration: 100,
+      alpha: 0.3,
+      duration: 60,
       yoyo: true,
+      repeat: 1,
       ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.coreSphere.setAlpha(1);
+      },
     });
+
+    // 星形爆炸特效 — 6-8 个粒子向四周炸开
+    this.createStarBurst();
 
     // 随机后坐力效果 — 30% 概率触发
     if (Math.random() < 0.3) {
@@ -457,6 +464,40 @@ export class Player {
         duration: 80,
         yoyo: true,
         ease: 'Quad.easeOut',
+      });
+    }
+  }
+
+  /** 创建星形爆炸特效 — 粒子从球体中心向四周炸开 */
+  private createStarBurst(): void {
+    const x = this.sprite.x;
+    const y = this.sprite.y;
+    const count = 6 + Math.floor(Math.random() * 3); // 6-8 个粒子
+    const color = this.currentElementColor;
+
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+      const dist = 20 + Math.random() * 15;
+      const targetX = x + Math.cos(angle) * dist;
+      const targetY = y + Math.sin(angle) * dist;
+
+      // 使用 Graphics 绘制小星形粒子
+      const particle = this.scene.add.graphics();
+      particle.setDepth(11);
+      particle.fillStyle(color, 0.9);
+      particle.fillCircle(0, 0, 2 + Math.random() * 2);
+      particle.fillStyle(0xffffff, 0.6);
+      particle.fillCircle(0, 0, 1);
+      particle.setPosition(x, y);
+
+      this.scene.tweens.add({
+        targets: particle,
+        x: targetX,
+        y: targetY,
+        alpha: 0,
+        duration: 250 + Math.random() * 100,
+        ease: 'Quad.easeOut',
+        onComplete: () => particle.destroy(),
       });
     }
   }
