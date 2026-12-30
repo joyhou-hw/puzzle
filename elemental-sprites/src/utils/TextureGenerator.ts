@@ -268,10 +268,21 @@ export class TextureGenerator {
     // 敌人弹幕
     this.createProjectileTexture(scene, 'enemy_bolt', 0xff4444, 6);
 
-    // 爆炸效果
+    // 爆炸效果 — 全部14种元素
     this.createGlowCircle(scene, 'explosion_fire', 40, 0xff6b3d, 0.5);
     this.createGlowCircle(scene, 'explosion_water', 30, 0x4db8ff, 0.5);
+    this.createGlowCircle(scene, 'explosion_wind', 28, 0x7dffae, 0.5);
     this.createGlowCircle(scene, 'explosion_lightning', 35, 0xffee4d, 0.5);
+    this.createGlowCircle(scene, 'explosion_ice', 32, 0x88ddff, 0.5);
+    this.createGlowCircle(scene, 'explosion_light', 34, 0xfff8dc, 0.5);
+    this.createGlowCircle(scene, 'explosion_dark', 33, 0x6a0dad, 0.5);
+    this.createGlowCircle(scene, 'explosion_earth', 36, 0xc8a060, 0.5);
+    this.createGlowCircle(scene, 'explosion_metal', 30, 0xdaa520, 0.5);
+    this.createGlowCircle(scene, 'explosion_life', 34, 0xff5577, 0.5);
+    this.createGlowCircle(scene, 'explosion_chaos', 38, 0xff00ff, 0.5);
+    this.createGlowCircle(scene, 'explosion_wither', 36, 0x8b0000, 0.5);
+    this.createGlowCircle(scene, 'explosion_soul', 32, 0x9932cc, 0.5);
+    this.createGlowCircle(scene, 'explosion_blood', 36, 0xcc1100, 0.5);
     this.createGlowCircle(scene, 'explosion_generic', 25, 0xffffff, 0.5);
   }
 }

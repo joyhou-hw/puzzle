@@ -80,11 +80,11 @@ export class TouchJoystick {
 
   /**
    * 创建所有触控控件 — 始终横向布局
+   * 摇杆在左下，发射/武器/元素按钮在右下横向排开
+   * 竖屏时也用横向布局（玩家横握手机双手操作）
    */
   private createControls(): void {
     const { width, height } = this.scene.scale;
-
-    // 始终使用横向布局（即使竖屏也用横向排布）
     const margin = 70;
 
     // 左下虚拟摇杆 — 始终可见的半透明底盘
@@ -97,28 +97,36 @@ export class TouchJoystick {
     this.moveBase.setDepth(50);
     this.moveBase.setScrollFactor(0);
     this.drawMoveBase(this.moveDefaultX, this.moveDefaultY);
-    // 底盘始终可见（半透明提示）
 
     this.moveKnob = this.scene.add.graphics();
     this.moveKnob.setDepth(51);
     this.moveKnob.setScrollFactor(0);
     this.drawMoveKnob();
     this.moveKnob.setPosition(this.moveDefaultX, this.moveDefaultY);
-    // 旋钮始终可见（半透明提示）
 
-    // 右下发射按钮（大圆形）
+    // 右下按钮区 — 横向排布：元素 | 武器 | 发射
+    // 按从左到右排列，发射按钮在最右（最顺手位置）
     const fireRadius = 35;
+    const smallRadius = 24;
+    const btnSpacing = 62; // 按钮间距
+
+    // 发射按钮 — 最右下
     const fireX = width - margin;
     const fireY = height - margin;
+
+    // 武器按钮 — 发射按钮左侧
+    const weaponX = fireX - btnSpacing - smallRadius;
+    const weaponY = fireY;
+
+    // 元素按钮 — 武器按钮左侧
+    const elementX = weaponX - btnSpacing;
+    const elementY = fireY;
+
     this.fireButton = this.scene.add.graphics();
     this.fireButton.setDepth(50);
     this.fireButton.setScrollFactor(0);
     this.drawFireButton(fireX, fireY, false, fireRadius);
 
-    // 武器切换按钮（发射按钮左侧）
-    const smallRadius = 24;
-    const weaponX = width - margin - 82;
-    const weaponY = height - margin - 18;
     this.weaponButton = this.scene.add.graphics();
     this.weaponButton.setDepth(50);
     this.weaponButton.setScrollFactor(0);
@@ -134,9 +142,6 @@ export class TouchJoystick {
       .setDepth(51)
       .setScrollFactor(0);
 
-    // 元素切换按钮（发射按钮左上方）
-    const elementX = width - margin - 82;
-    const elementY = height - margin - 72;
     this.elementButton = this.scene.add.graphics();
     this.elementButton.setDepth(50);
     this.elementButton.setScrollFactor(0);
