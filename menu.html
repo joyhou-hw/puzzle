@@ -66,6 +66,8 @@ html, body {
 .game-card[data-game="sudoku"] { --card-color: #f0a020; --card-color2: #ef5b5b; }
 .game-card[data-game="lianliankan"] { --card-color: #50b0c8; --card-color2: #9050d0; }
 .game-card[data-game="match3"] { --card-color: #FF6B81; --card-color2: #9B59B6; }
+.game-card[data-game="tangram"] { --card-color: #4ecdc4; --card-color2: #44a08d; }
+.game-card[data-game="elemental"] { --card-color: #8a7cf0; --card-color2: #6a5acd; }
 .footer { flex: 0 0 auto; padding-top: 6px; font-size: 10px; color: var(--text-muted); opacity: 0.5; }
 </style>
 </head>
@@ -115,7 +117,23 @@ html, body {
     </div>
     <div class="card-arrow">›</div>
   </a>
+  <a class="game-card" data-game="tangram" href="tangram.html">
+    <div class="card-icon">🔮</div>
+    <div class="card-body">
+      <div class="card-title">钻石宝石拼图</div>
+      <div class="card-desc">WebGL 版本 · 风筝形平铺 · 传送链</div>
+    </div>
+    <div class="card-arrow">›</div>
+  </a>
+  <a class="game-card" data-game="elemental" href="elemental-sprites/dist/index.html">
+    <div class="card-icon">⚡</div>
+    <div class="card-body">
+      <div class="card-title">元素精灵</div>
+      <div class="card-desc">魔法射击 · Phaser 3 · Roguelite</div>
+    </div>
+    <div class="card-arrow">›</div>
+  </a>
 </div>
-<div class="footer">Powered by PixiJS · WebGL</div>
+<div class="footer">Powered by PixiJS & Phaser · WebGL</div>
 </body>
 </html>
