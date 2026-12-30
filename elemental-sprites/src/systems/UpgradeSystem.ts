@@ -6,16 +6,18 @@ import { SkillTreeManager, SKILL_TREE_DATA } from './SkillTree';
 
 /**
  * 升级系统 — 管理三选一祝福 + 技能树面板
- * Iter3: 技能树接入升级系统，升级时可选择祝福或分配技能点
  *
- * 重要：所有UI元素必须 setScrollFactor(0)，否则相机偏移后面板会跑到世界坐标中，
- * 导致玩家看不到升级面板而游戏卡死（困难/专家模式下才会弹出此面板）。
+ * 重要：
+ * 1. 所有UI元素必须 setScrollFactor(0)，否则相机偏移后面板跑到世界坐标中
+ * 2. 不使用 Container 包装可交互元素 — Container 会干扰 Phaser 输入系统
+ *    导致子元素的 setInteractive 失效（卡片无法点击）
+ * 3. setInteractive 必须在元素可见(alpha>0)后调用，alpha=0 时输入注册可能失效
  */
 export class UpgradeSystem {
   private scene: Phaser.Scene;
   private onUpgradeApplied: (() => void) | null = null;
-  private upgradeOverlay: Phaser.GameObjects.Container | null = null;
-  private skillTreeOverlay: Phaser.GameObjects.Container | null = null;
+  private upgradeObjects: Phaser.GameObjects.GameObject[] = [];
+  private skillTreeObjects: Phaser.GameObjects.GameObject[] = [];
   private isPaused = false;
   private skillTreeManager: SkillTreeManager;
 
@@ -37,27 +39,26 @@ export class UpgradeSystem {
   /** 显示三选一祝福选择 */
   showUpgradeChoices(stats: PlayerStats, onSelected: (blessing: BlessingConfig) => void): void {
     this.isPaused = true;
-    // 只暂停物理世界，不暂停场景，否则卡片无法点击
     this.scene.physics.world.pause();
 
     const { width, height } = this.scene.scale;
+    this.upgradeObjects = [];
 
-    // 遮罩 — 容器本身设置 scrollFactor(0)，子元素继承
-    const overlay = this.scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
-    this.upgradeOverlay = overlay;
-
+    // 遮罩背景 — 直接添加到场景，不用 Container
     const bg = this.scene.add
       .rectangle(0, 0, width, height, 0x000000, 0.8)
       .setOrigin(0)
-      .setDepth(100);
-    overlay.add(bg);
+      .setDepth(100)
+      .setScrollFactor(0);
+    this.upgradeObjects.push(bg);
 
-    // 升级弹出动画 — 全屏闪光
+    // 全屏闪光
     const flash = this.scene.add
       .rectangle(0, 0, width, height, 0xffd700, 0.4)
       .setOrigin(0)
-      .setDepth(100);
-    overlay.add(flash);
+      .setDepth(100)
+      .setScrollFactor(0);
+    this.upgradeObjects.push(flash);
     this.scene.tweens.add({
       targets: flash,
       alpha: 0,
@@ -65,7 +66,7 @@ export class UpgradeSystem {
       ease: 'Quad.easeOut',
     });
 
-    // 标题 — 从上方弹入
+    // 标题
     const title = this.scene.add
       .text(width / 2, height * 0.15, '升级！选择一个祝福', {
         fontSize: '32px',
@@ -76,8 +77,9 @@ export class UpgradeSystem {
       })
       .setOrigin(0.5)
       .setDepth(101)
+      .setScrollFactor(0)
       .setScale(0);
-    overlay.add(title);
+    this.upgradeObjects.push(title);
     this.scene.tweens.add({
       targets: title,
       scaleX: 1,
@@ -86,7 +88,7 @@ export class UpgradeSystem {
       ease: 'Back.easeOut',
     });
 
-    // 技能点显示
+    // 技能点 + 技能树按钮
     const skillPoints = this.skillTreeManager.getSkillPoints();
     if (skillPoints > 0) {
       const spText = this.scene.add
@@ -95,10 +97,10 @@ export class UpgradeSystem {
           color: '#ffd700',
         })
         .setOrigin(0.5)
-        .setDepth(101);
-      overlay.add(spText);
+        .setDepth(101)
+        .setScrollFactor(0);
+      this.upgradeObjects.push(spText);
 
-      // 技能树按钮
       const skillBtn = this.scene.add
         .text(width / 2, height * 0.22, '打开技能树', {
           fontSize: '16px',
@@ -107,8 +109,9 @@ export class UpgradeSystem {
           padding: { x: 16, y: 6 },
         })
         .setOrigin(0.5)
-        .setDepth(101);
-      overlay.add(skillBtn);
+        .setDepth(101)
+        .setScrollFactor(0);
+      this.upgradeObjects.push(skillBtn);
 
       skillBtn.setInteractive({ useHandCursor: true });
       skillBtn.on('pointerover', () => skillBtn.setStyle({ backgroundColor: '#3a2a6e' }));
@@ -116,7 +119,6 @@ export class UpgradeSystem {
       skillBtn.on('pointerdown', () => {
         this.closeUpgrade();
         this.showSkillTreePanel(stats, () => {
-          // 技能树关闭后重新显示祝福选择
           this.showUpgradeChoices(stats, onSelected);
         });
       });
@@ -134,28 +136,17 @@ export class UpgradeSystem {
     choices.forEach((blessing, i) => {
       const x = startX + i * (cardWidth + spacing);
 
-      // 卡片背景
+      // 卡片背景 — 初始可见，用 scale 动画弹入
       const card = this.scene.add
         .rectangle(x, cardY, cardWidth, cardHeight, 0x1a1a2e, 0.95)
         .setStrokeStyle(2, 0x6a5acd)
         .setDepth(101)
-        .setScale(0)
-        .setAlpha(0);
-      overlay.add(card);
-
-      // 卡片弹入动画
-      this.scene.tweens.add({
-        targets: card,
-        scaleX: 1,
-        scaleY: 1,
-        alpha: 0.95,
-        duration: 400,
-        delay: 200 + i * 120,
-        ease: 'Back.easeOut',
-      });
+        .setScrollFactor(0)
+        .setScale(0);
+      this.upgradeObjects.push(card);
 
       // 名称
-      const name = this.scene.add
+      const nameText = this.scene.add
         .text(x, cardY - 80, blessing.name, {
           fontSize: '20px',
           color: '#ddccff',
@@ -163,11 +154,12 @@ export class UpgradeSystem {
         })
         .setOrigin(0.5)
         .setDepth(102)
+        .setScrollFactor(0)
         .setAlpha(0);
-      overlay.add(name);
+      this.upgradeObjects.push(nameText);
 
       // 描述
-      const desc = this.scene.add
+      const descText = this.scene.add
         .text(x, cardY + 10, blessing.description, {
           fontSize: '14px',
           color: '#aaaaaa',
@@ -176,28 +168,41 @@ export class UpgradeSystem {
         })
         .setOrigin(0.5)
         .setDepth(102)
+        .setScrollFactor(0)
         .setAlpha(0);
-      overlay.add(desc);
+      this.upgradeObjects.push(descText);
 
-      // 图标（用颜色圆代替）
+      // 图标
       const icon = this.scene.add
         .image(x, cardY - 40, 'drop_element_rune')
         .setScale(1.2)
         .setTint(0x8a7cf0)
         .setDepth(102)
+        .setScrollFactor(0)
         .setAlpha(0);
-      overlay.add(icon);
+      this.upgradeObjects.push(icon);
 
-      // 文字和图标延迟淡入
+      // 卡片弹入动画 — scale 从 0 到 1
+      const enterDelay = 200 + i * 120;
       this.scene.tweens.add({
-        targets: [name, desc, icon],
+        targets: card,
+        scaleX: 1,
+        scaleY: 1,
+        duration: 400,
+        delay: enterDelay,
+        ease: 'Back.easeOut',
+      });
+
+      // 文字和图标淡入
+      this.scene.tweens.add({
+        targets: [nameText, descText, icon],
         alpha: 1,
         duration: 300,
         delay: 400 + i * 120,
         ease: 'Quad.easeOut',
       });
 
-      // 图标脉冲动画
+      // 图标脉冲
       this.scene.tweens.add({
         targets: icon,
         scaleX: 1.4,
@@ -208,39 +213,39 @@ export class UpgradeSystem {
         ease: 'Sine.easeInOut',
       });
 
-      // 交互
-      card.setInteractive({ useHandCursor: true });
-      card.on('pointerover', () => {
-        card.setFillStyle(0x2a2a4e, 1);
-        card.setStrokeStyle(3, 0xffd700);
-        this.scene.tweens.add({
-          targets: card,
-          scaleX: 1.05,
-          scaleY: 1.05,
-          duration: 100,
-          ease: 'Quad.easeOut',
+      // 交互 — 在弹入动画完成后设置，避免 scale=0 时 hitArea 异常
+      this.scene.time.delayedCall(enterDelay + 450, () => {
+        card.setInteractive({ useHandCursor: true });
+        card.on('pointerover', () => {
+          card.setFillStyle(0x2a2a4e, 1);
+          card.setStrokeStyle(3, 0xffd700);
+          this.scene.tweens.add({
+            targets: card,
+            scaleX: 1.05,
+            scaleY: 1.05,
+            duration: 100,
+            ease: 'Quad.easeOut',
+          });
         });
-      });
-      card.on('pointerout', () => {
-        card.setFillStyle(0x1a1a2e, 0.95);
-        card.setStrokeStyle(2, 0x6a5acd);
-        this.scene.tweens.add({
-          targets: card,
-          scaleX: 1,
-          scaleY: 1,
-          duration: 100,
-          ease: 'Quad.easeOut',
+        card.on('pointerout', () => {
+          card.setFillStyle(0x1a1a2e, 0.95);
+          card.setStrokeStyle(2, 0x6a5acd);
+          this.scene.tweens.add({
+            targets: card,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 100,
+            ease: 'Quad.easeOut',
+          });
         });
-      });
-      card.on('pointerdown', () => {
-        // 选择特效 — 金色光波扩散
-        this.showSelectionEffect(x, cardY);
-
-        this.applyBlessing(stats, blessing);
-        // 延迟关闭让特效播放
-        this.scene.time.delayedCall(300, () => {
-          this.closeUpgrade();
-          onSelected(blessing);
+        card.on('pointerdown', () => {
+          // 选择特效
+          this.showSelectionEffect(x, cardY);
+          this.applyBlessing(stats, blessing);
+          this.scene.time.delayedCall(300, () => {
+            this.closeUpgrade();
+            onSelected(blessing);
+          });
         });
       });
     });
@@ -252,14 +257,14 @@ export class UpgradeSystem {
     this.scene.physics.world.pause();
 
     const { width, height } = this.scene.scale;
-    const overlay = this.scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
-    this.skillTreeOverlay = overlay;
+    this.skillTreeObjects = [];
 
     const bg = this.scene.add
       .rectangle(0, 0, width, height, 0x000000, 0.85)
       .setOrigin(0)
-      .setDepth(100);
-    overlay.add(bg);
+      .setDepth(100)
+      .setScrollFactor(0);
+    this.skillTreeObjects.push(bg);
 
     // 面板背景
     const panelW = Math.min(width - 40, 720);
@@ -268,8 +273,9 @@ export class UpgradeSystem {
       .rectangle(width / 2, height / 2, panelW, panelH, 0x1a1a2e, 0.98)
       .setStrokeStyle(2, 0x6a5acd)
       .setDepth(101)
+      .setScrollFactor(0)
       .setOrigin(0.5);
-    overlay.add(panel);
+    this.skillTreeObjects.push(panel);
 
     // 标题
     const title = this.scene.add
@@ -279,8 +285,9 @@ export class UpgradeSystem {
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
-      .setDepth(102);
-    overlay.add(title);
+      .setDepth(102)
+      .setScrollFactor(0);
+    this.skillTreeObjects.push(title);
 
     // 技能点
     const sp = this.skillTreeManager.getSkillPoints();
@@ -290,8 +297,9 @@ export class UpgradeSystem {
         color: '#ffd700',
       })
       .setOrigin(0.5)
-      .setDepth(102);
-    overlay.add(spText);
+      .setDepth(102)
+      .setScrollFactor(0);
+    this.skillTreeObjects.push(spText);
 
     // 三条路径
     const paths: SkillTreePath[] = ['element', 'combat', 'survival'];
@@ -312,7 +320,6 @@ export class UpgradeSystem {
     paths.forEach((path, colIdx) => {
       const colX = width / 2 - panelW / 2 + colWidth * (colIdx + 0.5);
 
-      // 路径标题
       const pathTitle = this.scene.add
         .text(colX, startY, pathNames[path], {
           fontSize: '16px',
@@ -320,18 +327,16 @@ export class UpgradeSystem {
           fontStyle: 'bold',
         })
         .setOrigin(0.5)
-        .setDepth(102);
-      overlay.add(pathTitle);
+        .setDepth(102)
+        .setScrollFactor(0);
+      this.skillTreeObjects.push(pathTitle);
 
-      // 5层节点
       const nodes = this.skillTreeManager.getNodesByPath(path);
       nodes.forEach((node, tierIdx) => {
         const nodeY = startY + 30 + tierIdx * 65;
-
         const isAllocated = this.skillTreeManager.isAllocated(node.id);
         const canAlloc = this.skillTreeManager.canAllocate(node.id);
 
-        // 节点背景
         let nodeColor = 0x2a2a3e;
         let borderColor = 0x4a4a6e;
         if (isAllocated) {
@@ -346,10 +351,10 @@ export class UpgradeSystem {
           .rectangle(colX, nodeY, colWidth - 30, 55, nodeColor, 0.9)
           .setStrokeStyle(2, borderColor)
           .setDepth(102)
+          .setScrollFactor(0)
           .setOrigin(0.5);
-        overlay.add(nodeBg);
+        this.skillTreeObjects.push(nodeBg);
 
-        // 节点名
         const nodeName = this.scene.add
           .text(colX, nodeY - 12, node.name, {
             fontSize: '13px',
@@ -357,20 +362,20 @@ export class UpgradeSystem {
             fontStyle: 'bold',
           })
           .setOrigin(0.5)
-          .setDepth(103);
-        overlay.add(nodeName);
+          .setDepth(103)
+          .setScrollFactor(0);
+        this.skillTreeObjects.push(nodeName);
 
-        // 节点描述
         const nodeDesc = this.scene.add
           .text(colX, nodeY + 6, node.description, {
             fontSize: '11px',
             color: isAllocated ? '#ddccff' : '#888899',
           })
           .setOrigin(0.5)
-          .setDepth(103);
-        overlay.add(nodeDesc);
+          .setDepth(103)
+          .setScrollFactor(0);
+        this.skillTreeObjects.push(nodeDesc);
 
-        // 交互
         if (canAlloc) {
           nodeBg.setInteractive({ useHandCursor: true });
           nodeBg.on('pointerover', () => {
@@ -382,18 +387,18 @@ export class UpgradeSystem {
           nodeBg.on('pointerdown', () => {
             this.skillTreeManager.allocate(node.id);
             this.applySkillNodeEffects(stats);
-            // 刷新面板
             this.closeSkillTreePanel();
             this.showSkillTreePanel(stats, onClose);
           });
         }
 
-        // 连接线 (到下一层)
+        // 连接线
         if (tierIdx < nodes.length - 1) {
           const line = this.scene.add
             .rectangle(colX, nodeY + 32, 2, 30, isAllocated ? pathColors[path] : 0x4a4a6e, 0.5)
-            .setDepth(101);
-          overlay.add(line);
+            .setDepth(101)
+            .setScrollFactor(0);
+          this.skillTreeObjects.push(line);
         }
       });
     });
@@ -407,8 +412,9 @@ export class UpgradeSystem {
         padding: { x: 24, y: 8 },
       })
       .setOrigin(0.5)
-      .setDepth(102);
-    overlay.add(closeBtn);
+      .setDepth(102)
+      .setScrollFactor(0);
+    this.skillTreeObjects.push(closeBtn);
 
     closeBtn.setInteractive({ useHandCursor: true });
     closeBtn.on('pointerover', () => closeBtn.setStyle({ backgroundColor: '#7a6add' }));
@@ -421,25 +427,30 @@ export class UpgradeSystem {
 
   /** 关闭技能树面板 */
   private closeSkillTreePanel(): void {
-    if (this.skillTreeOverlay) {
-      this.skillTreeOverlay.destroy();
-      this.skillTreeOverlay = null;
+    for (const obj of this.skillTreeObjects) {
+      if (obj instanceof Phaser.GameObjects.Text || obj instanceof Phaser.GameObjects.Rectangle || obj instanceof Phaser.GameObjects.Image) {
+        if (obj.input) obj.disableInteractive();
+      }
+      obj.destroy();
     }
+    this.skillTreeObjects = [];
   }
 
   /** 关闭升级界面 */
   private closeUpgrade(): void {
-    if (this.upgradeOverlay) {
-      this.upgradeOverlay.destroy();
-      this.upgradeOverlay = null;
+    for (const obj of this.upgradeObjects) {
+      if (obj instanceof Phaser.GameObjects.Text || obj instanceof Phaser.GameObjects.Rectangle || obj instanceof Phaser.GameObjects.Image) {
+        if (obj.input) obj.disableInteractive();
+      }
+      obj.destroy();
     }
+    this.upgradeObjects = [];
     this.isPaused = false;
     this.scene.physics.world.resume();
   }
 
   /** 选择祝福时的金色光波扩散特效 */
   private showSelectionEffect(x: number, y: number): void {
-    // 三层光波扩散
     for (let i = 0; i < 3; i++) {
       const wave = this.scene.add.graphics().setScrollFactor(0);
       wave.setDepth(103);
@@ -463,7 +474,6 @@ export class UpgradeSystem {
       });
     }
 
-    // 金色粒子爆发
     for (let i = 0; i < 12; i++) {
       const particle = this.scene.add.graphics().setScrollFactor(0);
       particle.setDepth(103);
@@ -524,9 +534,7 @@ export class UpgradeSystem {
 
   /** 应用技能树节点效果到 stats */
   applySkillNodeEffects(stats: PlayerStats): void {
-    // 重置基础值并重新叠加 (需要先保存原始值)
     const applied = this.skillTreeManager.getAppliedEffects(stats);
-    // 将叠加后的值写回 stats
     stats.maxHp = applied.maxHp;
     stats.hp = applied.hp;
     stats.maxMana = applied.maxMana;
@@ -537,8 +545,6 @@ export class UpgradeSystem {
     stats.chainBonus = applied.chainBonus;
     stats.reactionDamageBonus = applied.reactionDamageBonus;
     stats.moveSpeed = applied.moveSpeed;
-
-    // 保存分配记录
     stats.skillTreeAllocated = this.skillTreeManager.getAllocated();
     stats.skillPoints = this.skillTreeManager.getSkillPoints();
   }
